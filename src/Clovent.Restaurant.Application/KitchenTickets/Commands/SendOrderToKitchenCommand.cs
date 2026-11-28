@@ -3,6 +3,7 @@ using Clovent.Restaurant.KitchenTickets;
 using Clovent.Restaurant.OrderLines;
 using Clovent.Restaurant.Orders;
 using MediatR;
+using Microsoft.Extensions.Logging;
 
 namespace Clovent.Restaurant.Application.KitchenTickets.Commands;
 
@@ -15,7 +16,11 @@ namespace Clovent.Restaurant.Application.KitchenTickets.Commands;
 public sealed record SendOrderToKitchenCommand(Guid OrderId) : IRequest<KitchenTicketDto>;
 
 /// <summary>Handles <see cref="SendOrderToKitchenCommand"/>.</summary>
-public sealed class SendOrderToKitchenCommandHandler(IOrderRepository orderRepository, IOrderLineRepository orderLineRepository, IKitchenTicketRepository kitchenTicketRepository)
+public sealed class SendOrderToKitchenCommandHandler(
+    IOrderRepository orderRepository,
+    IOrderLineRepository orderLineRepository,
+    IKitchenTicketRepository kitchenTicketRepository,
+    ILogger<SendOrderToKitchenCommandHandler>? logger = null)
     : IRequestHandler<SendOrderToKitchenCommand, KitchenTicketDto>
 {
     /// <inheritdoc/>
@@ -45,6 +50,12 @@ public sealed class SendOrderToKitchenCommandHandler(IOrderRepository orderRepos
 
         var ticket = KitchenTicket.Create(orderId, activeLineIds);
         await kitchenTicketRepository.AddAsync(ticket, cancellationToken);
+
+        logger?.LogInformation(
+            "Dispatched kitchen ticket {TicketId} for order {OrderId} ({LineCount} line(s)).",
+            ticket.Id.Value,
+            orderId.Value,
+            activeLineIds.Count);
 
         return KitchenTicketDto.FromDomain(ticket);
     }

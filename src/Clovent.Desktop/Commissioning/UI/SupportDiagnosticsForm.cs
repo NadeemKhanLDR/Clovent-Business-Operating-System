@@ -10,7 +10,9 @@ namespace Clovent.Desktop.Commissioning.UI;
 /// </summary>
 public partial class SupportDiagnosticsForm : XtraForm
 {
-    private readonly SystemDiagnosticsService _diagnosticsService = new();
+    private readonly SystemDiagnosticsService _diagnosticsService = new(
+        circuitBreakerRegistry: Clovent.Desktop.Program.Services?.GetService(typeof(Clovent.Platform.CircuitBreakers.ICircuitBreakerRegistry)) as Clovent.Platform.CircuitBreakers.ICircuitBreakerRegistry,
+        printQuarantineStore: Clovent.Desktop.Program.Services?.GetService(typeof(Clovent.Platform.Printing.IPrintJobQuarantineStore)) as Clovent.Platform.Printing.IPrintJobQuarantineStore);
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SupportDiagnosticsForm"/> class.
@@ -40,7 +42,7 @@ public partial class SupportDiagnosticsForm : XtraForm
         await RefreshDiagnosticsAsync();
     }
 
-    private void BtnSave_Click(object? sender, EventArgs e)
+    private async void BtnSave_Click(object? sender, EventArgs e)
     {
         try
         {
@@ -51,17 +53,25 @@ public partial class SupportDiagnosticsForm : XtraForm
 
             using var sfd = new SaveFileDialog
             {
-                Title = "Export System Support Diagnostics",
-                Filter = "Text Files (*.txt)|*.txt|All Files (*.*)|*.*",
-                FileName = $"cbos-diagnostics-{DateTime.UtcNow:yyyyMMdd-HHmmss}.txt"
+                Title = "Export Support Bundle or Diagnostics Report",
+                Filter = "Support Bundle (*.zip)|*.zip|Text Report (*.txt)|*.txt|All Files (*.*)|*.*",
+                FileName = $"cbos-support-bundle-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip"
             };
 
             if (sfd.ShowDialog(this) == DialogResult.OK)
             {
-                AtomicFileWriter.WriteStringAtomic(sfd.FileName, memoDiagnostics.Text);
+                if (sfd.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                {
+                    await _diagnosticsService.ExportSupportBundleAsync(sfd.FileName, DeviceDpi);
+                }
+                else
+                {
+                    AtomicFileWriter.WriteStringAtomic(sfd.FileName, memoDiagnostics.Text);
+                }
+
                 XtraMessageBox.Show(
                     this,
-                    $"Diagnostics report exported to:\n{sfd.FileName}",
+                    $"Diagnostics exported to:\n{sfd.FileName}",
                     "Export Complete",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);

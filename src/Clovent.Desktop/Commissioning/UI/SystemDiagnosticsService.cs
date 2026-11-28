@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Reflection;
 using System.Text;
 using Clovent.Desktop.Commissioning.Database;
@@ -5,6 +6,9 @@ using Clovent.Desktop.Commissioning.Security;
 using Clovent.Desktop.Commissioning.Services;
 using Clovent.Desktop.Configuration;
 using Clovent.Desktop.Licensing;
+using Clovent.Platform.CircuitBreakers;
+using Clovent.Platform.Logging;
+using Clovent.Platform.Printing;
 using Microsoft.Data.SqlClient;
 
 namespace Clovent.Desktop.Commissioning.UI;
@@ -22,17 +26,23 @@ public sealed class SystemDiagnosticsService
     private readonly BackupHistoryStore _backupHistoryStore;
     private readonly BackupConfigurationStore _backupConfigStore;
     private readonly string _userLogsDirectory;
+    private readonly ICircuitBreakerRegistry? _circuitBreakerRegistry;
+    private readonly IPrintJobQuarantineStore? _printQuarantineStore;
 
     public SystemDiagnosticsService(
         BackupHistoryStore? backupHistoryStore = null,
         BackupConfigurationStore? backupConfigStore = null,
-        string? userLogsDirectory = null)
+        string? userLogsDirectory = null,
+        ICircuitBreakerRegistry? circuitBreakerRegistry = null,
+        IPrintJobQuarantineStore? printQuarantineStore = null)
     {
         _backupHistoryStore = backupHistoryStore ?? new BackupHistoryStore();
         _backupConfigStore = backupConfigStore ?? new BackupConfigurationStore();
         _userLogsDirectory = string.IsNullOrWhiteSpace(userLogsDirectory)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Clovent", "Logs")
             : userLogsDirectory;
+        _circuitBreakerRegistry = circuitBreakerRegistry;
+        _printQuarantineStore = printQuarantineStore;
     }
 
     public async Task<string> BuildDiagnosticsReportAsync(int deviceDpi = 96, CancellationToken ct = default)
@@ -94,7 +104,9 @@ public sealed class SystemDiagnosticsService
         var terminalName = marker?.TerminalName ?? Environment.MachineName;
 
         var dpiScalePercent = (int)Math.Round(deviceDpi / 96.0 * 100);
+        var allHistory = _backupHistoryStore.LoadAll();
         var lastBackup = _backupHistoryStore.GetLastSuccessfulBackup();
+        var latestBackupAttempt = allHistory.FirstOrDefault(e => string.Equals(e.Operation, "Backup", StringComparison.OrdinalIgnoreCase));
         var backupConfig = _backupConfigStore.Load();
 
         sb.AppendLine("================================================================================");
@@ -140,12 +152,43 @@ public sealed class SystemDiagnosticsService
         {
             sb.AppendLine("  Last Successful:      WARNING - No verified backup recorded");
         }
+        if (latestBackupAttempt != null && !latestBackupAttempt.Success)
+        {
+            sb.AppendLine($"  Latest Attempt:       FAILED ({latestBackupAttempt.TimestampUtc:yyyy-MM-dd HH:mm:ss} UTC) - {DatabaseErrorMasker.Mask(latestBackupAttempt.Message)}");
+        }
         sb.AppendLine($"  Backup Directory:     {(string.IsNullOrWhiteSpace(backupConfig.BackupDirectory) ? "SQL Server Default / %ProgramData%\\Clovent\\Backups" : backupConfig.BackupDirectory)}");
         sb.AppendLine($"  Scheduled Backups:    {(backupConfig.ScheduledBackupEnabled ? $"Enabled (Every {backupConfig.ScheduledBackupIntervalHours}h)" : "Disabled")}");
 
         sb.AppendLine();
         sb.AppendLine("Synchronization & Outbox:");
         sb.AppendLine($"  Outbox Queue:         {outboxSummary}");
+
+        if (_circuitBreakerRegistry != null || _printQuarantineStore != null)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Circuit Breakers & Peripherals:");
+            if (_circuitBreakerRegistry != null)
+            {
+                var breakers = _circuitBreakerRegistry.GetAll();
+                if (breakers.Count == 0)
+                {
+                    sb.AppendLine("  Circuit Breakers:     None registered yet");
+                }
+                else
+                {
+                    foreach (var breaker in breakers)
+                    {
+                        sb.AppendLine($"  Breaker [{breaker.Name}]: {breaker.State} (FailureCount={breaker.FailureCount})");
+                    }
+                }
+            }
+
+            if (_printQuarantineStore != null)
+            {
+                var quarantinedCount = await _printQuarantineStore.GetQuarantinedJobCountAsync(ct).ConfigureAwait(false);
+                sb.AppendLine($"  Quarantined Prints:   {quarantinedCount} job(s)");
+            }
+        }
 
         sb.AppendLine();
         sb.AppendLine("Store & Workstation:");
@@ -177,6 +220,10 @@ public sealed class SystemDiagnosticsService
         sb.AppendLine("Log File Health:");
         AppendLogHealth(sb, "Application Logs", _userLogsDirectory);
         AppendLogHealth(sb, "Installer/System Logs", ProgramDataAclManager.LogsDirectory);
+
+        sb.AppendLine();
+        sb.AppendLine("Recent Warnings & Errors (Sanitized):");
+        AppendRecentErrorsAndWarnings(sb, _userLogsDirectory, maxLines: 15);
 
         sb.AppendLine();
         sb.AppendLine("Storage & Log Paths:");
@@ -277,10 +324,11 @@ public sealed class SystemDiagnosticsService
             await using var cmd = conn.CreateCommand();
             cmd.CommandText = """
                 IF OBJECT_ID(N'[Restaurant].[OutboxMessages]', N'U') IS NULL
-                    SELECT -1, 0, 0;
+                    SELECT -1, 0, 0, 0;
                 ELSE
                     SELECT
                         SUM(CASE WHEN [Status] = 'Pending' THEN 1 ELSE 0 END),
+                        SUM(CASE WHEN [Status] = 'Processing' THEN 1 ELSE 0 END),
                         SUM(CASE WHEN [Status] = 'Failed' THEN 1 ELSE 0 END),
                         SUM(CASE WHEN [Status] = 'DeadLetter' THEN 1 ELSE 0 END)
                     FROM [Restaurant].[OutboxMessages];
@@ -291,15 +339,141 @@ public sealed class SystemDiagnosticsService
             {
                 int pending = reader.IsDBNull(0) ? 0 : reader.GetInt32(0);
                 if (pending < 0) return "Outbox table not initialized";
-                int failed = reader.IsDBNull(1) ? 0 : reader.GetInt32(1);
-                int deadLetter = reader.IsDBNull(2) ? 0 : reader.GetInt32(2);
-                return $"Pending: {pending}, Failed: {failed}, DeadLetter: {deadLetter}";
+                int processing = reader.IsDBNull(1) ? 0 : reader.GetInt32(1);
+                int failed = reader.IsDBNull(2) ? 0 : reader.GetInt32(2);
+                int deadLetter = reader.IsDBNull(3) ? 0 : reader.GetInt32(3);
+                return $"Pending: {pending}, Processing: {processing}, Failed: {failed}, DeadLetter: {deadLetter}";
             }
             return "No data";
         }
         catch
         {
             return "Unavailable";
+        }
+    }
+
+    /// <summary>
+    /// Exports a sanitized support bundle (.zip) containing the diagnostics report and
+    /// recent redacted application/installer log files, excluding credentials, tokens, and customer data.
+    /// </summary>
+    public async Task ExportSupportBundleAsync(string zipFilePath, int deviceDpi = 96, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(zipFilePath);
+
+        var report = await BuildDiagnosticsReportAsync(deviceDpi, ct).ConfigureAwait(false);
+        var tempZip = zipFilePath + $".{Guid.NewGuid():N}.tmp";
+
+        var dir = Path.GetDirectoryName(zipFilePath);
+        if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        try
+        {
+            using (var fs = new FileStream(tempZip, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var archive = new ZipArchive(fs, ZipArchiveMode.Create))
+            {
+                var reportEntry = archive.CreateEntry("diagnostics-report.txt");
+                await using (var writer = new StreamWriter(reportEntry.Open(), Encoding.UTF8))
+                {
+                    await writer.WriteAsync(SensitiveDataRedactor.Redact(report)).ConfigureAwait(false);
+                }
+
+                await AddSanitizedLogsAsync(archive, "app-logs", _userLogsDirectory, maxFiles: 5, ct).ConfigureAwait(false);
+                await AddSanitizedLogsAsync(archive, "system-logs", ProgramDataAclManager.LogsDirectory, maxFiles: 3, ct).ConfigureAwait(false);
+            }
+
+            File.Move(tempZip, zipFilePath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tempZip))
+            {
+                try { File.Delete(tempZip); } catch { }
+            }
+        }
+    }
+
+    internal static void AppendRecentErrorsAndWarnings(StringBuilder sb, string logDirectory, int maxLines = 15)
+    {
+        try
+        {
+            if (!Directory.Exists(logDirectory))
+            {
+                sb.AppendLine("  None (log directory not created yet)");
+                return;
+            }
+
+            var latest = new DirectoryInfo(logDirectory)
+                .GetFiles("*.log", SearchOption.TopDirectoryOnly)
+                .OrderByDescending(f => f.LastWriteTimeUtc)
+                .FirstOrDefault();
+
+            if (latest == null)
+            {
+                sb.AppendLine("  None (no log files found)");
+                return;
+            }
+
+            var matches = new List<string>();
+            using var stream = new FileStream(latest.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            while (reader.ReadLine() is { } line)
+            {
+                if (line.Contains("[WRN]", StringComparison.Ordinal) ||
+                    line.Contains("[ERR]", StringComparison.Ordinal) ||
+                    line.Contains("[CRT]", StringComparison.Ordinal))
+                {
+                    matches.Add(SensitiveDataRedactor.Redact(line));
+                }
+            }
+
+            if (matches.Count == 0)
+            {
+                sb.AppendLine($"  None recorded in {latest.Name}");
+                return;
+            }
+
+            foreach (var line in matches.TakeLast(maxLines))
+            {
+                sb.AppendLine($"  {line}");
+            }
+        }
+        catch (Exception ex)
+        {
+            sb.AppendLine($"  Unavailable ({ex.Message})");
+        }
+    }
+
+    private static async Task AddSanitizedLogsAsync(
+        ZipArchive archive,
+        string folderName,
+        string sourceDirectory,
+        int maxFiles,
+        CancellationToken ct)
+    {
+        if (!Directory.Exists(sourceDirectory))
+        {
+            return;
+        }
+
+        var logFiles = new DirectoryInfo(sourceDirectory)
+            .GetFiles("*.log", SearchOption.TopDirectoryOnly)
+            .OrderByDescending(f => f.LastWriteTimeUtc)
+            .Take(maxFiles);
+
+        foreach (var file in logFiles)
+        {
+            ct.ThrowIfCancellationRequested();
+            var entry = archive.CreateEntry($"{folderName}/{file.Name}");
+            await using var writer = new StreamWriter(entry.Open(), Encoding.UTF8);
+            await using var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
+            {
+                await writer.WriteLineAsync(SensitiveDataRedactor.Redact(line)).ConfigureAwait(false);
+            }
         }
     }
 }

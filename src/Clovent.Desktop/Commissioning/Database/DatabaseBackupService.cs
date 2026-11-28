@@ -55,7 +55,10 @@ public sealed class DatabaseBackupService : IDatabaseBackupService
         catch (Exception ex)
         {
             var masked = DatabaseErrorMasker.Mask(ex.Message, connectionString);
-            return (false, string.Empty, $"Cannot connect to database to initiate backup: {masked}");
+            _logger?.LogError(ex, "Cannot connect to database '{DatabaseName}' to initiate backup: {Message}", dbName, masked);
+            var msg = $"Cannot connect to database to initiate backup: {masked}";
+            TryRecordHistory("Backup", dbName, targetDirectory ?? string.Empty, null, verified: false, success: false, msg);
+            return (false, string.Empty, msg);
         }
 
         // 1. Resolve backup destination directory
@@ -82,7 +85,10 @@ public sealed class DatabaseBackupService : IDatabaseBackupService
         }
         catch (Exception ex) when (!string.IsNullOrWhiteSpace(targetDirectory))
         {
-            return (false, string.Empty, $"Target directory '{backupDir}' cannot be created or accessed: {ex.Message}");
+            var msg = $"Target directory '{backupDir}' cannot be created or accessed: {ex.Message}";
+            _logger?.LogError(ex, "Backup target directory '{BackupDir}' cannot be created or accessed.", backupDir);
+            TryRecordHistory("Backup", dbName, backupDir, null, verified: false, success: false, msg);
+            return (false, string.Empty, msg);
         }
         catch
         {
@@ -103,7 +109,10 @@ public sealed class DatabaseBackupService : IDatabaseBackupService
             {
                 if (!string.IsNullOrWhiteSpace(targetDirectory))
                 {
-                    return (false, string.Empty, $"Target directory '{backupDir}' is not writable: {ex.Message}");
+                    var msg = $"Target directory '{backupDir}' is not writable: {ex.Message}";
+                    _logger?.LogError(ex, "Backup target directory '{BackupDir}' is not writable.", backupDir);
+                    TryRecordHistory("Backup", dbName, backupDir, null, verified: false, success: false, msg);
+                    return (false, string.Empty, msg);
                 }
 
                 _logger?.LogDebug(ex, "Local process cannot write probe to server backup directory '{Dir}'. SQL Server service account will write to it directly.", backupDir);

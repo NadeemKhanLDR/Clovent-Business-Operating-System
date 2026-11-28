@@ -21,6 +21,7 @@ using Clovent.Restaurant.Application.Outbox;
 using Clovent.Restaurant.Application.Outbox.Dtos;
 using Clovent.Restaurant.Outbox;
 using MediatR;
+using Microsoft.Extensions.Logging;
 
 namespace Clovent.Restaurant.Application.Orders.Commands;
 
@@ -49,7 +50,8 @@ public sealed class CompleteOrderCommandHandler(
     IOutboxRepository? outboxRepository = null,
     IOutboxProcessor? outboxProcessor = null,
     Clovent.Restaurant.PaymentMethods.IPaymentMethodRepository? paymentMethodRepository = null,
-    IServiceProvider? companyServices = null) : IRequestHandler<CompleteOrderCommand, OrderDto>
+    IServiceProvider? companyServices = null,
+    ILogger<CompleteOrderCommandHandler>? logger = null) : IRequestHandler<CompleteOrderCommand, OrderDto>
 {
     /// <inheritdoc/>
     public Task<OrderDto> Handle(CompleteOrderCommand request, CancellationToken cancellationToken) =>
@@ -338,6 +340,14 @@ public sealed class CompleteOrderCommandHandler(
         }
 
         outboxProcessor?.TriggerImmediate();
+
+        logger?.LogInformation(
+            "Completed order {OrderNumber} (OrderId={OrderId}, DailySalesNumber={DailySalesNumber}, GrandTotal={GrandTotal}, Outboxed={Outboxed}).",
+            order.OrderNumber.Value,
+            order.Id.Value,
+            order.DailySalesNumber,
+            totals.GrandTotal,
+            outboxRepository is not null);
 
         return OrderDto.FromDomain(order);
     }

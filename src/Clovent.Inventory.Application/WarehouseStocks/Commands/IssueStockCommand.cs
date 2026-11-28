@@ -2,6 +2,7 @@ using Clovent.Inventory.Application.WarehouseStocks.Dtos;
 using Clovent.Inventory.Transactions;
 using Clovent.Inventory.WarehouseStocks;
 using MediatR;
+using Microsoft.Extensions.Logging;
 
 namespace Clovent.Inventory.Application.WarehouseStocks.Commands;
 
@@ -28,7 +29,8 @@ public sealed record IssueStockCommand(
 public sealed class IssueStockCommandHandler(
     IWarehouseStockRepository stockRepository,
     IInventoryTransactionRepository transactionRepository,
-    IUnitOfWork? unitOfWork = null)
+    IUnitOfWork? unitOfWork = null,
+    ILogger<IssueStockCommandHandler>? logger = null)
     : IRequestHandler<IssueStockCommand, WarehouseStockDto>
 {
     /// <inheritdoc/>
@@ -93,6 +95,14 @@ public sealed class IssueStockCommandHandler(
             referenceId: request.ReferenceId,
             notes: request.Notes);
         await transactionRepository.AddAsync(transaction, cancellationToken);
+
+        logger?.LogInformation(
+            "Issued stock quantity {Quantity} from warehouse {WarehouseId} for variant {VariantId} (Ref={RefType}:{RefId}).",
+            request.Quantity,
+            stock.WarehouseId.Value,
+            stock.ProductVariantId.Value,
+            request.ReferenceType ?? "Manual",
+            request.ReferenceId);
 
         return WarehouseStockDto.FromDomain(stock);
     }

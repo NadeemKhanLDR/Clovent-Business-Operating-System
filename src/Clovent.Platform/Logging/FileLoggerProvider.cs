@@ -116,7 +116,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
             .Append("] ")
             .Append(categoryName)
             .Append(": ")
-            .Append(message);
+            .Append(SensitiveDataRedactor.Redact(message));
 
         for (var current = exception; current is not null; current = current.InnerException)
         {
@@ -124,7 +124,18 @@ public sealed class FileLoggerProvider : ILoggerProvider
                 .Append("    ")
                 .Append(current.GetType().FullName)
                 .Append(": ")
-                .Append(current.Message);
+                .Append(SensitiveDataRedactor.Redact(current.Message));
+
+            if (!string.IsNullOrWhiteSpace(current.StackTrace))
+            {
+                var redactedTrace = SensitiveDataRedactor.Redact(current.StackTrace);
+                foreach (var traceLine in redactedTrace.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+                {
+                    builder.AppendLine()
+                        .Append("      ")
+                        .Append(traceLine.Trim());
+                }
+            }
         }
 
         return builder.ToString();

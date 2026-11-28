@@ -47,9 +47,9 @@ public sealed partial class ErrorDialogForm : XtraForm
                 ? "An unexpected error occurred."
                 : $"An unexpected error occurred ({context}).";
 
-            _messageLabel.Text = $"{summary}\n\n{exception.Message}";
+            _messageLabel.Text = $"{summary}\n\n{FriendlyErrorText.Summarize(exception)}";
         }
-        _detailsMemo.Text = exception.ToString();
+        _detailsMemo.Text = Clovent.Desktop.Commissioning.Database.DatabaseErrorMasker.Mask(exception.ToString());
         ApplyDpiScaling();
     }
 
@@ -98,7 +98,8 @@ public sealed partial class ErrorDialogForm : XtraForm
 
     private void DetailsToggle_Click(object? sender, EventArgs e) => ToggleDetails();
 
-    private void CopyButton_Click(object? sender, EventArgs e) => Clipboard.SetText(_exception.ToString());
+    private void CopyButton_Click(object? sender, EventArgs e) =>
+        Clipboard.SetText(Clovent.Desktop.Commissioning.Database.DatabaseErrorMasker.Mask(_exception.ToString()));
 
     private void CloseButton_Click(object? sender, EventArgs e) => Close();
 

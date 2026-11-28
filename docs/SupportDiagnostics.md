@@ -90,4 +90,15 @@ Storage & Log Paths:
 
 - **From Shell / Main Menu:** Help -> System & Support Information (`Ctrl + F1`).
 - **From Sign-In Screen:** Support Info link at bottom-left corner of `LoginForm`.
-- **From Command Line / Script:** Launch executable with `--diagnostics` to dump diagnostics to console/log.
+- **From Command Line / Script:** Launch executable with `--diagnostics` to open the Support Diagnostics window.
+- **Exporting a Support Bundle (`.zip`):** Click **Save** in the Support Diagnostics window and choose `Support Bundle (*.zip)`. The bundle packages `diagnostics-report.txt` together with sanitized recent `app-logs/clovent-*.log` and `system-logs/installer-provisioning.log` files, with passwords, connection-string secrets, and bearer tokens redacted.
+
+---
+
+## 5. Diagnosing Common Failures
+
+1. **SQL Server Unavailable / Connection Interrupted:** Check `Database & Schema -> Connection Status` and `Recent Warnings & Errors`. Verify SQL Server service status, firewall port 1433, and whether POS transitioned to Continuity Mode (`Operations Health -> Database & Continuity Mode`).
+2. **Disk Space or Backup Destination Unavailable:** Inspect `Backup & Recovery -> Latest Attempt` and `Disk Space Health`. Failed backups record the masked OS/SQL error (such as SQL error `3201` for service-account folder permissions) in `backup_history.json` and the application log.
+3. **Background / Outbox Processing Failure:** Inspect `Synchronization & Outbox -> Outbox Queue` (`Pending`, `Processing`, `Failed`, `DeadLetter`) and `Circuit Breakers & Peripherals` for open breakers or dead-lettered messages.
+4. **Unexpected Shutdown / Restart Recovery:** On restart, `OutboxProcessor` logs recovery of stale `Processing` messages (`Found {Count} stale processing outbox messages...`), and `DurableFilePrinterJobTracker` logs recovery of interrupted print jobs into `Ambiguous` status. Absence of `SHUTDOWN: Application host stopped cleanly.` before a new `STARTUP:` entry confirms an unexpected termination.
+5. **Printer Unavailable:** Inspect `Circuit Breakers & Peripherals` (`Breaker [Printer:...]: Open` and `Quarantined Prints: N job(s)`) and `app-logs` for spooler/outage warnings. Refill paper or clear the Windows print queue, then retry quarantined jobs from Operations Health.

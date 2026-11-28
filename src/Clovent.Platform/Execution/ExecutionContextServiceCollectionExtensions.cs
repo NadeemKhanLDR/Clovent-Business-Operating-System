@@ -29,6 +29,7 @@ public static class ExecutionContextServiceCollectionExtensions
         services.AddExecutionContextAccessor();
         services.TryAddScoped<ITrustedScopeResolver, AuthoritativeScopeResolver>();
         services.TryAddSingleton<IBackgroundExecutionScopeService, BackgroundExecutionScopeService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped(typeof(MediatR.IPipelineBehavior<,>), typeof(RequestDiagnosticsBehavior<,>)));
         services.TryAddEnumerable(ServiceDescriptor.Scoped(typeof(MediatR.IPipelineBehavior<,>), typeof(ScopeEnforcementBehavior<,>)));
         return services;
     }

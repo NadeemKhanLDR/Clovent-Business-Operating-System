@@ -108,4 +108,36 @@ public sealed class FileLoggerProviderTests
         Assert.DoesNotContain(lines, l => l.Contains("per-refresh noise"));
         Assert.Contains(lines, l => l.Contains("kept warning"));
     }
+
+    [Fact]
+    public void Write_ExceptionWithStackTraceAndSecrets_CapturesStackTraceAndRedactsSecrets()
+    {
+        using var temp = new TempDirectory();
+        string fileName;
+        using (var provider = new FileLoggerProvider(
+            new FileLoggerOptions { Directory = temp.Path }, TimeProvider.System))
+        {
+            Exception captured;
+            try
+            {
+                throw new InvalidOperationException("Connection failed: Password=TopSecretValue!;Bearer abcdef123456");
+            }
+            catch (Exception ex)
+            {
+                captured = ex;
+            }
+
+            provider.CreateLogger("Clovent.Test.Secret").LogError(captured, "Failure with Token=tok_live_999");
+            fileName = "clovent-" + DateTime.Now.ToString("yyyy-MM-dd") + ".log";
+        }
+
+        var content = File.ReadAllText(Path.Combine(temp.Path, fileName));
+        Assert.DoesNotContain("TopSecretValue!", content);
+        Assert.DoesNotContain("abcdef123456", content);
+        Assert.DoesNotContain("tok_live_999", content);
+        Assert.Contains("Password=******", content);
+        Assert.Contains("Bearer ******", content);
+        Assert.Contains("Token=******", content);
+        Assert.Contains("Write_ExceptionWithStackTraceAndSecrets_CapturesStackTraceAndRedactsSecrets", content);
+    }
 }

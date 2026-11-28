@@ -15,6 +15,7 @@ using Clovent.Restaurant.Shifts;
 using Clovent.Restaurant.Customers;
 using Clovent.Restaurant.DomainServices;
 using MediatR;
+using Microsoft.Extensions.Logging;
 
 namespace Clovent.Restaurant.Application.Payments.Commands;
 
@@ -38,7 +39,8 @@ public sealed class RecordPaymentCommandHandler(
     IDiscountRepository discountRepository,
     IServiceChargeRepository serviceChargeRepository,
     ICustomerPaymentAllocationRepository allocationRepository,
-    IShiftRepository? shiftRepository = null, IServiceProvider? companyServices = null)
+    IShiftRepository? shiftRepository = null, IServiceProvider? companyServices = null,
+    ILogger<RecordPaymentCommandHandler>? logger = null)
     : IRequestHandler<RecordPaymentCommand, PaymentDto>
 {
     /// <inheritdoc/>
@@ -264,6 +266,14 @@ public sealed class RecordPaymentCommandHandler(
         order.RecordPayment(payment.Id);
 
         await paymentRepository.AddAsync(payment, cancellationToken);
+
+        logger?.LogInformation(
+            "Recorded payment {PaymentId} for order {OrderId} (Amount={Amount}, MethodId={PaymentMethodId}, ShiftId={ShiftId}).",
+            payment.Id.Value,
+            order.Id.Value,
+            payment.Amount,
+            payment.PaymentMethodId.Value,
+            shiftId?.Value);
 
         return PaymentDto.FromDomain(payment);
     }

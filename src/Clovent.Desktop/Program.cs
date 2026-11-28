@@ -111,6 +111,11 @@ internal static class Program
         var splash = new SplashScreenService();
         splash.Show("Clovent Business Operating System", "Starting...");
 
+        using var earlyLogFactory = LoggerFactory.Create(b =>
+            b.AddProvider(new Clovent.Platform.Logging.FileLoggerProvider(new Clovent.Platform.Logging.FileLoggerOptions())));
+        var earlyLogger = earlyLogFactory.CreateLogger(nameof(Program));
+        earlyLogger.LogInformation("STARTUP: CBOS desktop process starting (PID={ProcessId}).", Environment.ProcessId);
+
         try
         {
             var bootstrapper = ApplicationBootstrapper
@@ -141,10 +146,11 @@ internal static class Program
                     }
 
                     splash.Show("Clovent Business Operating System", "Creating pre-upgrade database backup...");
-                    var backupService = new DatabaseBackupService();
+                    var backupService = new DatabaseBackupService(earlyLogFactory.CreateLogger<DatabaseBackupService>());
                     var backupResult = Task.Run(() => backupService.CreateBackupAsync(effectiveConnectionString)).GetAwaiter().GetResult();
                     if (!backupResult.Success)
                     {
+                        earlyLogger.LogError("STARTUP: Pre-upgrade database backup failed: {Message}", backupResult.Message);
                         splash.Close();
                         MessageBox.Show(
                             $"Pre-upgrade database backup failed. No schema changes were made.\n\n{backupResult.Message}",
@@ -155,10 +161,11 @@ internal static class Program
                     }
 
                     splash.SetDescription("Applying database schema upgrade...");
-                    var provService = new DatabaseProvisioningService();
+                    var provService = new DatabaseProvisioningService(earlyLogFactory.CreateLogger<DatabaseProvisioningService>());
                     var migrateResult = Task.Run(() => provService.ApplyMigrationsAsync(effectiveConnectionString)).GetAwaiter().GetResult();
                     if (!migrateResult.Success)
                     {
+                        earlyLogger.LogError("STARTUP: Database schema upgrade failed: {Message}", migrateResult.Message);
                         splash.Close();
                         MessageBox.Show(
                             $"Database schema upgrade failed:\n\n{migrateResult.Message}\n\nA verified pre-upgrade backup was saved at:\n{backupResult.BackupPath}",
@@ -171,6 +178,7 @@ internal static class Program
                     var recheck = Task.Run(() => schemaValidator.ValidateCompatibilityAsync(effectiveConnectionString)).GetAwaiter().GetResult();
                     if (recheck.Status != SchemaCompatibilityStatus.Compatible)
                     {
+                        earlyLogger.LogError("STARTUP: Database schema validation failed after upgrade ({Status}): {Message}", recheck.Status, recheck.Message);
                         splash.Close();
                         MessageBox.Show(
                             $"Database schema validation still failed after upgrade ({recheck.Status}):\n\n{recheck.Message}",
@@ -182,6 +190,7 @@ internal static class Program
                 }
                 else if (schemaResult.Status == SchemaCompatibilityStatus.DatabaseNewer)
                 {
+                    earlyLogger.LogCritical("STARTUP: Database schema is newer than application: {Message}", schemaResult.Message);
                     MessageBox.Show(
                         $"Database Newer Than Application:\n\n{schemaResult.Message}\n\nPlease update your Clovent Business Operating System installation.",
                         "Software Update Required",
@@ -191,6 +200,7 @@ internal static class Program
                 }
                 else if (schemaResult.Status == SchemaCompatibilityStatus.ConnectionFailed)
                 {
+                    earlyLogger.LogError("STARTUP: Database connection failed during schema check: {Message}", schemaResult.Message);
                     var choice = MessageBox.Show(
                         $"Clovent Business Operating System was unable to connect to the database:\n\n{schemaResult.Message}\n\nWould you like to open Database Connection Settings to configure your server or credentials?",
                         "Database Connection Required",
@@ -306,8 +316,10 @@ internal static class Program
             }
             catch (Exception initEx)
             {
+                earlyLogger.LogCritical(initEx, "STARTUP: Host initialization or database startup failed.");
                 splash.Close();
-                var msg = initEx.InnerException?.Message ?? initEx.Message;
+                var rawMsg = initEx.InnerException?.Message ?? initEx.Message;
+                var msg = DatabaseErrorMasker.Mask(rawMsg, effectiveConnectionString);
                 var choice = MessageBox.Show(
                     $"Clovent Business Operating System was unable to connect to the database or complete initialization:\n\n{msg}\n\nWould you like to open Database Connection Settings to configure your server or credentials?",
                     "Database Connection Required",
@@ -488,9 +500,11 @@ internal static class Program
         }
         catch (Exception ex)
         {
+            earlyLogger.LogCritical(ex, "STARTUP: Unhandled startup failure.");
             splash.Close();
+            var maskedMsg = DatabaseErrorMasker.Mask(ex.Message);
             MessageBox.Show(
-                $"Clovent Business Operating System failed to start:\n\n{ex.Message}",
+                $"Clovent Business Operating System failed to start:\n\n{maskedMsg}",
                 "Startup Failed",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
@@ -500,6 +514,7 @@ internal static class Program
     private static void StopAndDisposeHost(Microsoft.Extensions.Hosting.IHost? host, ILogger? logger = null)
     {
         if (host == null) return;
+        logger?.LogInformation("SHUTDOWN: Stopping application host...");
         try
         {
             Task.Run(async () =>
@@ -507,10 +522,11 @@ internal static class Program
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 await host.StopAsync(cts.Token).ConfigureAwait(false);
             }).GetAwaiter().GetResult();
+            logger?.LogInformation("SHUTDOWN: Application host stopped cleanly.");
         }
         catch (Exception ex)
         {
-            logger?.LogWarning(ex, "Host shutdown encountered a warning.");
+            logger?.LogWarning(ex, "SHUTDOWN: Host shutdown encountered a warning.");
         }
         finally
         {
