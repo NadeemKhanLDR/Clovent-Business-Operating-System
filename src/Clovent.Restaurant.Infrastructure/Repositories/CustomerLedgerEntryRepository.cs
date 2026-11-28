@@ -35,4 +35,28 @@ public sealed class CustomerLedgerEntryRepository(RestaurantDbContext dbContext)
             .ToListAsync(cancellationToken);
         return entries.OrderBy(e => e.Date).ToList();
     }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyCollection<CustomerLedgerEntry>> GetByCustomerIdsReadOnlyAsync(
+        IEnumerable<CustomerId> customerIds,
+        CancellationToken cancellationToken = default)
+    {
+        var distinct = customerIds.Distinct().ToList();
+        if (distinct.Count == 0)
+        {
+            return [];
+        }
+
+        if (distinct.Count > BatchQueryHelper.DefaultChunkSize)
+        {
+            var set = distinct.ToHashSet();
+            var all = await dbContext.CustomerLedgerEntries.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+            return all.Where(e => set.Contains(e.CustomerId)).ToList();
+        }
+
+        return await BatchQueryHelper.QueryInChunksAsync(
+            distinct,
+            (chunk, ct) => dbContext.CustomerLedgerEntries.AsNoTracking().Where(e => chunk.Contains(e.CustomerId)).ToListAsync(ct),
+            cancellationToken).ConfigureAwait(false);
+    }
 }

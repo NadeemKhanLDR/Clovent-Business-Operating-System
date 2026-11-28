@@ -423,9 +423,12 @@ public sealed class GetExpandedSalesSummaryQueryHandler(
 
         // Voided orders totals
         decimal voidedOrdersAmount = 0m;
+        var voidedLinesByOrderId = (await orderLineRepository.GetByOrderIdsReadOnlyAsync(voidedOrders.Select(o => o.Id), cancellationToken))
+            .GroupBy(l => l.OrderId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<OrderLine>)g.ToList());
         foreach (var vOrder in voidedOrders)
         {
-            var vLines = await orderLineRepository.GetByOrderIdAsync(vOrder.Id, cancellationToken);
+            var vLines = voidedLinesByOrderId.GetValueOrDefault(vOrder.Id) ?? [];
             voidedOrdersAmount += vLines.Where(l => !l.IsVoided).Sum(l => l.LineTotal);
         }
 
@@ -445,10 +448,13 @@ public sealed class GetExpandedSalesSummaryQueryHandler(
         var receivableRows = new List<ExpandedReceivableActivityRowDto>();
         var customerReportRows = new List<ExpandedCustomerRowDto>();
 
+        var ledgerByCustomerId = (await ledgerRepository.GetByCustomerIdsReadOnlyAsync(customers.Keys, cancellationToken))
+            .GroupBy(e => e.CustomerId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(e => e.Date).ToList());
+
         foreach (var customer in customers.Values)
         {
-            var customerLedger = await ledgerRepository.GetByCustomerIdAsync(customer.Id, cancellationToken);
-            var sortedLedger = customerLedger.OrderBy(e => e.Date).ToList();
+            var sortedLedger = ledgerByCustomerId.GetValueOrDefault(customer.Id) ?? [];
 
             var priorEntries = sortedLedger.Where(e => ToBusinessDate(e.Date) < request.FromDate).ToList();
             var periodEntries = sortedLedger.Where(e => ToBusinessDate(e.Date) >= request.FromDate && ToBusinessDate(e.Date) <= request.ToDate).ToList();

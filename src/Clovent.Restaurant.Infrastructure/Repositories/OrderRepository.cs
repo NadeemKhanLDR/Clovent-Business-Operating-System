@@ -76,27 +76,52 @@ public sealed class OrderRepository(RestaurantDbContext dbContext) : IOrderRepos
         WarehouseId warehouseId,
         DateTimeOffset fromUtc,
         DateTimeOffset toUtc,
-        CancellationToken cancellationToken = default) =>
-        await dbContext.Orders
+        CancellationToken cancellationToken = default)
+    {
+        if (dbContext.Database.IsSqlServer())
+        {
+            return await dbContext.Orders
+                .AsNoTracking()
+                .Where(o => o.WarehouseId == warehouseId
+                    && (o.Status == OrderStatus.Completed || o.Status == OrderStatus.Voided)
+                    && o.UpdatedAtUtc >= fromUtc)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var rows = await dbContext.Orders
             .AsNoTracking()
             .Where(o => o.WarehouseId == warehouseId
-                && (o.Status == OrderStatus.Completed || o.Status == OrderStatus.Voided)
-                && o.UpdatedAtUtc >= fromUtc)
+                && (o.Status == OrderStatus.Completed || o.Status == OrderStatus.Voided))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+        return rows.Where(o => o.UpdatedAtUtc >= fromUtc).ToList();
+    }
 
     /// <inheritdoc/>
     public async Task<IReadOnlyCollection<Order>> GetCompletedByUpdatedRangeReadOnlyAsync(
         DateTimeOffset fromUtc,
         DateTimeOffset toUtc,
-        CancellationToken cancellationToken = default) =>
-        await dbContext.Orders
+        CancellationToken cancellationToken = default)
+    {
+        if (dbContext.Database.IsSqlServer())
+        {
+            return await dbContext.Orders
+                .AsNoTracking()
+                .Where(o => o.Status == OrderStatus.Completed
+                    && o.UpdatedAtUtc >= fromUtc
+                    && o.UpdatedAtUtc <= toUtc)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var rows = await dbContext.Orders
             .AsNoTracking()
-            .Where(o => o.Status == OrderStatus.Completed
-                && o.UpdatedAtUtc >= fromUtc
-                && o.UpdatedAtUtc <= toUtc)
+            .Where(o => o.Status == OrderStatus.Completed)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+        return rows.Where(o => o.UpdatedAtUtc >= fromUtc && o.UpdatedAtUtc <= toUtc).ToList();
+    }
 
     /// <inheritdoc/>
     public async Task<IReadOnlyCollection<Order>> SearchByOrderNumberReadOnlyAsync(

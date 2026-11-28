@@ -14,4 +14,18 @@ public interface ICustomerLedgerEntryRepository
 
     /// <summary>Retrieves all ledger entries associated with a given shift.</summary>
     Task<IReadOnlyCollection<CustomerLedgerEntry>> GetByShiftIdAsync(Clovent.Restaurant.Shifts.ShiftId shiftId, CancellationToken cancellationToken = default);
+
+    /// <summary>Retrieves all ledger entries for the specified customers, untracked for read-only reporting.</summary>
+    async Task<IReadOnlyCollection<CustomerLedgerEntry>> GetByCustomerIdsReadOnlyAsync(
+        IEnumerable<CustomerId> customerIds,
+        CancellationToken cancellationToken = default)
+    {
+        var results = new List<CustomerLedgerEntry>();
+        foreach (var customerId in customerIds.Distinct())
+        {
+            var entries = await GetByCustomerIdAsync(customerId, cancellationToken).ConfigureAwait(false);
+            results.AddRange(entries);
+        }
+        return results;
+    }
 }

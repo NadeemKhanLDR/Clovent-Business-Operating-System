@@ -44,13 +44,31 @@ public sealed class OutboxRepository(RestaurantDbContext dbContext) : IOutboxRep
         var pendingStatus = OutboxMessageStatus.Pending;
         var retryStatus = OutboxMessageStatus.RetryScheduled;
 
-        var candidates = await dbContext.OutboxMessages
-            .Where(m => (m.Status == pendingStatus || m.Status == retryStatus) && m.AvailableAtUtc <= now)
-            .OrderByDescending(m => m.Priority)
-            .ThenBy(m => m.AvailableAtUtc)
-            .Take(batchSize)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+        IReadOnlyList<OutboxMessage> candidates;
+        if (dbContext.Database.IsSqlServer())
+        {
+            candidates = await dbContext.OutboxMessages
+                .Where(m => (m.Status == pendingStatus || m.Status == retryStatus) && m.AvailableAtUtc <= now)
+                .OrderByDescending(m => m.Priority)
+                .ThenBy(m => m.AvailableAtUtc)
+                .Take(batchSize)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        else
+        {
+            var allEligible = await dbContext.OutboxMessages
+                .Where(m => m.Status == pendingStatus || m.Status == retryStatus)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            candidates = allEligible
+                .Where(m => m.AvailableAtUtc <= now)
+                .OrderByDescending(m => m.Priority)
+                .ThenBy(m => m.AvailableAtUtc)
+                .Take(batchSize)
+                .ToList();
+        }
 
         if (candidates.Count == 0)
         {
