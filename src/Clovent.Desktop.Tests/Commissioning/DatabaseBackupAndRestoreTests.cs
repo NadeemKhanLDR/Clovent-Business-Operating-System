@@ -91,19 +91,145 @@ public sealed class DatabaseBackupAndRestoreTests
     [Fact]
     public async Task VerifyAndRestore_InvalidArguments_FailSafely()
     {
-        var service = new DatabaseBackupService();
+        var tempHistoryPath = Path.Combine(Path.GetTempPath(), $"cbos-backup-history-{Guid.NewGuid():N}.json");
+        try
+        {
+            var service = new DatabaseBackupService(historyStore: new BackupHistoryStore(tempHistoryPath));
 
-        var verifyEmptyCs = await service.VerifyBackupAsync(string.Empty, @"C:\fake.bak");
-        Assert.False(verifyEmptyCs.Success);
+            var verifyEmptyCs = await service.VerifyBackupAsync(string.Empty, @"C:\fake.bak");
+            Assert.False(verifyEmptyCs.Success);
 
-        var verifyEmptyPath = await service.VerifyBackupAsync("Server=.;Database=master;Trusted_Connection=True;", string.Empty);
-        Assert.False(verifyEmptyPath.Success);
+            var verifyEmptyPath = await service.VerifyBackupAsync("Server=.;Database=master;Trusted_Connection=True;", string.Empty);
+            Assert.False(verifyEmptyPath.Success);
 
-        var restoreEmptyCs = await service.RestoreDatabaseAsync(string.Empty, @"C:\fake.bak");
-        Assert.False(restoreEmptyCs.Success);
+            var restoreEmptyCs = await service.RestoreDatabaseAsync(string.Empty, @"C:\fake.bak");
+            Assert.False(restoreEmptyCs.Success);
 
-        var restoreEmptyPath = await service.RestoreDatabaseAsync("Server=.;Database=master;Trusted_Connection=True;", string.Empty);
-        Assert.False(restoreEmptyPath.Success);
+            var restoreEmptyPath = await service.RestoreDatabaseAsync("Server=.;Database=master;Trusted_Connection=True;", string.Empty);
+            Assert.False(restoreEmptyPath.Success);
+        }
+        finally
+        {
+            if (File.Exists(tempHistoryPath)) File.Delete(tempHistoryPath);
+        }
+    }
+
+    [Fact]
+    public void BackupHistoryStore_SeparateCustomPaths_DoNotContaminateEachOther()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"cbos-backup-iso-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var pathA = Path.Combine(tempDir, "history-a.json");
+        var pathB = Path.Combine(tempDir, "history-b.json");
+
+        try
+        {
+            var storeA = new BackupHistoryStore(pathA);
+            var storeB = new BackupHistoryStore(pathB);
+
+            var entryA = new BackupHistoryEntry(
+                Guid.NewGuid(),
+                DateTimeOffset.UtcNow.AddMinutes(-5),
+                "Backup",
+                "CBOS_StoreA",
+                @"C:\Backups\a.bak",
+                1024,
+                Verified: true,
+                Success: true,
+                "Backup A",
+                "tester-a");
+
+            var entryB = new BackupHistoryEntry(
+                Guid.NewGuid(),
+                DateTimeOffset.UtcNow,
+                "Backup",
+                "CBOS_StoreB",
+                @"C:\Backups\b.bak",
+                2048,
+                Verified: true,
+                Success: true,
+                "Backup B",
+                "tester-b");
+
+            storeA.Record(entryA);
+            storeB.Record(entryB);
+
+            var loadedA = storeA.LoadAll();
+            var loadedB = storeB.LoadAll();
+
+            Assert.Single(loadedA);
+            Assert.Equal(entryA.Id, loadedA[0].Id);
+            Assert.Equal("CBOS_StoreA", storeA.GetLastSuccessfulBackup()?.DatabaseName);
+
+            Assert.Single(loadedB);
+            Assert.Equal(entryB.Id, loadedB[0].Id);
+            Assert.Equal("CBOS_StoreB", storeB.GetLastSuccessfulBackup()?.DatabaseName);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void BackupHistoryStore_CustomPath_NeverFallsBackToGlobalHistory()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"cbos-backup-nofallback-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var nonexistentCustomPath = Path.Combine(tempDir, "missing-history.json");
+        var directoryBlockingFileWrite = Path.Combine(tempDir, "blocked-history.json");
+        Directory.CreateDirectory(directoryBlockingFileWrite);
+
+        var globalFallbackPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Clovent",
+            "Clovent.BusinessOperatingSystem",
+            "backup_history.json");
+        var globalExistedBefore = File.Exists(globalFallbackPath);
+        var globalLastWriteBefore = globalExistedBefore ? File.GetLastWriteTimeUtc(globalFallbackPath) : (DateTime?)null;
+
+        try
+        {
+            // Custom nonexistent path must never read from global fallback history.
+            var readStore = new BackupHistoryStore(nonexistentCustomPath);
+            Assert.Empty(readStore.LoadAll());
+            Assert.Null(readStore.GetLastSuccessfulBackup());
+
+            // Custom path write failure must never silently fall back to global history.
+            var writeStore = new BackupHistoryStore(directoryBlockingFileWrite);
+            var marker = $"NoFallback_{Guid.NewGuid():N}";
+            var entry = new BackupHistoryEntry(
+                Guid.NewGuid(),
+                DateTimeOffset.UtcNow,
+                "Backup",
+                marker,
+                @"C:\Backups\blocked.bak",
+                512,
+                Verified: true,
+                Success: true,
+                "Blocked",
+                "tester");
+
+            var writeEx = Assert.ThrowsAny<Exception>(() => writeStore.Record(entry));
+            Assert.True(
+                writeEx is IOException or UnauthorizedAccessException,
+                $"Expected IOException or UnauthorizedAccessException, got {writeEx.GetType().FullName}: {writeEx.Message}");
+
+            if (globalExistedBefore)
+            {
+                Assert.Equal(globalLastWriteBefore, File.GetLastWriteTimeUtc(globalFallbackPath));
+                var globalContent = File.ReadAllText(globalFallbackPath);
+                Assert.DoesNotContain(marker, globalContent, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.False(File.Exists(globalFallbackPath));
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
     }
 
     [Fact]

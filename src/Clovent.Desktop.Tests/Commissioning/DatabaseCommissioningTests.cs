@@ -97,31 +97,47 @@ public sealed class DatabaseCommissioningTests
     public async Task DatabaseBackupService_ReturnsError_WhenConnectionStringEmpty()
     {
         // Arrange
-        var backupService = new DatabaseBackupService();
+        var tempHistoryPath = Path.Combine(Path.GetTempPath(), $"cbos-backup-history-{Guid.NewGuid():N}.json");
+        try
+        {
+            var backupService = new DatabaseBackupService(historyStore: new BackupHistoryStore(tempHistoryPath));
 
-        // Act
-        var (success, backupPath, message) = await backupService.CreateBackupAsync(string.Empty);
+            // Act
+            var (success, backupPath, message) = await backupService.CreateBackupAsync(string.Empty);
 
-        // Assert
-        Assert.False(success);
-        Assert.Equal(string.Empty, backupPath);
-        Assert.Contains("empty", message, StringComparison.OrdinalIgnoreCase);
+            // Assert
+            Assert.False(success);
+            Assert.Equal(string.Empty, backupPath);
+            Assert.Contains("empty", message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (File.Exists(tempHistoryPath)) File.Delete(tempHistoryPath);
+        }
     }
 
     [Fact]
     public async Task DatabaseBackupService_FailsSafely_WhenTargetDirectoryInvalid()
     {
         // Arrange
-        var backupService = new DatabaseBackupService();
-        const string invalidCs = "Server=127.0.0.1,65534;Database=TestDb;Connection Timeout=1;TrustServerCertificate=True;";
+        var tempHistoryPath = Path.Combine(Path.GetTempPath(), $"cbos-backup-history-{Guid.NewGuid():N}.json");
+        try
+        {
+            var backupService = new DatabaseBackupService(historyStore: new BackupHistoryStore(tempHistoryPath));
+            const string invalidCs = "Server=127.0.0.1,65534;Database=TestDb;Connection Timeout=1;TrustServerCertificate=True;";
 
-        // Act
-        var (success, backupPath, message) = await backupService.CreateBackupAsync(invalidCs, "Z:\\NonExistentDrive_XYZ123\\Backups");
+            // Act
+            var (success, backupPath, message) = await backupService.CreateBackupAsync(invalidCs, "Z:\\NonExistentDrive_XYZ123\\Backups");
 
-        // Assert
-        Assert.False(success);
-        Assert.Equal(string.Empty, backupPath);
-        Assert.NotNull(message);
+            // Assert
+            Assert.False(success);
+            Assert.Equal(string.Empty, backupPath);
+            Assert.NotNull(message);
+        }
+        finally
+        {
+            if (File.Exists(tempHistoryPath)) File.Delete(tempHistoryPath);
+        }
     }
 
     [Fact]

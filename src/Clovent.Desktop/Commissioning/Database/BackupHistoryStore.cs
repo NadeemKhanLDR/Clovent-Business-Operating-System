@@ -91,7 +91,7 @@ public sealed class BackupHistoryStore
             }
 
             var json = JsonSerializer.Serialize(entries, JsonOptions);
-            TryWriteAtomic(_filePath, json);
+            TryWriteAtomic(_filePath, json, _allowFallback);
         }
     }
 
@@ -117,17 +117,17 @@ public sealed class BackupHistoryStore
         return Path.Combine(localAppData, "Clovent", "Clovent.BusinessOperatingSystem", "backup_history.json");
     }
 
-    private static void TryWriteAtomic(string primaryPath, string json)
+    private static void TryWriteAtomic(string primaryPath, string json, bool allowFallback)
     {
         try
         {
             AtomicFileWriter.WriteStringAtomic(primaryPath, json);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException) when (allowFallback)
         {
             AtomicFileWriter.WriteStringAtomic(GetFallbackPath(), json);
         }
-        catch (IOException)
+        catch (IOException) when (allowFallback)
         {
             AtomicFileWriter.WriteStringAtomic(GetFallbackPath(), json);
         }
