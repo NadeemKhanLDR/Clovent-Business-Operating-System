@@ -326,6 +326,7 @@ partial class LoginForm
         // 
         // chkRememberMe
         // 
+        chkRememberMe.AccessibleName = "Remember me";
         chkRememberMe.Dock = DockStyle.Fill;
         chkRememberMe.Location = new Point(40, 192);
         chkRememberMe.Margin = new Padding(0, 2, 0, 4);
@@ -436,6 +437,8 @@ partial class LoginForm
         // 
         // cardPos
         // 
+        cardPos.AccessibleName = "POS - Restaurant Point of Sale";
+        cardPos.AccessibleRole = AccessibleRole.PushButton;
         cardPos.Appearance.BackColor = PosAccentColor;
         cardPos.Appearance.Options.UseBackColor = true;
         cardPos.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
@@ -558,6 +561,8 @@ partial class LoginForm
         // 
         // cardBackOffice
         // 
+        cardBackOffice.AccessibleName = "Back Office - Administration, Inventory, Reports";
+        cardBackOffice.AccessibleRole = AccessibleRole.PushButton;
         cardBackOffice.Appearance.BackColor = BackOfficeAccentColor;
         cardBackOffice.Appearance.Options.UseBackColor = true;
         cardBackOffice.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;

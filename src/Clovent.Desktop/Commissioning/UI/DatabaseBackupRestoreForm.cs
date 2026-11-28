@@ -50,7 +50,16 @@ public sealed class DatabaseBackupRestoreForm : XtraForm
         ClientSize = new Size(860, 620);
         MinimumSize = new Size(760, 540);
         StartPosition = FormStartPosition.CenterParent;
+        KeyPreview = true;
         Padding = new Padding(16);
+        KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Escape)
+            {
+                e.Handled = true;
+                Close();
+            }
+        };
 
         var layout = new TableLayoutPanel
         {

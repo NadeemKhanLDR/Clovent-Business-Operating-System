@@ -76,6 +76,7 @@ partial class DatabaseConnectionDialog
         // 
         // txtServer
         // 
+        this.txtServer.AccessibleName = "SQL Server / Host";
         this.txtServer.Location = new System.Drawing.Point(24, 100);
         this.txtServer.Name = "txtServer";
         this.txtServer.Properties.Appearance.Font = new System.Drawing.Font("Segoe UI", 9F);
@@ -232,6 +233,7 @@ partial class DatabaseConnectionDialog
         // 
         // btnCancel
         // 
+        this.btnCancel.AccessibleName = "Cancel";
         this.btnCancel.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
         this.btnCancel.Appearance.Font = new System.Drawing.Font("Segoe UI", 9F);
         this.btnCancel.Appearance.Options.UseFont = true;
@@ -239,7 +241,7 @@ partial class DatabaseConnectionDialog
         this.btnCancel.Location = new System.Drawing.Point(414, 12);
         this.btnCancel.Name = "btnCancel";
         this.btnCancel.Size = new System.Drawing.Size(100, 28);
-        this.btnCancel.TabIndex = 2;
+        this.btnCancel.TabIndex = 3;
         this.btnCancel.Text = "Cancel";
         // 
         // DatabaseConnectionDialog
@@ -249,6 +251,7 @@ partial class DatabaseConnectionDialog
         this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
         this.CancelButton = this.btnCancel;
         this.ClientSize = new System.Drawing.Size(540, 444);
+        this.MinimumSize = new System.Drawing.Size(540, 460);
         this.Controls.Add(this.panelBottom);
         this.Controls.Add(this.lblStatus);
         this.Controls.Add(this.txtPassword);

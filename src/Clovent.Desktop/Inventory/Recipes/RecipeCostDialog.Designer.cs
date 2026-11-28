@@ -173,6 +173,7 @@ partial class RecipeCostDialog
         _closeButton = new SimpleButton
         {
             Text = "Close",
+            AccessibleName = "Close",
             DialogResult = DialogResult.OK,
             Size = new Size(100, 34)
         };
@@ -180,6 +181,8 @@ partial class RecipeCostDialog
         buttonPanel.Controls.Add(_closeButton);
         mainLayout.Controls.Add(buttonPanel, 0, 4);
 
+        AcceptButton = _closeButton;
+        CancelButton = _closeButton;
         Controls.Add(mainLayout);
     }
 

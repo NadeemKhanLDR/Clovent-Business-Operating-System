@@ -351,6 +351,17 @@ public sealed partial class LoginForm : XtraForm
     {
         if (keyData == Keys.Enter)
         {
+            if (cmbLanguage.IsPopupOpen || cmbTheme.IsPopupOpen)
+            {
+                return base.ProcessCmdKey(ref msg, keyData);
+            }
+
+            if (ReferenceEquals(ActiveControl, cardBackOffice) || cardBackOffice.Focused || cardBackOffice.ContainsFocus)
+            {
+                CardBackOffice_Click(cardBackOffice, EventArgs.Empty);
+                return true;
+            }
+
             CardPos_Click(this, EventArgs.Empty);
             return true;
         }

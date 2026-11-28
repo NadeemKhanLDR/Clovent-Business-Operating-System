@@ -98,6 +98,7 @@ partial class SupportDiagnosticsForm
         // 
         // btnCopy
         // 
+        this.btnCopy.AccessibleName = "Copy Diagnostics";
         this.btnCopy.Appearance.Font = new System.Drawing.Font("Segoe UI", 9F);
         this.btnCopy.Appearance.Options.UseFont = true;
         this.btnCopy.Location = new System.Drawing.Point(18, 12);
@@ -150,6 +151,7 @@ partial class SupportDiagnosticsForm
         // 
         // memoDiagnostics
         // 
+        this.memoDiagnostics.AccessibleName = "System Diagnostics Report";
         this.memoDiagnostics.Dock = System.Windows.Forms.DockStyle.Fill;
         this.memoDiagnostics.Location = new System.Drawing.Point(18, 12);
         this.memoDiagnostics.Name = "memoDiagnostics";
@@ -163,6 +165,7 @@ partial class SupportDiagnosticsForm
         // 
         // SupportDiagnosticsForm
         // 
+        this.CancelButton = this.btnClose;
         this.ClientSize = new System.Drawing.Size(784, 561);
         this.Controls.Add(this.panelContent);
         this.Controls.Add(this.panelBottom);

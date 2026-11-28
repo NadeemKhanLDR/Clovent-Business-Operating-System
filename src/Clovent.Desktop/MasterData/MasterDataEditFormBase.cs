@@ -171,6 +171,11 @@ public partial class MasterDataEditFormBase : XtraForm
             editor.Dock = DockStyle.Fill;
         }
 
+        if (string.IsNullOrWhiteSpace(editor.AccessibleName) && !string.IsNullOrWhiteSpace(label))
+        {
+            editor.AccessibleName = label.Trim().TrimEnd(':');
+        }
+
         _contentPanel.Controls.Add(labelControl, 0, _rowCount);
         _contentPanel.Controls.Add(editor, 1, _rowCount);
         _rowCount++;
@@ -231,6 +236,29 @@ public partial class MasterDataEditFormBase : XtraForm
         if (Clovent.Desktop.Forms.Base.DesignModeHelper.IsInDesignMode) return;
 
         Clovent.Desktop.Forms.Base.Localization.LocalizationHelper.LocalizeControl(this);
+
+        // Propagate accessible names from column-0 labels to column-1 editors
+        // for Designer-built dialogs that do not go through AddField().
+        for (int row = 0; row < _contentPanel.RowCount; row++)
+        {
+            var label = _contentPanel.GetControlFromPosition(0, row);
+            var editor = _contentPanel.GetControlFromPosition(1, row);
+            if (label != null && editor != null &&
+                string.IsNullOrWhiteSpace(editor.AccessibleName) &&
+                !string.IsNullOrWhiteSpace(label.Text))
+            {
+                var accessibleName = label.Text.Trim().TrimEnd(':');
+                editor.AccessibleName = accessibleName;
+                if (editor is BaseEdit baseEdit && string.IsNullOrWhiteSpace(baseEdit.Properties.AccessibleName))
+                {
+                    baseEdit.Properties.AccessibleName = accessibleName;
+                }
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(_okButton.AccessibleName)) _okButton.AccessibleName = _okButton.Text;
+        if (string.IsNullOrWhiteSpace(_cancelButton.AccessibleName)) _cancelButton.AccessibleName = _cancelButton.Text;
+        if (string.IsNullOrWhiteSpace(_saveAndNewButton.AccessibleName)) _saveAndNewButton.AccessibleName = _saveAndNewButton.Text;
 
         // Ensure proper Z-order docking layout so Dock=Fill content takes remaining space correctly.
         _contentPanel.SendToBack();
