@@ -152,10 +152,24 @@ public sealed class ScopeEnforcementBehavior<TRequest, TResponse> : IPipelineBeh
                         $"does not match caller's verified active organization '{current.OrganizationId.Value}'.");
                 }
             }
-            // 5. Bypass if request explicitly allows anonymous scope and does not require explicit scope
-            else if (request is IAllowAnonymousScope)
+            // 5. Explicit non-tenancy categories (anonymous, startup/commissioning, background system, internal continuity)
+            else if (request is IAllowAnonymousScope or IStartupOrCommissioningScope or IBackgroundSystemScope or IInternalContinuityScope)
             {
+                _logger?.LogDebug("Allowing explicitly marked non-tenancy request '{RequestType}'.", typeof(TRequest).Name);
                 return await next();
+            }
+            // 6. Default fail-closed policy for unmarked requests: require an authenticated/established execution context
+            else
+            {
+                var current = _accessor.Current;
+                if (current == null ||
+                    !current.OrganizationId.HasValue ||
+                    current.OrganizationId.Value == Guid.Empty)
+                {
+                    throw new ScopeUnresolvedException(
+                        $"Request '{typeof(TRequest).Name}' has no explicit scope marker and no valid execution context is established. " +
+                        "Unmarked requests cannot bypass authentication/scope enforcement.");
+                }
             }
 
             return await next();

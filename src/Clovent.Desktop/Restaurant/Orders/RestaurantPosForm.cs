@@ -6292,7 +6292,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             return;
         }
 
-        _currentOrder = await _mediator.Send(new VoidOrderCommand(_currentOrder!.OrderId, form.Value!));
+        _currentOrder = await _mediator.Send(new VoidOrderCommand(_currentOrder!.OrderId, form.Value!, authorization.ManagerUserId));
         await LogActivityAsync(
             "Void",
             $"Voided order {_currentOrder.OrderNumber}. Reason: {form.Value}. " +

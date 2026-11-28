@@ -2,15 +2,21 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Clovent.Catalog.Variants;
 using Clovent.Identity.Application.Authorization;
 using Clovent.MasterData.Warehouses;
 using Clovent.Platform.Execution;
 using Clovent.Restaurant.ActivityLogs;
 using Clovent.Restaurant.Application.DayClose.Commands;
+using Clovent.Restaurant.Application.Discounts.Commands;
+using Clovent.Restaurant.Application.OrderLines.Commands;
 using Clovent.Restaurant.Application.Orders.Commands;
 using Clovent.Restaurant.Application.Payments.Commands;
 using Clovent.Restaurant.Application.Refunds.Commands;
+using Clovent.Restaurant.Application.Security;
 using Clovent.Restaurant.Application.Tests.TestSupport;
+using Clovent.Restaurant.Discounts;
+using Clovent.Restaurant.OrderLines;
 using Clovent.Restaurant.Orders;
 using Clovent.Restaurant.PaymentMethods;
 using Clovent.Restaurant.Payments;
@@ -25,6 +31,18 @@ public sealed class SecurityAuditRegressionTests
     {
         public Task<bool> CanUseFeatureAsync(Guid userId, string featureCode, CancellationToken cancellationToken = default) =>
             Task.FromResult(grants.Contains((userId, featureCode)));
+    }
+
+    private sealed class DenyingOrderScopeValidator : IOrderScopeValidator
+    {
+        public Task ValidateOrderAccessAsync(Order order, CancellationToken cancellationToken = default) =>
+            throw new ScopeMismatchException("Cross-branch/company order access denied.");
+
+        public Task ValidateWarehouseCompanyAccessAsync(Guid warehouseId, CancellationToken cancellationToken = default) =>
+            throw new ScopeMismatchException("Cross-company warehouse access denied.");
+
+        public Task ValidateWarehouseAccessAsync(Guid warehouseId, CancellationToken cancellationToken = default) =>
+            throw new ScopeMismatchException("Cross-branch warehouse access denied.");
     }
 
     [Fact]
@@ -82,7 +100,6 @@ public sealed class SecurityAuditRegressionTests
             featureAuthorizationPolicy: policy,
             executionContextAccessor: accessor);
 
-        // Caller attempts to spoof CashierId = managerId while authenticated as cashierId
         var cmd = new ProcessRefundCommand(
             OrderId: Guid.NewGuid(),
             Items: [new RefundItemRequest(Guid.NewGuid(), 1m)],
@@ -97,7 +114,7 @@ public sealed class SecurityAuditRegressionTests
     }
 
     [Fact]
-    public async Task VoidOrderCommandHandler_RecordsOrderVoidedActivityLogEntry()
+    public async Task VoidOrderCommandHandler_UnauthorizedOrMissingContext_Denies_AndAuthorizedLogsAudit()
     {
         var orderRepo = new FakeOrderRepository();
         var order = Order.Create(OrderType.TakeAway, WarehouseId.New());
@@ -105,14 +122,9 @@ public sealed class SecurityAuditRegressionTests
 
         var activityRepo = new FakeActivityLogEntryRepository();
         var accessor = new ExecutionContextAccessor();
-        var userId = Guid.NewGuid();
-        using var scope = accessor.BeginScope(new PlatformExecutionContext
-        {
-            OrganizationId = Guid.NewGuid(),
-            CompanyId = Guid.NewGuid(),
-            BranchId = Guid.NewGuid(),
-            UserId = userId
-        });
+        var cashierId = Guid.NewGuid();
+        var managerId = Guid.NewGuid();
+        var policy = new StubFeaturePolicy([(managerId, "pos.void")]);
 
         var handler = new VoidOrderCommandHandler(
             orderRepo,
@@ -123,19 +135,31 @@ public sealed class SecurityAuditRegressionTests
             new FakePaymentMethodRepository(),
             new FakeCustomerPaymentAllocationRepository(),
             activityLogRepository: activityRepo,
-            executionContextAccessor: accessor);
+            executionContextAccessor: accessor,
+            featureAuthorizationPolicy: policy);
 
-        await handler.Handle(new VoidOrderCommand(order.Id.Value, "Customer cancelled"), CancellationToken.None);
+        // 1. Missing context -> denied
+        await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+            handler.Handle(new VoidOrderCommand(order.Id.Value, "No context"), CancellationToken.None));
 
-        var entries = await activityRepo.ListRecentAsync(10);
-        var entry = Assert.Single(entries);
+        // 2. Cashier without pos.void -> denied
+        using (accessor.BeginScope(new PlatformExecutionContext { OrganizationId = Guid.NewGuid(), CompanyId = Guid.NewGuid(), BranchId = Guid.NewGuid(), UserId = cashierId }))
+        {
+            await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+                handler.Handle(new VoidOrderCommand(order.Id.Value, "Unprivileged"), CancellationToken.None));
+
+            // 3. Cashier with manager override -> succeeds and records audit log
+            await handler.Handle(new VoidOrderCommand(order.Id.Value, "Customer cancelled", ApprovingUserId: managerId), CancellationToken.None);
+        }
+
+        var entry = Assert.Single(await activityRepo.ListRecentAsync(10));
         Assert.Equal("OrderVoided", entry.Action);
-        Assert.Equal(userId.ToString(), entry.PerformedBy);
+        Assert.Equal(cashierId.ToString(), entry.PerformedBy);
         Assert.Contains("Customer cancelled", entry.Details);
     }
 
     [Fact]
-    public async Task VoidPaymentCommandHandler_RecordsPaymentVoidedActivityLogEntry()
+    public async Task VoidPaymentCommandHandler_UnauthorizedDenies_AndAuthorizedLogsAudit()
     {
         var orderRepo = new FakeOrderRepository();
         var order = Order.Create(OrderType.TakeAway, WarehouseId.New());
@@ -147,14 +171,9 @@ public sealed class SecurityAuditRegressionTests
 
         var activityRepo = new FakeActivityLogEntryRepository();
         var accessor = new ExecutionContextAccessor();
-        var userId = Guid.NewGuid();
-        using var scope = accessor.BeginScope(new PlatformExecutionContext
-        {
-            OrganizationId = Guid.NewGuid(),
-            CompanyId = Guid.NewGuid(),
-            BranchId = Guid.NewGuid(),
-            UserId = userId
-        });
+        var cashierId = Guid.NewGuid();
+        var managerId = Guid.NewGuid();
+        var policy = new StubFeaturePolicy([(managerId, "pos.void")]);
 
         var handler = new VoidPaymentCommandHandler(
             paymentRepo,
@@ -164,14 +183,97 @@ public sealed class SecurityAuditRegressionTests
             new FakePaymentMethodRepository(),
             new FakeCustomerPaymentAllocationRepository(),
             activityLogRepository: activityRepo,
-            executionContextAccessor: accessor);
+            executionContextAccessor: accessor,
+            featureAuthorizationPolicy: policy);
 
-        await handler.Handle(new VoidPaymentCommand(payment.Id.Value), CancellationToken.None);
+        using (accessor.BeginScope(new PlatformExecutionContext { OrganizationId = Guid.NewGuid(), CompanyId = Guid.NewGuid(), BranchId = Guid.NewGuid(), UserId = cashierId }))
+        {
+            await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+                handler.Handle(new VoidPaymentCommand(payment.Id.Value), CancellationToken.None));
+
+            await handler.Handle(new VoidPaymentCommand(payment.Id.Value, ApprovingUserId: managerId), CancellationToken.None);
+        }
+
+        var entry = Assert.Single(await activityRepo.ListRecentAsync(10));
+        Assert.Equal("PaymentVoided", entry.Action);
+        Assert.Equal(cashierId.ToString(), entry.PerformedBy);
+        Assert.Contains(payment.Id.Value.ToString(), entry.Details);
+    }
+
+    [Fact]
+    public async Task ApplyDiscountOverridePriceAndVoidLine_EnforceAuthorizationScopeAndAudit()
+    {
+        var orderRepo = new FakeOrderRepository();
+        var order = Order.Create(OrderType.TakeAway, WarehouseId.New());
+        await orderRepo.AddAsync(order);
+
+        var lineRepo = new FakeOrderLineRepository();
+        var line = OrderLine.Create(order.Id, ProductVariantId.New(), 1m, 500m, 0m, false);
+        await lineRepo.AddAsync(line);
+
+        var discountRepo = new FakeDiscountRepository();
+        var activityRepo = new FakeActivityLogEntryRepository();
+        var accessor = new ExecutionContextAccessor();
+        var cashierId = Guid.NewGuid();
+        var managerId = Guid.NewGuid();
+        var policy = new StubFeaturePolicy([
+            (managerId, "pos.discount"),
+            (managerId, "pos.priceoverride"),
+            (managerId, "pos.void")
+        ]);
+
+        var discountHandler = new ApplyDiscountToOrderCommandHandler(orderRepo, discountRepo, lineRepo, policy, accessor, activityLogRepository: activityRepo);
+        var priceHandler = new OverrideOrderLinePriceCommandHandler(lineRepo, orderRepo, policy, accessor, activityLogRepository: activityRepo);
+        var voidLineHandler = new VoidOrderLineCommandHandler(lineRepo, orderRepo, null, policy, accessor, activityLogRepository: activityRepo);
+
+        using (accessor.BeginScope(new PlatformExecutionContext { OrganizationId = Guid.NewGuid(), CompanyId = Guid.NewGuid(), BranchId = Guid.NewGuid(), UserId = cashierId }))
+        {
+            // Unauthorized direct calls fail closed
+            await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+                discountHandler.Handle(new ApplyDiscountToOrderCommand(order.Id.Value, DiscountType.FixedAmount, 50m, "VIP"), CancellationToken.None));
+            await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+                priceHandler.Handle(new OverrideOrderLinePriceCommand(line.Id.Value, 400m, "Promo", "Cashier"), CancellationToken.None));
+            await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+                voidLineHandler.Handle(new VoidOrderLineCommand(line.Id.Value), CancellationToken.None));
+
+            // Manager-approved calls succeed and record atomic activity logs
+            await discountHandler.Handle(new ApplyDiscountToOrderCommand(order.Id.Value, DiscountType.FixedAmount, 50m, "VIP", ApprovingUserId: managerId), CancellationToken.None);
+            await priceHandler.Handle(new OverrideOrderLinePriceCommand(line.Id.Value, 400m, "Promo", "Cashier", ApprovingUserId: managerId), CancellationToken.None);
+            await voidLineHandler.Handle(new VoidOrderLineCommand(line.Id.Value, ApprovingUserId: managerId), CancellationToken.None);
+        }
 
         var entries = await activityRepo.ListRecentAsync(10);
-        var entry = Assert.Single(entries);
-        Assert.Equal("PaymentVoided", entry.Action);
-        Assert.Equal(userId.ToString(), entry.PerformedBy);
-        Assert.Contains(payment.Id.Value.ToString(), entry.Details);
+        Assert.Equal(3, entries.Count);
+        Assert.Contains(entries, e => e.Action == "DiscountApplied");
+        Assert.Contains(entries, e => e.Action == "PriceOverride");
+        Assert.Contains(entries, e => e.Action == "OrderLineVoided");
+    }
+
+    [Fact]
+    public async Task CrossBranchOrderMutation_RejectedByOrderScopeValidator()
+    {
+        var orderRepo = new FakeOrderRepository();
+        var order = Order.Create(OrderType.TakeAway, WarehouseId.New());
+        await orderRepo.AddAsync(order);
+
+        var lineRepo = new FakeOrderLineRepository();
+        var discountRepo = new FakeDiscountRepository();
+        var accessor = new ExecutionContextAccessor();
+        var managerId = Guid.NewGuid();
+        var policy = new StubFeaturePolicy([(managerId, "pos.discount")]);
+
+        var handler = new ApplyDiscountToOrderCommandHandler(
+            orderRepo,
+            discountRepo,
+            lineRepo,
+            policy,
+            accessor,
+            new DenyingOrderScopeValidator());
+
+        using (accessor.BeginScope(new PlatformExecutionContext { OrganizationId = Guid.NewGuid(), CompanyId = Guid.NewGuid(), BranchId = Guid.NewGuid(), UserId = managerId }))
+        {
+            await Assert.ThrowsAsync<ScopeMismatchException>(() =>
+                handler.Handle(new ApplyDiscountToOrderCommand(order.Id.Value, DiscountType.FixedAmount, 10m, "Test"), CancellationToken.None));
+        }
     }
 }

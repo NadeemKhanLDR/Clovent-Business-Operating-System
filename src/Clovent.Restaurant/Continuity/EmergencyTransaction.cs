@@ -118,7 +118,10 @@ public sealed class EmergencyTransaction
     /// <summary>Fixed genesis hash representing the null predecessor for the initial offline transaction.</summary>
     public const string GenesisHash = "0000000000000000000000000000000000000000000000000000000000000000";
 
-    private static readonly byte[] MachineIntegrityKey = "Clovent-CBOS-Continuity-HMAC-MachineKey-v1-Production"u8.ToArray();
+    private static readonly byte[] LegacyMachineIntegrityKey = "Clovent-CBOS-Continuity-HMAC-MachineKey-v1-Production"u8.ToArray();
+
+    /// <summary>Version identifier of the DPAPI-protected HMAC key used to sign this transaction (null for legacy v0 records).</summary>
+    public string? KeyId { get; init; }
 
     /// <summary>Cryptographic hash or HMAC signature of the immediately preceding transaction in the journal chain.</summary>
     public string PreviousTransactionHash { get; init; } = GenesisHash;
@@ -146,7 +149,7 @@ public sealed class EmergencyTransaction
         return Convert.ToHexString(hash);
     }
 
-    /// <summary>Computes a keyed HMAC-SHA256 cryptographic signature verifying journal authenticity and hash chaining.</summary>
+    /// <summary>Computes a keyed HMAC-SHA256 cryptographic signature using the legacy static key (migration/test compatibility only).</summary>
     public static string ComputeHmacSignature(
         Guid transactionId,
         long sequenceNumber,
@@ -157,11 +160,38 @@ public sealed class EmergencyTransaction
         Guid warehouseId,
         string cashierName,
         decimal grandTotal,
-        string paymentType)
+        string paymentType) =>
+        ComputeHmacSignature(
+            transactionId,
+            sequenceNumber,
+            previousTransactionHash,
+            timestampUtc,
+            terminalId,
+            branchId,
+            warehouseId,
+            cashierName,
+            grandTotal,
+            paymentType,
+            LegacyMachineIntegrityKey);
+
+    /// <summary>Computes a keyed HMAC-SHA256 cryptographic signature using an explicit per-installation key.</summary>
+    public static string ComputeHmacSignature(
+        Guid transactionId,
+        long sequenceNumber,
+        string previousTransactionHash,
+        DateTimeOffset timestampUtc,
+        string terminalId,
+        Guid branchId,
+        Guid warehouseId,
+        string cashierName,
+        decimal grandTotal,
+        string paymentType,
+        byte[] keyBytes)
     {
+        ArgumentNullException.ThrowIfNull(keyBytes);
         var prevHash = string.IsNullOrWhiteSpace(previousTransactionHash) ? GenesisHash : previousTransactionHash;
         var raw = $"{transactionId:N}:{sequenceNumber}:{prevHash}:{timestampUtc.ToUnixTimeMilliseconds()}:{terminalId}:{branchId:N}:{warehouseId:N}:{cashierName}:{grandTotal:F2}:{paymentType}";
-        var hash = HMACSHA256.HashData(MachineIntegrityKey, Encoding.UTF8.GetBytes(raw));
+        var hash = HMACSHA256.HashData(keyBytes, Encoding.UTF8.GetBytes(raw));
         return Convert.ToHexString(hash);
     }
 
@@ -182,10 +212,17 @@ public sealed class EmergencyTransaction
         return string.Equals(Checksum, expected, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Validates the keyed HMAC-SHA256 cryptographic signature of this transaction.</summary>
-    public bool VerifyHmacSignature()
+    /// <summary>Validates the keyed HMAC-SHA256 cryptographic signature of this transaction against the legacy static key.</summary>
+    public bool VerifyHmacSignature() => VerifyHmacSignature(LegacyMachineIntegrityKey);
+
+    /// <summary>Validates the keyed HMAC-SHA256 cryptographic signature of this transaction against <paramref name="keyBytes"/>.</summary>
+    public bool VerifyHmacSignature(byte[] keyBytes)
     {
-        if (OrderSnapshot == null) return false;
+        if (OrderSnapshot == null || keyBytes is null || keyBytes.Length == 0 || string.IsNullOrWhiteSpace(HmacSignature))
+        {
+            return false;
+        }
+
         var expected = ComputeHmacSignature(
             TransactionId,
             SequenceNumber,
@@ -196,8 +233,11 @@ public sealed class EmergencyTransaction
             WarehouseId,
             CashierName,
             OrderSnapshot.GrandTotal,
-            PaymentType);
-        return string.Equals(HmacSignature, expected, StringComparison.OrdinalIgnoreCase);
+            PaymentType,
+            keyBytes);
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(HmacSignature.ToUpperInvariant()),
+            Encoding.UTF8.GetBytes(expected));
     }
 
     /// <summary>

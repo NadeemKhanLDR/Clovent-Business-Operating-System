@@ -28,4 +28,5 @@ public sealed record OperationalCacheMetadata(
     int TotalVariants,
     int TotalTemplates,
     string PayloadChecksum,
-    string HmacSignature);
+    string HmacSignature,
+    string? KeyId = null);

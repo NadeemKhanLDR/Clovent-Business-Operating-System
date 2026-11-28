@@ -66,6 +66,9 @@ public sealed class TrialState
 
     /// <summary>Gets or sets the HMAC-SHA256 integrity signature protecting the trial state record.</summary>
     public string HmacSignature { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the key version identifier used for <see cref="HmacSignature"/> (null for legacy v0 state).</summary>
+    public string? KeyId { get; set; }
 }
 
 /// <summary>
@@ -79,8 +82,9 @@ public sealed class TrialState
 /// </summary>
 public static class TrialStateManager
 {
+    private const string HmacPurpose = "trial-state";
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = false };
-    private static readonly byte[] HmacKey = "Clovent-CBOS-Trial-Integrity-Key-2026-v2"u8.ToArray();
+    private static readonly byte[] LegacyHmacKey = "Clovent-CBOS-Trial-Integrity-Key-2026-v2"u8.ToArray();
     private static readonly byte[] Entropy = "Clovent-Trial-Entropy-2026"u8.ToArray();
     private static readonly object SyncLock = new();
 
@@ -233,8 +237,12 @@ public static class TrialStateManager
             }
 
             // 1. Verify HMAC integrity
-            var expectedHmac = ComputeHmac(state);
-            if (!string.Equals(state.HmacSignature, expectedHmac, StringComparison.Ordinal))
+            var verifyKey = !string.IsNullOrWhiteSpace(state.KeyId)
+                ? GetKeyProvider().GetVerificationKey(HmacPurpose, state.KeyId)
+                : LegacyHmacKey;
+
+            var expectedHmac = verifyKey is not null ? ComputeHmac(state, verifyKey) : null;
+            if (expectedHmac is null || !string.Equals(state.HmacSignature, expectedHmac, StringComparison.Ordinal))
             {
                 return new TrialEvaluationResult(
                     TrialStateStatus.Corrupted,
@@ -418,10 +426,26 @@ public static class TrialStateManager
         }
     }
 
+    private static Clovent.Platform.Security.DpapiHmacKeyProvider GetKeyProvider()
+    {
+        var dir = Path.GetDirectoryName(GetPrimaryTrialStatePath());
+        var keyRingPath = !string.IsNullOrWhiteSpace(dir) ? Path.Combine(dir, "hmac-keyring.dat") : null;
+        return new Clovent.Platform.Security.DpapiHmacKeyProvider(
+            keyRingPath,
+            OperatingSystem.IsWindows() ? DataProtectionScope.LocalMachine : default);
+    }
+
     private static string ComputeHmac(TrialState state)
     {
+        var signingKey = GetKeyProvider().GetSigningKey(HmacPurpose);
+        state.KeyId = signingKey.KeyId;
+        return ComputeHmac(state, signingKey.KeyBytes);
+    }
+
+    private static string ComputeHmac(TrialState state, byte[] keyBytes)
+    {
         var payload = $"{state.MachineId}|{state.TrialStartedUtc:O}|{state.DurationDays}|{state.HasCommercialLicenseEverBeenInstalled}";
-        using var hmac = new HMACSHA256(HmacKey);
+        using var hmac = new HMACSHA256(keyBytes);
         var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(payload));
         return Convert.ToBase64String(hash);
     }

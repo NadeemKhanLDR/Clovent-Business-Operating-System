@@ -48,6 +48,13 @@ public sealed class HttpDeltaSyncSender : IDeltaSyncTransport, IDisposable
             return SyncTransportResult.Succeeded(0);
         }
 
+        if (!_options.Enabled || string.IsNullOrWhiteSpace(_options.SharedReplicationSecret))
+        {
+            const string disabledErr = "HTTP replication transport is disabled or missing a provisioned SharedReplicationSecret.";
+            _logger.LogWarning("{Error}", disabledErr);
+            return SyncTransportResult.Failed(disabledErr);
+        }
+
         var json = JsonSerializer.Serialize(packets);
         var byteCount = Encoding.UTF8.GetByteCount(json);
 

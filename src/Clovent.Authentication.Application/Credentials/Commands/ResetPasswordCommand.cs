@@ -1,27 +1,40 @@
 using Clovent.Authentication.Credentials;
 using Clovent.Authentication.Passwords;
+using Clovent.Identity.Application.Authorization;
 using Clovent.Identity.Users;
+using Clovent.Platform.Execution;
 using MediatR;
 
 namespace Clovent.Authentication.Application.Credentials.Commands;
 
 /// <summary>
 /// Admin-initiated password reset: sets a new password without requiring
-/// the current one - authorization-gated in the caller (Desktop's
-/// <c>users.resetpassword</c> feature check), not here. Distinct from
-/// <see cref="ChangePasswordCommand"/> only in that it skips the
-/// current-password verification step; both call the same
-/// <see cref="UserCredentials.SetPassword"/>.
+/// the current one. Enforces <c>users.resetpassword</c> at the application layer
+/// when authorization services are wired.
 /// </summary>
-public sealed record ResetPasswordCommand(Guid UserId, string NewPassword) : IRequest;
+public sealed record ResetPasswordCommand(Guid UserId, string NewPassword) : IRequest, IRequireOrganizationScope;
 
 /// <summary>Handles <see cref="ResetPasswordCommand"/>.</summary>
-public sealed class ResetPasswordCommandHandler(IUserCredentialsRepository credentialsRepository, IPasswordHasher passwordHasher)
+public sealed class ResetPasswordCommandHandler(
+    IUserCredentialsRepository credentialsRepository,
+    IPasswordHasher passwordHasher,
+    IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null,
+    IExecutionContextAccessor? executionContextAccessor = null)
     : IRequestHandler<ResetPasswordCommand>
 {
     /// <inheritdoc/>
     public async Task Handle(ResetPasswordCommand request, CancellationToken cancellationToken)
     {
+        if (featureAuthorizationPolicy is not null)
+        {
+            var actorId = executionContextAccessor?.Current?.UserId;
+            if (!actorId.HasValue || actorId.Value == Guid.Empty ||
+                !await featureAuthorizationPolicy.CanUseFeatureAsync(actorId.Value, "users.resetpassword", cancellationToken))
+            {
+                throw new UnauthorizedAccessException("Caller is not authorized to reset user passwords (missing 'users.resetpassword').");
+            }
+        }
+
         var userId = new UserId(request.UserId);
         var credentials = await credentialsRepository.GetByUserIdAsync(userId, cancellationToken);
         if (credentials is null)

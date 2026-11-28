@@ -180,6 +180,31 @@ public sealed class ScopeEnforcementBehaviorTests
     }
 
     [Fact]
+    public async Task UnmarkedRequest_WithoutExecutionContext_ThrowsScopeUnresolvedException()
+    {
+        await Assert.ThrowsAsync<ScopeUnresolvedException>(() => _mediator.Send(new SampleUnmarkedCommand()));
+    }
+
+    [Fact]
+    public async Task UnmarkedRequest_WithValidExecutionContext_Succeeds()
+    {
+        var context = new PlatformExecutionContext { OrganizationId = Guid.NewGuid() };
+        using (_accessor.BeginScope(context))
+        {
+            var result = await _mediator.Send(new SampleUnmarkedCommand());
+            Assert.Equal("Unmarked ok", result);
+        }
+    }
+
+    [Fact]
+    public async Task StartupBackgroundAndContinuityRequests_ExecuteWithoutAmbientScope()
+    {
+        Assert.Equal("Startup ok", await _mediator.Send(new SampleStartupCommand()));
+        Assert.Equal("Background ok", await _mediator.Send(new SampleBackgroundCommand()));
+        Assert.Equal("Continuity ok", await _mediator.Send(new SampleContinuityCommand()));
+    }
+
+    [Fact]
     public async Task InteractiveScopeProvider_BindsAtDispatchBoundary_AndDisposesAfterExecution()
     {
         var orgId = Guid.NewGuid();
@@ -515,4 +540,28 @@ public sealed class SampleFailingCommandHandler : IRequestHandler<SampleFailingC
     {
         throw new InvalidOperationException("Simulated business error inside handler.");
     }
+}
+
+public sealed record SampleUnmarkedCommand : IRequest<string>;
+public sealed class SampleUnmarkedCommandHandler : IRequestHandler<SampleUnmarkedCommand, string>
+{
+    public Task<string> Handle(SampleUnmarkedCommand request, CancellationToken cancellationToken) => Task.FromResult("Unmarked ok");
+}
+
+public sealed record SampleStartupCommand : IRequest<string>, IStartupOrCommissioningScope;
+public sealed class SampleStartupCommandHandler : IRequestHandler<SampleStartupCommand, string>
+{
+    public Task<string> Handle(SampleStartupCommand request, CancellationToken cancellationToken) => Task.FromResult("Startup ok");
+}
+
+public sealed record SampleBackgroundCommand : IRequest<string>, IBackgroundSystemScope;
+public sealed class SampleBackgroundCommandHandler : IRequestHandler<SampleBackgroundCommand, string>
+{
+    public Task<string> Handle(SampleBackgroundCommand request, CancellationToken cancellationToken) => Task.FromResult("Background ok");
+}
+
+public sealed record SampleContinuityCommand : IRequest<string>, IInternalContinuityScope;
+public sealed class SampleContinuityCommandHandler : IRequestHandler<SampleContinuityCommand, string>
+{
+    public Task<string> Handle(SampleContinuityCommand request, CancellationToken cancellationToken) => Task.FromResult("Continuity ok");
 }

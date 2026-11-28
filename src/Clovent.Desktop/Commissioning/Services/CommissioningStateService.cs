@@ -140,6 +140,9 @@ public sealed class CommissioningMarker
 
     /// <summary>Gets or sets the HMAC tamper-detection signature of the marker payload.</summary>
     public string IntegritySignature { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the key version identifier used for <see cref="IntegritySignature"/> (null for legacy v0 markers).</summary>
+    public string? KeyId { get; set; }
 }
 
 /// <summary>
@@ -193,7 +196,8 @@ public sealed class CommissioningStateService(
     ILogger<CommissioningStateService>? logger = null) : ICommissioningStateService
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
-    private static readonly byte[] HmacKey = "Clovent-Commissioning-Marker-Secret-v1"u8.ToArray();
+    private static readonly byte[] LegacyHmacKey = "Clovent-Commissioning-Marker-Secret-v1"u8.ToArray();
+    private const string HmacPurpose = "commissioning-marker";
     private static readonly object SyncLock = new();
     private static string? _customMarkerFilePath;
     private static string? _customFallbackMarkerFilePath;
@@ -298,12 +302,22 @@ public sealed class CommissioningStateService(
 
             if (!string.IsNullOrWhiteSpace(marker.IntegritySignature))
             {
+                var keyBytes = !string.IsNullOrWhiteSpace(marker.KeyId)
+                    ? GetKeyProvider().GetVerificationKey(HmacPurpose, marker.KeyId)
+                    : LegacyHmacKey;
+
+                if (keyBytes is null)
+                {
+                    return null;
+                }
+
                 var expected = ComputeIntegritySignature(
                     marker.CommissionedAtUtc,
                     marker.MachineId,
                     marker.ProductVersion,
                     marker.DatabaseName,
-                    marker.OrganizationName);
+                    marker.OrganizationName,
+                    keyBytes);
 
                 if (!string.Equals(marker.IntegritySignature, expected, StringComparison.Ordinal))
                 {
@@ -331,12 +345,15 @@ public sealed class CommissioningStateService(
 
         if (string.IsNullOrWhiteSpace(marker.IntegritySignature))
         {
+            var signingKey = GetKeyProvider().GetSigningKey(HmacPurpose);
+            marker.KeyId = signingKey.KeyId;
             marker.IntegritySignature = ComputeIntegritySignature(
                 marker.CommissionedAtUtc,
                 marker.MachineId,
                 marker.ProductVersion,
                 marker.DatabaseName,
-                marker.OrganizationName);
+                marker.OrganizationName,
+                signingKey.KeyBytes);
         }
 
         var json = JsonSerializer.Serialize(marker, JsonOptions);
@@ -549,7 +566,8 @@ public sealed class CommissioningStateService(
         var dbName = summary.DatabaseName?.Trim() ?? string.Empty;
         var orgName = summary.OrganizationName?.Trim() ?? string.Empty;
 
-        var signature = ComputeIntegritySignature(timestamp, machineId, appVersion, dbName, orgName);
+        var signingKey = GetKeyProvider().GetSigningKey(HmacPurpose);
+        var signature = ComputeIntegritySignature(timestamp, machineId, appVersion, dbName, orgName, signingKey.KeyBytes);
 
         var marker = new CommissioningMarker
         {
@@ -564,6 +582,7 @@ public sealed class CommissioningStateService(
             AdminUserName = summary.AdminUserName?.Trim() ?? string.Empty,
             TerminalName = summary.TerminalName?.Trim() ?? string.Empty,
             IsEvaluation = summary.IsEvaluation,
+            KeyId = signingKey.KeyId,
             IntegritySignature = signature
         };
 
@@ -584,15 +603,26 @@ public sealed class CommissioningStateService(
         return result.IsCommissioned;
     }
 
+    private static Clovent.Platform.Security.DpapiHmacKeyProvider GetKeyProvider()
+    {
+        var markerPath = MarkerFilePath;
+        var dir = Path.GetDirectoryName(markerPath);
+        var keyRingPath = !string.IsNullOrWhiteSpace(dir) ? Path.Combine(dir, "hmac-keyring.dat") : null;
+        return new Clovent.Platform.Security.DpapiHmacKeyProvider(
+            keyRingPath,
+            OperatingSystem.IsWindows() ? System.Security.Cryptography.DataProtectionScope.LocalMachine : default);
+    }
+
     private static string ComputeIntegritySignature(
         DateTimeOffset timestamp,
         string machineId,
         string appVersion,
         string databaseName,
-        string organizationName)
+        string organizationName,
+        byte[] keyBytes)
     {
         var payload = $"{timestamp:O}|{machineId}|{appVersion}|{databaseName}|{organizationName}";
-        using var hmac = new HMACSHA256(HmacKey);
+        using var hmac = new HMACSHA256(keyBytes);
         var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(payload));
         return Convert.ToBase64String(hash);
     }

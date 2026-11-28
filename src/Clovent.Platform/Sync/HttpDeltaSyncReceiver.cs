@@ -47,6 +47,12 @@ public sealed class HttpDeltaSyncReceiver : IHostedService, IDisposable
     /// <inheritdoc/>
     public Task StartAsync(CancellationToken cancellationToken)
     {
+        if (!_options.Enabled || string.IsNullOrWhiteSpace(_options.SharedReplicationSecret))
+        {
+            throw new InvalidOperationException(
+                "HttpDeltaSyncReceiver cannot start: HTTP replication is disabled or SharedReplicationSecret is not provisioned.");
+        }
+
         try
         {
             _listener = new HttpListener();
@@ -218,6 +224,11 @@ public sealed class HttpDeltaSyncReceiver : IHostedService, IDisposable
         string? orgIdHeader,
         string body)
     {
+        if (!_options.Enabled || string.IsNullOrWhiteSpace(_options.SharedReplicationSecret))
+        {
+            return (HttpStatusCode.Unauthorized, new SyncAckDto { Success = false, ErrorMessage = "HTTP replication is disabled or unconfigured." });
+        }
+
         if (string.IsNullOrWhiteSpace(signatureHeader) || string.IsNullOrWhiteSpace(timestampHeader))
         {
             return (HttpStatusCode.Unauthorized, new SyncAckDto { Success = false, ErrorMessage = "Missing authentication or signature headers." });

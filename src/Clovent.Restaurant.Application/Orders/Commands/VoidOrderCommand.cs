@@ -1,3 +1,4 @@
+using Clovent.Identity.Application.Authorization;
 using Clovent.Platform.Execution;
 using Clovent.Restaurant.ActivityLogs;
 using Clovent.Restaurant.Application.Concurrency;
@@ -14,7 +15,7 @@ using MediatR;
 namespace Clovent.Restaurant.Application.Orders.Commands;
 
 /// <summary>Voids an order. For a seated dine-in order, also vacates its table.</summary>
-public sealed record VoidOrderCommand(Guid OrderId, string Reason) : IRequest<OrderDto>, IRequireBranchScope;
+public sealed record VoidOrderCommand(Guid OrderId, string Reason, Guid? ApprovingUserId = null) : IRequest<OrderDto>, IRequireBranchScope;
 
 /// <summary>Handles <see cref="VoidOrderCommand"/>.</summary>
 public sealed class VoidOrderCommandHandler(
@@ -28,12 +29,27 @@ public sealed class VoidOrderCommandHandler(
     Clovent.Restaurant.Application.Security.IOrderScopeValidator? orderScopeValidator = null,
     IKitchenTicketRepository? kitchenTicketRepository = null,
     IActivityLogEntryRepository? activityLogRepository = null,
-    IExecutionContextAccessor? executionContextAccessor = null)
+    IExecutionContextAccessor? executionContextAccessor = null,
+    IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null)
     : IRequestHandler<VoidOrderCommand, OrderDto>
 {
     /// <inheritdoc/>
     public async Task<OrderDto> Handle(VoidOrderCommand request, CancellationToken cancellationToken)
     {
+        if (featureAuthorizationPolicy is not null)
+        {
+            var actorId = executionContextAccessor?.Current?.UserId;
+            if (!actorId.HasValue || actorId.Value == Guid.Empty)
+            {
+                throw RestaurantDomainException.ManagerAuthorizationRequired("void order");
+            }
+
+            var authorizingUserId = request.ApprovingUserId ?? actorId.Value;
+            if (!await featureAuthorizationPolicy.CanUseFeatureAsync(authorizingUserId, "pos.void", cancellationToken))
+            {
+                throw RestaurantDomainException.ManagerAuthorizationRequired("void order");
+            }
+        }
         var (claimed, leasedResult) = await TransactionLockManager
             .TryRunUnderPipelineLeaseAsync(request, () => HandleCoreAsync(request, cancellationToken))
             .ConfigureAwait(false);

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Clovent.Identity.Application.Authorization;
 using Clovent.Platform.Execution;
 using Clovent.Restaurant.ActivityLogs;
 using Clovent.Restaurant.Application.Concurrency;
@@ -19,7 +20,7 @@ namespace Clovent.Restaurant.Application.Payments.Commands;
 /// (Completed Financial Transaction Immutability): completed orders must use the
 /// compensating refund workflow (<c>ProcessRefundCommand</c>).
 /// </summary>
-public sealed record VoidPaymentCommand(Guid PaymentId) : IRequest<PaymentDto>;
+public sealed record VoidPaymentCommand(Guid PaymentId, Guid? ApprovingUserId = null) : IRequest<PaymentDto>, IRequireBranchScope;
 
 /// <summary>Handles <see cref="VoidPaymentCommand"/>.</summary>
 public sealed class VoidPaymentCommandHandler(
@@ -31,11 +32,26 @@ public sealed class VoidPaymentCommandHandler(
     ICustomerPaymentAllocationRepository allocationRepository,
     IServiceProvider? companyServices = null,
     IActivityLogEntryRepository? activityLogRepository = null,
-    IExecutionContextAccessor? executionContextAccessor = null) : IRequestHandler<VoidPaymentCommand, PaymentDto>
+    IExecutionContextAccessor? executionContextAccessor = null,
+    IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null) : IRequestHandler<VoidPaymentCommand, PaymentDto>
 {
     /// <inheritdoc/>
     public async Task<PaymentDto> Handle(VoidPaymentCommand request, CancellationToken cancellationToken)
     {
+        if (featureAuthorizationPolicy is not null)
+        {
+            var actorId = executionContextAccessor?.Current?.UserId;
+            if (!actorId.HasValue || actorId.Value == Guid.Empty)
+            {
+                throw RestaurantDomainException.ManagerAuthorizationRequired("void payment");
+            }
+
+            var authorizingUserId = request.ApprovingUserId ?? actorId.Value;
+            if (!await featureAuthorizationPolicy.CanUseFeatureAsync(authorizingUserId, "pos.void", cancellationToken))
+            {
+                throw RestaurantDomainException.ManagerAuthorizationRequired("void payment");
+            }
+        }
         var (claimed, leasedResult) = await TransactionLockManager
             .TryRunUnderPipelineLeaseAsync(request, () => HandleCoreAsync(new PaymentId(request.PaymentId), cancellationToken))
             .ConfigureAwait(false);

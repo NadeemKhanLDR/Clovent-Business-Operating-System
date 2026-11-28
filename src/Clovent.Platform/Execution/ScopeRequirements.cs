@@ -52,8 +52,30 @@ public interface ITargetOrganizationScoped : IRequireOrganizationScope
 
 /// <summary>
 /// Marker interface for unauthenticated or public requests that do not require tenancy execution scope
-/// (e.g. credential verification, database connection health probing).
+/// (e.g. credential verification, login attempt recording, database connection health probing).
 /// </summary>
 public interface IAllowAnonymousScope
+{
+}
+
+/// <summary>
+/// Marker interface for startup, commissioning, and pre-login configuration requests
+/// executed during host bootstrap or first-run commissioning.
+/// </summary>
+public interface IStartupOrCommissioningScope
+{
+}
+
+/// <summary>
+/// Marker interface for background/system processing requests (e.g. outbox dispatchers, scheduled maintenance).
+/// </summary>
+public interface IBackgroundSystemScope
+{
+}
+
+/// <summary>
+/// Marker interface for internal continuity and offline recovery operations.
+/// </summary>
+public interface IInternalContinuityScope
 {
 }

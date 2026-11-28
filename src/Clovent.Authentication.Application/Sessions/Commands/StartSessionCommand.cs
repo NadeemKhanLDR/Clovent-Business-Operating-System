@@ -2,12 +2,13 @@ using Clovent.Authentication.Application.Sessions.Dtos;
 using Clovent.Authentication.Sessions;
 using Clovent.Authentication.Shared.ValueObjects;
 using Clovent.Identity.Users;
+using Clovent.Platform.Execution;
 using MediatR;
 
 namespace Clovent.Authentication.Application.Sessions.Commands;
 
 /// <summary>Starts a new session for an already-authenticated user.</summary>
-public sealed record StartSessionCommand(Guid UserId, TimeSpan? IdleTimeout = null, string? IpAddress = null) : IRequest<SessionDto>;
+public sealed record StartSessionCommand(Guid UserId, TimeSpan? IdleTimeout = null, string? IpAddress = null) : IRequest<SessionDto>, IAllowAnonymousScope;
 
 /// <summary>Handles <see cref="StartSessionCommand"/>.</summary>
 public sealed class StartSessionCommandHandler(ISessionRepository sessionRepository, TimeProvider timeProvider)

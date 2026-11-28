@@ -1,12 +1,13 @@
 using Clovent.Authentication.Application.RefreshSessions.Dtos;
 using Clovent.Authentication.RefreshSessions;
 using Clovent.Authentication.Sessions;
+using Clovent.Platform.Execution;
 using MediatR;
 
 namespace Clovent.Authentication.Application.RefreshSessions.Commands;
 
 /// <summary>Issues a new refresh session for an active session.</summary>
-public sealed record IssueRefreshSessionCommand(Guid SessionId, TimeSpan? Lifetime = null) : IRequest<RefreshSessionDto>;
+public sealed record IssueRefreshSessionCommand(Guid SessionId, TimeSpan? Lifetime = null) : IRequest<RefreshSessionDto>, IAllowAnonymousScope;
 
 /// <summary>Handles <see cref="IssueRefreshSessionCommand"/>.</summary>
 public sealed class IssueRefreshSessionCommandHandler(

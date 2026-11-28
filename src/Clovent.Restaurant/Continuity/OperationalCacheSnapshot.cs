@@ -10,7 +10,7 @@ namespace Clovent.Restaurant.Continuity;
 /// </summary>
 public sealed class OperationalCacheSnapshot
 {
-    private static readonly byte[] MachineKey = "Clovent-CBOS-OperationalCache-HMAC-Key-v1-Production"u8.ToArray();
+    private static readonly byte[] LegacyMachineKey = "Clovent-CBOS-OperationalCache-HMAC-Key-v1-Production"u8.ToArray();
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -110,7 +110,7 @@ public sealed class OperationalCacheSnapshot
         return Convert.ToHexString(hash);
     }
 
-    /// <summary>Computes the keyed HMAC-SHA256 signature authenticating the cache snapshot.</summary>
+    /// <summary>Computes the keyed HMAC-SHA256 signature using the legacy static key (migration/test compatibility only).</summary>
     public static string ComputeHmacSignature(
         int schemaVersion,
         string cacheVersion,
@@ -119,16 +119,47 @@ public sealed class OperationalCacheSnapshot
         Guid branchId,
         Guid terminalId,
         Guid warehouseId,
-        string payloadChecksum)
+        string payloadChecksum) =>
+        ComputeHmacSignature(
+            schemaVersion,
+            cacheVersion,
+            generatedAtUtc,
+            companyId,
+            branchId,
+            terminalId,
+            warehouseId,
+            payloadChecksum,
+            LegacyMachineKey);
+
+    /// <summary>Computes the keyed HMAC-SHA256 signature using an explicit per-installation key.</summary>
+    public static string ComputeHmacSignature(
+        int schemaVersion,
+        string cacheVersion,
+        DateTimeOffset generatedAtUtc,
+        Guid companyId,
+        Guid branchId,
+        Guid terminalId,
+        Guid warehouseId,
+        string payloadChecksum,
+        byte[] keyBytes)
     {
+        ArgumentNullException.ThrowIfNull(keyBytes);
         var raw = $"{schemaVersion}:{cacheVersion}:{generatedAtUtc.ToUnixTimeMilliseconds()}:{companyId:N}:{branchId:N}:{terminalId:N}:{warehouseId:N}:{payloadChecksum}";
-        var hash = HMACSHA256.HashData(MachineKey, Encoding.UTF8.GetBytes(raw));
+        var hash = HMACSHA256.HashData(keyBytes, Encoding.UTF8.GetBytes(raw));
         return Convert.ToHexString(hash);
     }
 
-    /// <summary>Verifies cryptographic HMAC authentication of this snapshot.</summary>
-    public bool VerifyIntegrity()
+    /// <summary>Verifies cryptographic HMAC authentication of this snapshot against the legacy static key.</summary>
+    public bool VerifyIntegrity() => VerifyIntegrity(LegacyMachineKey);
+
+    /// <summary>Verifies cryptographic HMAC authentication of this snapshot against <paramref name="keyBytes"/>.</summary>
+    public bool VerifyIntegrity(byte[] keyBytes)
     {
+        if (keyBytes is null || keyBytes.Length == 0 || string.IsNullOrWhiteSpace(Metadata.HmacSignature))
+        {
+            return false;
+        }
+
         var computedChecksum = ComputePayloadChecksum(Payload);
         if (!string.Equals(Metadata.PayloadChecksum, computedChecksum, StringComparison.OrdinalIgnoreCase))
         {
@@ -143,9 +174,12 @@ public sealed class OperationalCacheSnapshot
             Metadata.BranchId,
             Metadata.TerminalId,
             Metadata.WarehouseId,
-            computedChecksum);
+            computedChecksum,
+            keyBytes);
 
-        return string.Equals(Metadata.HmacSignature, computedHmac, StringComparison.OrdinalIgnoreCase);
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(Metadata.HmacSignature.ToUpperInvariant()),
+            Encoding.UTF8.GetBytes(computedHmac));
     }
 
     /// <summary>

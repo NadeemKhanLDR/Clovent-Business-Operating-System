@@ -1,10 +1,11 @@
 using Clovent.Authentication.Sessions;
+using Clovent.Platform.Execution;
 using MediatR;
 
 namespace Clovent.Authentication.Application.Sessions.Commands;
 
 /// <summary>Ends a session via the user's own explicit sign-out, and invalidates its active refresh session, if any.</summary>
-public sealed record LogOutSessionCommand(Guid SessionId) : IRequest;
+public sealed record LogOutSessionCommand(Guid SessionId) : IRequest, IAllowAnonymousScope;
 
 /// <summary>Handles <see cref="LogOutSessionCommand"/>.</summary>
 public sealed class LogOutSessionCommandHandler(

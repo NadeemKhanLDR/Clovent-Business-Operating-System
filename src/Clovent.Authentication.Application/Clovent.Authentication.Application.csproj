@@ -10,6 +10,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Clovent.Authentication\Clovent.Authentication.csproj" />
     <ProjectReference Include="..\Clovent.Identity\Clovent.Identity.csproj" />
+    <ProjectReference Include="..\Clovent.Identity.Application\Clovent.Identity.Application.csproj" />
+    <ProjectReference Include="..\Clovent.Platform\Clovent.Platform.csproj" />
   </ItemGroup>
 
   <ItemGroup>

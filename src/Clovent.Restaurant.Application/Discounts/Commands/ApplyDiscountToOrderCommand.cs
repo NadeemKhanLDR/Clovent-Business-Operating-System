@@ -1,7 +1,11 @@
+using Clovent.Identity.Application.Authorization;
+using Clovent.Platform.Execution;
+using Clovent.Restaurant.ActivityLogs;
 using Clovent.Restaurant.Application.Concurrency;
 using Clovent.Restaurant.Application.Discounts.Dtos;
 using Clovent.Restaurant.Application.OrderLines.Dtos;
 using Clovent.Restaurant.Application.Orders;
+using Clovent.Restaurant.Application.Security;
 using Clovent.Restaurant.Discounts;
 using Clovent.Restaurant.DomainServices;
 using Clovent.Restaurant.OrderLines;
@@ -11,31 +15,57 @@ using MediatR;
 namespace Clovent.Restaurant.Application.Discounts.Commands;
 
 /// <summary>Creates a discount and applies it to an order.</summary>
-public sealed record ApplyDiscountToOrderCommand(Guid OrderId, DiscountType DiscountType, decimal Value, string Reason) : IRequest<DiscountDto>;
+public sealed record ApplyDiscountToOrderCommand(Guid OrderId, DiscountType DiscountType, decimal Value, string Reason, Guid? ApprovingUserId = null) : IRequest<DiscountDto>, IRequireBranchScope;
 
 /// <summary>Handles <see cref="ApplyDiscountToOrderCommand"/>.</summary>
 public sealed class ApplyDiscountToOrderCommandHandler(
     IOrderRepository orderRepository,
     IDiscountRepository discountRepository,
-    IOrderLineRepository orderLineRepository)
+    IOrderLineRepository orderLineRepository,
+    IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null,
+    IExecutionContextAccessor? executionContextAccessor = null,
+    IOrderScopeValidator? orderScopeValidator = null,
+    IActivityLogEntryRepository? activityLogRepository = null)
     : IRequestHandler<ApplyDiscountToOrderCommand, DiscountDto>
 {
     /// <summary>Exact 2-decimal zero tolerance for discount-vs-subtotal checks (TASK-04).</summary>
     private const decimal MoneyEpsilon = 0.00m;
 
     /// <inheritdoc/>
-    public Task<DiscountDto> Handle(ApplyDiscountToOrderCommand request, CancellationToken cancellationToken) =>
-        TransactionLockManager.ExecuteForRequestAsync(
+    public async Task<DiscountDto> Handle(ApplyDiscountToOrderCommand request, CancellationToken cancellationToken)
+    {
+        if (featureAuthorizationPolicy is not null)
+        {
+            var actorId = executionContextAccessor?.Current?.UserId;
+            if (!actorId.HasValue || actorId.Value == Guid.Empty)
+            {
+                throw RestaurantDomainException.ManagerAuthorizationRequired("apply discount");
+            }
+
+            var authorizingUserId = request.ApprovingUserId ?? actorId.Value;
+            if (!await featureAuthorizationPolicy.CanUseFeatureAsync(authorizingUserId, "pos.discount", cancellationToken))
+            {
+                throw RestaurantDomainException.ManagerAuthorizationRequired("apply discount");
+            }
+        }
+
+        return await TransactionLockManager.ExecuteForRequestAsync(
             request,
             [TransactionLockKey.ForOrder(request.OrderId)],
             cancellationToken,
             () => ExecuteLockedAsync(request, cancellationToken));
+    }
 
     private async Task<DiscountDto> ExecuteLockedAsync(ApplyDiscountToOrderCommand request, CancellationToken cancellationToken)
     {
         var orderId = new OrderId(request.OrderId);
         var order = await orderRepository.GetByIdAsync(orderId, cancellationToken)
             ?? throw new NotFoundException(nameof(Order), request.OrderId);
+
+        if (orderScopeValidator is not null)
+        {
+            await orderScopeValidator.ValidateOrderAccessAsync(order, cancellationToken).ConfigureAwait(false);
+        }
 
         // Intrinsic validity first (non-negative, percentage <= 100) - that is
         // all Discount.Create can judge on its own. Nothing is persisted until
@@ -47,6 +77,18 @@ public sealed class ApplyDiscountToOrderCommandHandler(
         order.ApplyDiscount(discount.Id);
 
         await discountRepository.AddAsync(discount, cancellationToken);
+
+        if (activityLogRepository is not null)
+        {
+            var actor = (request.ApprovingUserId ?? executionContextAccessor?.Current?.UserId)?.ToString() ?? "System";
+            await activityLogRepository.AddAsync(
+                ActivityLogEntry.Record(
+                    "DiscountApplied",
+                    $"Applied {request.DiscountType} discount ({request.Value:N2}) to order {order.OrderNumber.Value}. Reason: {request.Reason}",
+                    actor,
+                    Environment.MachineName),
+                cancellationToken);
+        }
 
         return DiscountDto.FromDomain(discount);
     }

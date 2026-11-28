@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Clovent.Identity\Clovent.Identity.csproj" />
+    <ProjectReference Include="..\Clovent.Platform\Clovent.Platform.csproj" />
   </ItemGroup>
 
   <ItemGroup>

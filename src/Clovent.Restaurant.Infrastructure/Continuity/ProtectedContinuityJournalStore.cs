@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Clovent.Platform.Security;
 using Clovent.Restaurant.Continuity;
 using Microsoft.Extensions.Logging;
 
@@ -12,6 +13,7 @@ namespace Clovent.Restaurant.Infrastructure.Continuity;
 /// </summary>
 public sealed class ProtectedContinuityJournalStore : IContinuityJournalStore
 {
+    private const string HmacPurpose = "continuity-journal";
     private static readonly byte[] Entropy = "Clovent-ContinuityJournal-2026-Secret"u8.ToArray();
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -22,6 +24,7 @@ public sealed class ProtectedContinuityJournalStore : IContinuityJournalStore
     private readonly string _journalFilePath;
     private readonly DataProtectionScope _protectionScope;
     private readonly ILogger<ProtectedContinuityJournalStore>? _logger;
+    private readonly IHmacKeyProvider _hmacKeyProvider;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     /// <summary>
@@ -48,7 +51,8 @@ public sealed class ProtectedContinuityJournalStore : IContinuityJournalStore
     public ProtectedContinuityJournalStore(
         string? customJournalPath,
         DataProtectionScope protectionScope,
-        ILogger<ProtectedContinuityJournalStore>? logger = null)
+        ILogger<ProtectedContinuityJournalStore>? logger = null,
+        IHmacKeyProvider? hmacKeyProvider = null)
     {
         _logger = logger;
         _protectionScope = protectionScope;
@@ -93,6 +97,12 @@ public sealed class ProtectedContinuityJournalStore : IContinuityJournalStore
                 }
             }
         }
+
+        _hmacKeyProvider = hmacKeyProvider ?? new DpapiHmacKeyProvider(
+            !string.IsNullOrWhiteSpace(customJournalPath)
+                ? Path.Combine(Path.GetDirectoryName(_journalFilePath)!, "hmac-keyring.dat")
+                : null,
+            protectionScope);
     }
 
     /// <summary>Gets the configured cryptographic protection scope (defaults to LocalMachine).</summary>
@@ -109,7 +119,7 @@ public sealed class ProtectedContinuityJournalStore : IContinuityJournalStore
                 $"Emergency transaction {transaction.TransactionId} checksum validation failed. Tampering or corruption detected.");
         }
 
-        if (string.IsNullOrWhiteSpace(transaction.HmacSignature) || !transaction.VerifyHmacSignature())
+        if (!VerifyTransactionHmac(transaction))
         {
             throw new ContinuityTamperException(
                 $"Emergency transaction {transaction.TransactionId} cryptographic HMAC signature validation failed. Unauthorized modification detected.");
@@ -179,6 +189,112 @@ public sealed class ProtectedContinuityJournalStore : IContinuityJournalStore
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>Gets the active HMAC key provider used for versioned signing and legacy migration.</summary>
+    public IHmacKeyProvider HmacKeyProvider => _hmacKeyProvider;
+
+    /// <summary>
+    /// Migrates legacy v0 journal entries (where <see cref="EmergencyTransaction.KeyId"/> is null)
+    /// to the active per-installation DPAPI-protected HMAC key.
+    /// Verifies each legacy record before re-signing and never accepts invalid signatures.
+    /// </summary>
+    public async Task<int> MigrateLegacySignaturesAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var list = await ReadAllInternalAsync().ConfigureAwait(false);
+            if (list.Count == 0)
+            {
+                return 0;
+            }
+
+            var signingKey = _hmacKeyProvider.GetSigningKey(HmacPurpose);
+            var migrated = 0;
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                var tx = list[i];
+                if (!tx.VerifyChecksum() || !VerifyTransactionHmac(tx))
+                {
+                    throw new ContinuityTamperException(
+                        $"Cannot migrate journal entry {tx.TransactionId}: existing checksum or HMAC signature is invalid.");
+                }
+
+                if (!string.IsNullOrWhiteSpace(tx.KeyId))
+                {
+                    continue;
+                }
+
+                var newSig = EmergencyTransaction.ComputeHmacSignature(
+                    tx.TransactionId,
+                    tx.SequenceNumber,
+                    tx.PreviousTransactionHash,
+                    tx.TimestampUtc,
+                    tx.TerminalId,
+                    tx.BranchId,
+                    tx.WarehouseId,
+                    tx.CashierName,
+                    tx.OrderSnapshot.GrandTotal,
+                    tx.PaymentType,
+                    signingKey.KeyBytes);
+
+                list[i] = new EmergencyTransaction
+                {
+                    TransactionId = tx.TransactionId,
+                    SequenceNumber = tx.SequenceNumber,
+                    LocalReceiptNumber = tx.LocalReceiptNumber,
+                    CacheVersion = tx.CacheVersion,
+                    TimestampUtc = tx.TimestampUtc,
+                    TerminalId = tx.TerminalId,
+                    BranchId = tx.BranchId,
+                    WarehouseId = tx.WarehouseId,
+                    CashierId = tx.CashierId,
+                    CashierName = tx.CashierName,
+                    OrderSnapshot = tx.OrderSnapshot,
+                    PaymentType = tx.PaymentType,
+                    AmountTendered = tx.AmountTendered,
+                    ChangeGiven = tx.ChangeGiven,
+                    ReconciliationStatus = tx.ReconciliationStatus,
+                    ReconciliationDetails = tx.ReconciliationDetails,
+                    ReconciledAtUtc = tx.ReconciledAtUtc,
+                    PreviousTransactionHash = tx.PreviousTransactionHash,
+                    KeyId = signingKey.KeyId,
+                    HmacSignature = newSig,
+                    Checksum = tx.Checksum
+                };
+                migrated++;
+            }
+
+            if (migrated > 0)
+            {
+                await WriteAllInternalAsync(list).ConfigureAwait(false);
+            }
+
+            return migrated;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private bool VerifyTransactionHmac(EmergencyTransaction tx)
+    {
+        if (string.IsNullOrWhiteSpace(tx.HmacSignature))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(tx.KeyId))
+        {
+            var keyBytes = _hmacKeyProvider.GetVerificationKey(HmacPurpose, tx.KeyId);
+            return keyBytes != null && tx.VerifyHmacSignature(keyBytes);
+        }
+
+        // Legacy v0 fallback (KeyId == null)
+        return tx.VerifyHmacSignature();
     }
 
     /// <inheritdoc />

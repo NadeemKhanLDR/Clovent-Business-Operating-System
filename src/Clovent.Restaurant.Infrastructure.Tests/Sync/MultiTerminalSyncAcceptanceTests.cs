@@ -166,6 +166,7 @@ public sealed class MultiTerminalSyncAcceptanceTests : IAsyncLifetime
 
         var transportOptions = Options.Create(new SyncTransportOptions
         {
+            Enabled = true,
             EndpointUri = endpoint,
             SharedReplicationSecret = secretKey,
             RequestTimeoutSeconds = 5,

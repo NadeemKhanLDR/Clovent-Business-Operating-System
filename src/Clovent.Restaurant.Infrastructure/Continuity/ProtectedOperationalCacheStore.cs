@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Clovent.Platform.Security;
 using Clovent.Restaurant.Continuity;
 using Microsoft.Extensions.Logging;
 
@@ -13,6 +14,7 @@ namespace Clovent.Restaurant.Infrastructure.Continuity;
 /// </summary>
 public sealed class ProtectedOperationalCacheStore : IOperationalCacheStore
 {
+    private const string HmacPurpose = "operational-cache";
     private static readonly byte[] Entropy = "Clovent-OperationalCache-2026-Secret"u8.ToArray();
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -23,6 +25,7 @@ public sealed class ProtectedOperationalCacheStore : IOperationalCacheStore
     private readonly string _cacheDirectory;
     private readonly DataProtectionScope _protectionScope;
     private readonly ILogger<ProtectedOperationalCacheStore>? _logger;
+    private readonly IHmacKeyProvider _hmacKeyProvider;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     private sealed class SerializedEnvelope
@@ -49,7 +52,8 @@ public sealed class ProtectedOperationalCacheStore : IOperationalCacheStore
     public ProtectedOperationalCacheStore(
         string? customDirectory,
         DataProtectionScope protectionScope,
-        ILogger<ProtectedOperationalCacheStore>? logger = null)
+        ILogger<ProtectedOperationalCacheStore>? logger = null,
+        IHmacKeyProvider? hmacKeyProvider = null)
     {
         _logger = logger;
         _protectionScope = protectionScope;
@@ -93,17 +97,26 @@ public sealed class ProtectedOperationalCacheStore : IOperationalCacheStore
                 }
             }
         }
+
+        _hmacKeyProvider = hmacKeyProvider ?? new DpapiHmacKeyProvider(
+            !string.IsNullOrWhiteSpace(customDirectory)
+                ? Path.Combine(_cacheDirectory, "hmac-keyring.dat")
+                : null,
+            protectionScope);
     }
 
     /// <summary>Gets the directory where terminal cache files are stored.</summary>
     public string CacheDirectory => _cacheDirectory;
+
+    /// <summary>Gets the active HMAC key provider used for versioned signing and legacy migration.</summary>
+    public IHmacKeyProvider HmacKeyProvider => _hmacKeyProvider;
 
     /// <inheritdoc />
     public async Task SaveSnapshotAsync(OperationalCacheSnapshot snapshot, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        if (!snapshot.VerifyIntegrity())
+        if (!VerifySnapshotIntegrity(snapshot))
         {
             throw new ContinuityTamperException(
                 $"Cannot persist operational cache for terminal {snapshot.Metadata.TerminalId}: HMAC signature or checksum verification failed.");
@@ -176,7 +189,7 @@ public sealed class ProtectedOperationalCacheStore : IOperationalCacheStore
             }
 
             var snapshot = new OperationalCacheSnapshot(envelope.Metadata, envelope.Payload);
-            if (!snapshot.VerifyIntegrity())
+            if (!VerifySnapshotIntegrity(snapshot))
             {
                 _logger?.LogError("Operational cache file for terminal {TerminalId} failed HMAC integrity verification. Possible tampering.", terminalId);
                 throw new ContinuityTamperException($"Operational cache for terminal {terminalId} failed cryptographic integrity authentication.");
@@ -201,6 +214,54 @@ public sealed class ProtectedOperationalCacheStore : IOperationalCacheStore
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Migrates a legacy v0 operational cache snapshot (where <see cref="OperationalCacheMetadata.KeyId"/> is null)
+    /// to the active per-installation DPAPI-protected HMAC key.
+    /// </summary>
+    public async Task<bool> MigrateLegacySnapshotAsync(Guid terminalId, CancellationToken cancellationToken = default)
+    {
+        var snapshot = await LoadSnapshotAsync(terminalId, cancellationToken).ConfigureAwait(false);
+        if (snapshot is null || !string.IsNullOrWhiteSpace(snapshot.Metadata.KeyId))
+        {
+            return false;
+        }
+
+        var signingKey = _hmacKeyProvider.GetSigningKey(HmacPurpose);
+        var checksum = OperationalCacheSnapshot.ComputePayloadChecksum(snapshot.Payload);
+        var newSig = OperationalCacheSnapshot.ComputeHmacSignature(
+            snapshot.Metadata.SchemaVersion,
+            snapshot.Metadata.CacheVersion,
+            snapshot.Metadata.GeneratedAtUtc,
+            snapshot.Metadata.CompanyId,
+            snapshot.Metadata.BranchId,
+            snapshot.Metadata.TerminalId,
+            snapshot.Metadata.WarehouseId,
+            checksum,
+            signingKey.KeyBytes);
+
+        var updatedMetadata = snapshot.Metadata with
+        {
+            PayloadChecksum = checksum,
+            HmacSignature = newSig,
+            KeyId = signingKey.KeyId
+        };
+
+        await SaveSnapshotAsync(new OperationalCacheSnapshot(updatedMetadata, snapshot.Payload), cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    private bool VerifySnapshotIntegrity(OperationalCacheSnapshot snapshot)
+    {
+        if (!string.IsNullOrWhiteSpace(snapshot.Metadata.KeyId))
+        {
+            var keyBytes = _hmacKeyProvider.GetVerificationKey(HmacPurpose, snapshot.Metadata.KeyId);
+            return keyBytes != null && snapshot.VerifyIntegrity(keyBytes);
+        }
+
+        // Legacy v0 fallback (KeyId == null)
+        return snapshot.VerifyIntegrity();
     }
 
     /// <inheritdoc />

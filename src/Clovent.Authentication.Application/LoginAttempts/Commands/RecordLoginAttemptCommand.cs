@@ -3,6 +3,7 @@ using Clovent.Authentication.Lockouts;
 using Clovent.Authentication.LoginAttempts;
 using Clovent.Authentication.Shared.ValueObjects;
 using Clovent.Identity.Users;
+using Clovent.Platform.Execution;
 using MediatR;
 
 namespace Clovent.Authentication.Application.LoginAttempts.Commands;
@@ -18,7 +19,7 @@ public sealed record RecordLoginAttemptCommand(
     string AttemptedIdentifier,
     Guid? UserId,
     LoginOutcome Outcome,
-    string? IpAddress = null) : IRequest<LoginAttemptDto>;
+    string? IpAddress = null) : IRequest<LoginAttemptDto>, IAllowAnonymousScope;
 
 /// <summary>Handles <see cref="RecordLoginAttemptCommand"/>.</summary>
 public sealed class RecordLoginAttemptCommandHandler(

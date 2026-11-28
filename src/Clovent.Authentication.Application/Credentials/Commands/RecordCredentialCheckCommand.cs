@@ -1,5 +1,6 @@
 using Clovent.Authentication.Credentials;
 using Clovent.Identity.Users;
+using Clovent.Platform.Execution;
 using MediatR;
 
 namespace Clovent.Authentication.Application.Credentials.Commands;
@@ -12,7 +13,7 @@ namespace Clovent.Authentication.Application.Credentials.Commands;
 /// audit fact): this command mutates the credential record itself, the
 /// other appends an immutable <c>LoginAttempt</c>. A login flow issues both.
 /// </summary>
-public sealed record RecordCredentialCheckCommand(Guid UserId, bool Succeeded) : IRequest;
+public sealed record RecordCredentialCheckCommand(Guid UserId, bool Succeeded) : IRequest, IAllowAnonymousScope;
 
 /// <summary>Handles <see cref="RecordCredentialCheckCommand"/>.</summary>
 public sealed class RecordCredentialCheckCommandHandler(IUserCredentialsRepository userCredentialsRepository)

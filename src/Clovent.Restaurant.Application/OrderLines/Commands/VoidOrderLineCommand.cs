@@ -1,4 +1,8 @@
+using Clovent.Identity.Application.Authorization;
+using Clovent.Platform.Execution;
+using Clovent.Restaurant.ActivityLogs;
 using Clovent.Restaurant.Application.OrderLines.Dtos;
+using Clovent.Restaurant.Application.Security;
 using Clovent.Restaurant.KitchenTickets;
 using Clovent.Restaurant.OrderLines;
 using Clovent.Restaurant.Orders;
@@ -7,25 +11,52 @@ using MediatR;
 namespace Clovent.Restaurant.Application.OrderLines.Commands;
 
 /// <summary>Voids an order line - excludes it from totals and future kitchen tickets without removing it from the order.</summary>
-public sealed record VoidOrderLineCommand(Guid OrderLineId) : IRequest<OrderLineDto>;
+public sealed record VoidOrderLineCommand(Guid OrderLineId, Guid? ApprovingUserId = null) : IRequest<OrderLineDto>, IRequireBranchScope;
 
 /// <summary>Handles <see cref="VoidOrderLineCommand"/>.</summary>
 public sealed class VoidOrderLineCommandHandler(
     IOrderLineRepository repository,
     IOrderRepository? orderRepository = null,
-    IKitchenTicketRepository? kitchenTicketRepository = null) : IRequestHandler<VoidOrderLineCommand, OrderLineDto>
+    IKitchenTicketRepository? kitchenTicketRepository = null,
+    IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null,
+    IExecutionContextAccessor? executionContextAccessor = null,
+    IOrderScopeValidator? orderScopeValidator = null,
+    IActivityLogEntryRepository? activityLogRepository = null) : IRequestHandler<VoidOrderLineCommand, OrderLineDto>
 {
     /// <inheritdoc/>
     public async Task<OrderLineDto> Handle(VoidOrderLineCommand request, CancellationToken cancellationToken)
     {
+        if (featureAuthorizationPolicy is not null)
+        {
+            var actorId = executionContextAccessor?.Current?.UserId;
+            if (!actorId.HasValue || actorId.Value == Guid.Empty)
+            {
+                throw RestaurantDomainException.ManagerAuthorizationRequired("void order line");
+            }
+
+            var authorizingUserId = request.ApprovingUserId ?? actorId.Value;
+            if (!await featureAuthorizationPolicy.CanUseFeatureAsync(authorizingUserId, "pos.void", cancellationToken))
+            {
+                throw RestaurantDomainException.ManagerAuthorizationRequired("void order line");
+            }
+        }
+
         var line = await repository.GetByIdAsync(new OrderLineId(request.OrderLineId), cancellationToken)
             ?? throw new NotFoundException(nameof(OrderLine), request.OrderLineId);
 
         if (orderRepository is not null)
         {
             var order = await orderRepository.GetByIdAsync(line.OrderId, cancellationToken);
-            if (order is not null && order.Status != OrderStatus.Open)
-                throw RestaurantDomainException.OrderNotOpen(order.Id, order.Status);
+            if (order is not null)
+            {
+                if (orderScopeValidator is not null)
+                {
+                    await orderScopeValidator.ValidateOrderAccessAsync(order, cancellationToken).ConfigureAwait(false);
+                }
+
+                if (order.Status != OrderStatus.Open)
+                    throw RestaurantDomainException.OrderNotOpen(order.Id, order.Status);
+            }
         }
 
         line.Void();
@@ -45,6 +76,18 @@ public sealed class VoidOrderLineCommandHandler(
             {
                 ticket.Cancel();
             }
+        }
+
+        if (activityLogRepository is not null)
+        {
+            var actor = (request.ApprovingUserId ?? executionContextAccessor?.Current?.UserId)?.ToString() ?? "System";
+            await activityLogRepository.AddAsync(
+                ActivityLogEntry.Record(
+                    "OrderLineVoided",
+                    $"Voided order line {line.Id.Value} on order {line.OrderId.Value}.",
+                    actor,
+                    Environment.MachineName),
+                cancellationToken);
         }
 
         return OrderLineDto.FromDomain(line);
