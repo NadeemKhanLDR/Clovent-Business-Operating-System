@@ -22,6 +22,7 @@ namespace Clovent.Restaurant.Infrastructure.Tests.Continuity;
 /// Validates DPAPI encryption, HMAC-SHA256 signature enforcement, batch replay accuracy,
 /// zero duplicate transactions, zero ledger drift, and concurrent replay recovery.
 /// </summary>
+[Collection("ContinuityIsolation")]
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public sealed class EmergencyJournalReplayStressIntegrationTests : SqliteTestBase
 {

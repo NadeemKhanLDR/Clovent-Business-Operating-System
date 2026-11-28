@@ -71,6 +71,7 @@ public sealed class CbosInstanceScope
     };
 
     private static readonly object SyncLock = new();
+    private static readonly AsyncLocal<CbosInstanceScope?> TestingScopeOverride = new();
     private static CbosInstanceScope _current = CreateProduction();
 
     private readonly string _commonAppDataCloventDir;
@@ -103,11 +104,17 @@ public sealed class CbosInstanceScope
         _localAppDataCloventDir = Path.Combine(localAppDataRoot, "Clovent");
     }
 
-    /// <summary>Gets the active process-wide instance scope.</summary>
+    /// <summary>Gets the active process-wide instance scope (or the async-local test override when active).</summary>
     public static CbosInstanceScope Current
     {
         get
         {
+            var testOverride = TestingScopeOverride.Value;
+            if (testOverride is not null)
+            {
+                return testOverride;
+            }
+
             lock (SyncLock)
             {
                 return _current;
@@ -426,13 +433,14 @@ public sealed class CbosInstanceScope
     /// <summary>Resets <see cref="Current"/> back to default production scope (test cleanup helper).</summary>
     public static void ResetToProduction()
     {
+        TestingScopeOverride.Value = null;
         lock (SyncLock)
         {
             _current = CreateProduction();
         }
     }
 
-    /// <summary>Enters an explicit validated QA scope for isolated automated tests and restores production scope on dispose.</summary>
+    /// <summary>Enters an explicit validated QA scope for isolated automated tests and restores the prior async-local scope on dispose.</summary>
     public static IDisposable EnterQaScopeForTesting(string qaInstanceRoot, string qaConnectionString, string? approvedTarget = null)
     {
         var commonAppData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
@@ -446,27 +454,20 @@ public sealed class CbosInstanceScope
             rawApprovedTarget: approvedTarget,
             commonAppData,
             localAppData);
-        CbosInstanceScope previous;
-        lock (SyncLock)
-        {
-            previous = _current;
-            _current = scope;
-        }
+        var previous = TestingScopeOverride.Value;
+        TestingScopeOverride.Value = scope;
 
         return new ScopeRestoreHandle(previous);
     }
 
-    private sealed class ScopeRestoreHandle(CbosInstanceScope previous) : IDisposable
+    private sealed class ScopeRestoreHandle(CbosInstanceScope? previous) : IDisposable
     {
         private int _disposed;
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _disposed, 1) == 0)
             {
-                lock (SyncLock)
-                {
-                    _current = previous;
-                }
+                TestingScopeOverride.Value = previous;
             }
         }
     }

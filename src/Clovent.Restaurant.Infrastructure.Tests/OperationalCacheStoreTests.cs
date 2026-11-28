@@ -5,6 +5,7 @@ using Xunit;
 
 namespace Clovent.Restaurant.Infrastructure.Tests;
 
+[Collection("ContinuityIsolation")]
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public sealed class OperationalCacheStoreTests : IDisposable
 {
