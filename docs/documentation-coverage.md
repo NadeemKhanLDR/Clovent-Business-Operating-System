@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Area** | Documentation Governance & Quality Assurance |
 | **Audience** | Technical Leadership, Architects, Auditing Teams, QA |
-| **Last Reviewed Version** | CBOS 1.2.2 |
+| **Last Reviewed Version** | CBOS 1.3.0-rc2 |
 | **Status** | **VERIFIED COMPLETE** |
 | **Classification** | **PUBLIC-SAFE** |
 
@@ -39,6 +39,8 @@ This matrix maps every major CBOS subsystem across all critical engineering dime
 | **Configuration & Formats**| `configuration-architecture.md`<br/>`terminal-identity.md` | `display-settings.md`<br/>`ui-high-dpi.md` | `commissioning.md` | `running-tests.md` | `security-architecture.md` | `troubleshooting.md` | **COVERED** |
 | **Backup & Disaster Recovery** | `system-architecture.md` | `coding-guidelines.md` | `backup-and-restore.md`<br/>`disaster-recovery.md` | `running-tests.md` | `security-architecture.md` | `database-unavailable.md` | **COVERED** |
 | **Packaging & Installer** | `system-architecture.md` | `build.md` | `installation.md`<br/>`upgrades.md` | `releaseguard.md`<br/>`windows-sandbox-acceptance.md` | `releaseguard.md` | `installer-failure.md`<br/>`sql-installation-slow.md` | **COVERED** |
+| **Refunds & Tax Profiles** | `order-lifecycle.md`<br/>`cbos-1.3.0-release-notes.md` | `coding-guidelines.md` | `upgrades.md` | `running-tests.md` | `financial-integrity.md` | `troubleshooting.md` | **COVERED** |
+| **Localization (i18n)** | `display-settings.md` | `PosStrings.resx` / `PosStrings.ur.resx` | `commissioning.md` | `running-tests.md` | — | `troubleshooting.md` | **PARTIAL** |
 
 ---
 

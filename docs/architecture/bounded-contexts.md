@@ -72,7 +72,7 @@ flowchart TD
 - **Key Responsibilities:**
   - Maintaining user credentials, password hashes, and PIN codes.
   - Modeling the enterprise organization hierarchy: `Organization` -> `Company` -> `Branch`.
-  - Managing roles (`Administrator`, `Manager`, `Cashier`, `Supervisor`) and assigning 214 granular permissions.
+  - Managing roles (`Administrator`, `Manager`, `Cashier`, `Supervisor`) and assigning 246 granular permissions (`SystemPermissionCatalog`).
   - Providing in-memory permission caching (`MemoryPermissionCache`).
 - **Key Aggregates & Entities:**
   - `User`, `Role`, `Permission`, `UserRole`, `Organization`, `Company`, `Branch`.

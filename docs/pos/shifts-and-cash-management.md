@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Area** | Cash Management & Till Session Reconciliation |
 | **Audience** | Cashiers, Store Managers, Audit Teams, Support |
-| **Last Reviewed Version** | CBOS 1.2.2 |
+| **Last Reviewed Version** | CBOS 1.3.0-rc2 |
 | **Status** | **IMPLEMENTED** |
 | **Classification** | **PUBLIC-SAFE** |
 
@@ -53,7 +53,7 @@ During service, currency additions or extractions that do not originate from imm
 - **Net Cash Sales:** Net cash applied from sales ($\text{Cash Tendered} - \text{Change}$) during the shift, including the cash portion of every supported split tender (such as Cash plus Card, or Cash plus On Account), without double-counting collections. Tendered cash and change are netted to avoid double-counting. Pure non-cash payments (Card) and the credit portion of sales ("On Account") do not enter drawer cash calculations.
 - **Customer Collections:** Cash received from customer debt repayments against credit accounts is linked to the active shift, contributing directly to expected drawer cash.
 - **Existing Advance Usage:** Consuming pre-existing customer credit/advance balances is neither drawer cash nor new credit extended ("On Account"); it is strictly excluded from cash drawer reconciliation. Do not introduce new advance-payment functionality.
-- **Contract Scope:** Any unresolved mappings or edge-case breakdowns are marked as **TASK-03: Financial Rounding Contract** and **TASK-06: Business Day Close Aggregation** contract work. Day Close in TASK-06 captures real Tax and Discount totals, with Refund = 0 because refunds are explicitly disabled for the pilot, not because missing data is concealed (never use zero to conceal unsupported or missing financial data).
+- **Contract Scope:** Any unresolved mappings or edge-case breakdowns are governed by `MoneyRoundingPolicy` (`AwayFromZero`) and `GetBusinessDaySummaryQuery` (`BusinessDaySummaryDto`), which aggregates real Tax, Discount, and Cash Refund totals (segregating `CashPayout` refunds from gross collections and deducting them from `ExpectedClosingCash`).
 
 ### 2.4 Closing & Reconciling a Shift
 When a cashier completes their work period, they initiate **Close Shift**:

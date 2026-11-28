@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.0-rc2] - 2026-11-28
+
+### Status
+- **Engineering Status:** `INTERNAL INTEGRATION CANDIDATE` (**NOT Commercial GA / NOT Pilot-Certified**) — see [`docs/releases/cbos-1.3.0-release-notes.md`](docs/releases/cbos-1.3.0-release-notes.md)
+- **ReleaseGuard:** `PASS` (0 violations on 473-file `release/` payload; Authenticode signing **BLOCKED** pending external certificate)
+- **Automated Tests:** **2,978 passed**, 0 failed, 7 skipped (21 test projects; `Clovent.Restaurant.Infrastructure.Tests` 179/179 standalone)
+- **Live UI / Designer / Hardware:** `LIVE UI NOT EXECUTED` (headless skips), `VISUAL STUDIO DESIGNER UI NOT EXECUTED`, physical thermal printer hardware not yet tested
+
+### Added & Changed
+- **Compensating Refund & Tax Profile Domain:** Implemented `Refund` and `RefundLine` (`ProcessRefundCommand`), `TaxProfile` (`PRA`/`SRB`/`FBR`/`KPRA`/`BRA`/`ICTRA`), `MoneyRoundingPolicy` (`AwayFromZero`), and `ReceiptSnapshot` persistence; eliminated `BalanceEpsilon` (`0.005m`) in favor of exact `0.00m` settlement and blocked `Order.Void()` on `Completed` orders.
+- **Inventory & Recipe Costing:** Added `Recipe` aggregate (`JsonRecipeRepository`), UOM conversion, and idempotent outbox sales explosion / refund restock.
+- **Security & Company Ownership Hardening:** Removed `AdministrativePrivilegeChecker` username bypass, made `ManagerAuthorizationForm` fail closed when `_authService` is null, added `LicenseReadOnlyEnforcementBehavior` and `ScopeEnforcementBehavior`, expanded `SystemPermissionCatalog` to 246 unique permissions, and added `20261112010000_PreventCompanyOwnershipReassignment` SQL triggers. (Terminal-level PIN brute-force throttling remains an open gap.)
+- **Backup, Restore & Printing:** Added `DatabaseBackupService` (`COPY_ONLY`, `RESTORE VERIFYONLY`/`HEADERONLY`), `ScheduledBackupHostedService`, `DatabaseBackupRestoreForm`, `SystemDiagnosticsService`, `DesktopReceiptPrintService`, `WindowsSpoolerPrinterAdapter`, and `EnhancedReceiptPrintDocument` (58mm/80mm/A4 with RTL Urdu/Arabic support).
+
+---
+
 ## [1.2.2] - 2026-10-07
 
 ### Status

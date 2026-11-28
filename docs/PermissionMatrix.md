@@ -1,6 +1,6 @@
 # Clovent Business Operating System - Role & Permission Matrix
 
-This document defines the production authorization model and role-permission matrix across core store roles in Clovent Business Operating System (CBOS).
+This document defines the authorization model and role-permission matrix across core store roles in Clovent Business Operating System (CBOS). Permission codes below are reconciled against `SystemPermissionCatalog.cs` (`src/Clovent.Identity.Application/Authorization/SystemPermissionCatalog.cs`, 246 unique codes: 55 `menu.*` keys and 191 `feature.*` operations).
 
 ---
 
@@ -19,25 +19,23 @@ This document defines the production authorization model and role-permission mat
 
 | Operation Category | Specific Operation | Cashier | Supervisor | Manager | Administrator | Implementation Status |
 |---|---|:---:|:---:|:---:|:---:|:---:|
-| **POS Sales** | Create & Tender Standard Cash/Card Order | **Allowed** | **Allowed** | **Allowed** | **Allowed** | Implemented (`pos.order.create`, `pos.order.tender`) |
-| **Discounts** | Apply Standard Line Discount (within policy) | **Allowed** | **Allowed** | **Allowed** | **Allowed** | Implemented (`pos.discount.apply`) |
-| **Discounts** | Manager Discount Override (> Maximum % limit) | Denied | **Allowed** | **Allowed** | **Allowed** | Implemented (`pos.discount.override` via Manager Authorization) |
-| **Pricing** | Custom Price Override | Denied | **Allowed** | **Allowed** | **Allowed** | Implemented (`pos.price.override` via Manager Authorization) |
-| **Order Modification** | Void Order / Line Item after Sending to Kitchen | Denied | **Allowed** | **Allowed** | **Allowed** | Implemented (`pos.order.void` via Manager Authorization) |
-| **Returns & Refunds** | Process Customer Return / Refund Payment | Denied | **Allowed** | **Allowed** | **Allowed** | Implemented (`pos.order.refund` via Manager Authorization) |
-| **Customer Credit** | Tender to On-Account (within credit limit) | **Allowed** | **Allowed** | **Allowed** | **Allowed** | Implemented (`pos.credit.tender`) |
-| **Customer Credit** | Credit Limit Override (overdue/over-limit account) | Denied | Denied | **Allowed** | **Allowed** | Implemented (`pos.credit.override` via Manager Authorization) |
-| **Receivables** | Record Customer Collection Payment | **Allowed** | **Allowed** | **Allowed** | **Allowed** | Implemented (`customers.receivables.collect`) |
-| **Receivables** | Bulk Settlement / Bad Debt Write-off | Denied | Denied | **Allowed** | **Allowed** | Implemented (`customers.receivables.settle`) |
-| **Cash Control** | Cash In / Cash Out (Petty Cash / Paid Out) | Denied | **Allowed** | **Allowed** | **Allowed** | Implemented (`restaurant.cashmovements.create`) |
-| **Shift Management** | Open / Close Cash Drawer Shift & Count | **Allowed** | **Allowed** | **Allowed** | **Allowed** | Implemented (`restaurant.shifts.manage`) |
-| **Inventory** | Receive Purchase Order / Inward Goods | Denied | Denied | **Allowed** | **Allowed** | Implemented (`inventory.transactions.receive`) |
-| **Inventory** | Issue Goods / Write-Off Wastage | Denied | Denied | **Allowed** | **Allowed** | Implemented (`inventory.transactions.issue`) |
-| **Inventory** | Stock Adjustment (Quantity Correction) | Denied | Denied | **Allowed** | **Allowed** | Implemented (`inventory.adjustments.create`) |
-| **Inventory** | Inter-Branch / Inter-Warehouse Stock Transfer | Denied | Denied | **Allowed** | **Allowed** | Implemented (`inventory.transfers.create`) |
+| **POS Sales** | Create & Tender Standard Cash/Card Order | **Allowed** | **Allowed** | **Allowed** | **Allowed** | Implemented (`feature.pos.create`, `feature.pos.pay`, `feature.pos.complete`) |
+| **Discounts** | Apply Standard Line / Order Discount | **Allowed** | **Allowed** | **Allowed** | **Allowed** | Implemented (`feature.pos.discount`) |
+| **Pricing** | Custom Price Override | Denied | **Allowed** | **Allowed** | **Allowed** | Implemented (`feature.pos.priceoverride` via Manager Authorization) |
+| **Order Modification** | Void Open/Held Order or Line Item | Denied | **Allowed** | **Allowed** | **Allowed** | Implemented (`feature.pos.void` via Manager Authorization) |
+| **Returns & Refunds** | Process Customer Return / Refund Payment | Denied | **Allowed** | **Allowed** | **Allowed** | Implemented (`feature.pos.refund` via Manager Authorization) |
+| **Customer Credit** | Tender to On-Account (within credit limit) | **Allowed** | **Allowed** | **Allowed** | **Allowed** | Implemented (`feature.pos.creditsale`) |
+| **Customer Credit** | Credit Limit Override (overdue/over-limit account) | Denied | Denied | **Allowed** | **Allowed** | Implemented (`feature.pos.exceedcreditlimit` via Manager Authorization) |
+| **Receivables** | Record Customer Collection Payment | **Allowed** | **Allowed** | **Allowed** | **Allowed** | Implemented (`feature.customers.payment`, `menu.customerreceivables`) |
+| **Cash Control** | Cash In / Cash Out (Petty Cash / Paid Out) | Denied | **Allowed** | **Allowed** | **Allowed** | Implemented (`feature.shifts.cashmovement`) |
+| **Shift Management** | Open / Close Cash Drawer Shift & Count | **Allowed** | **Allowed** | **Allowed** | **Allowed** | Implemented (`feature.shifts.open`, `feature.shifts.close`, `feature.shifts.overridevariance`) |
+| **Inventory** | Receive Purchase Order / Inward Goods | Denied | Denied | **Allowed** | **Allowed** | Implemented (`feature.warehousestocks.receive`) |
+| **Inventory** | Issue Goods / Write-Off Wastage | Denied | Denied | **Allowed** | **Allowed** | Implemented (`feature.warehousestocks.issue`) |
+| **Inventory** | Stock Adjustment (Quantity Correction) | Denied | Denied | **Allowed** | **Allowed** | Implemented (`feature.stockadjustments.create`, `feature.stockadjustments.apply`) |
+| **Inventory** | Inter-Branch / Inter-Warehouse Stock Transfer | Denied | Denied | **Allowed** | **Allowed** | Implemented (`feature.stocktransfers.create`, `feature.stocktransfers.complete`) |
 | **System Settings** | Database Connection Configuration | Denied | Denied | Denied | **Allowed** | Implemented (`AdministrativePrivilegeChecker` + Windows UAC) |
 | **System Settings** | Software License Import & Renewal | Denied | Denied | Denied | **Allowed** | Implemented (`AdministrativePrivilegeChecker` + Windows UAC) |
-| **Administration** | User Creation, Role Assignment, Password Reset | Denied | Denied | Branch Only | **Allowed** | Implemented (`feature.users.create`, `feature.roles.assign`) |
+| **Administration** | User Creation, Role Assignment, Password Reset | Denied | Denied | Branch Only | **Allowed** | Implemented (`feature.users.create`, `feature.roles.assignpermission`) |
 | **Administration** | Business & Regional Settings Configuration | Denied | Denied | Denied | **Allowed** | Implemented (`feature.businesssettings.edit`) |
 
 ---

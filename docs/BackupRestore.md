@@ -1,5 +1,8 @@
 # Clovent Business Operating System - Database Backup & Restore Readiness
 
+> [!NOTE]
+> **SUPERSEDED LEGACY DOCUMENT:** This file is retained for historical reference. For current CBOS 1.3.0-rc2 backup, verification, scheduled backup (`ScheduledBackupHostedService`), and restore procedures (`DatabaseBackupService`, `DatabaseBackupRestoreForm`), see [`docs/operations/backup-and-restore.md`](operations/backup-and-restore.md).
+
 This document defines the production database backup and disaster recovery architecture for Clovent Business Operating System (CBOS).
 
 ---

@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Area** | Documentation Quality & Engineering Governance |
 | **Audience** | Chief Architect, Engineering Leads, Security Officer |
-| **Last Reviewed Version** | CBOS 1.2.2 |
+| **Last Reviewed Version** | CBOS 1.3.0-rc2 |
 | **Status** | **ACTIVE GAP RECORD** |
 | **Classification** | **PUBLIC-SAFE** |
 
@@ -67,13 +67,32 @@ In adherence to the CBOS Documentation Principles, technical documentation must 
 ---
 
 ### Gap 5: Authoritative Pipeline Authorization Enforcement Timeline
-- **Question:** In which sprint will MediatR pipeline behaviors (`IPipelineBehavior`) be made mandatory across all bounded contexts for application-level command authorization?
+- **Question:** In which sprint will MediatR pipeline behaviors (`IPipelineBehavior`) be made mandatory across all bounded contexts for application-level command RBAC authorization?
 - **Source Inspected:**
-  - `src/Clovent.Identity.Application/Authorization/`
-  - `src/Clovent.Desktop/Forms/Base/AdministrativePrivilegeChecker.cs`
-- **Why Unclear:** UI-level button/ribbon disabling is fully operational, but application command authorization is currently enforced ad-hoc in specific handlers rather than uniformly in the mediator pipeline.
-- **Required Owner/Decision:** Security Architect & Application Lead to finalize MediatR authorization behavior rollout schedule.
+  - `src/Clovent.Platform/Execution/ScopeEnforcementBehavior.cs`
+  - `src/Clovent.Desktop/Licensing/LicenseReadOnlyEnforcementBehavior.cs`
+  - `src/Clovent.Desktop/Authorization/AdministrativePrivilegeChecker.cs`
+  - `src/Clovent.Desktop/Restaurant/Shared/ManagerAuthorizationForm.cs`
+- **Current Status:** `AdministrativePrivilegeChecker` username bypass has been removed, `ManagerAuthorizationForm` now fails closed, and `ScopeEnforcementBehavior<,>` / `LicenseReadOnlyEnforcementBehavior<,>` are registered in the MediatR pipeline. However, universal command-level RBAC permission enforcement (`IPipelineBehavior`) across all 6 bounded contexts is still not implemented.
+- **Required Owner/Decision:** Security Architect & Application Lead to finalize MediatR RBAC authorization behavior rollout schedule.
 - **Affected Documentation:** `docs/security/authorization.md`, `docs/security/security-architecture.md`.
+
+---
+
+### Gap 6: Unimplemented `PrinterConnectionType` Adapters (`EscPosNetwork`, `EscPosSerial`, `VirtualPdf`)
+- **Question:** When will `EscPosNetwork`, `EscPosSerial`, and `VirtualPdf` adapters be implemented, or should unused enum values be hidden in UI configuration?
+- **Source Inspected:**
+  - `src/Clovent.Platform/Printing/PrinterConnectionType.cs`
+  - `src/Clovent.Desktop/Printing/WindowsSpoolerPrinterAdapter.cs`
+- **Why Unclear:** `PrinterConnectionType` defines `EscPosNetwork = 1`, `EscPosSerial = 2`, and `VirtualPdf = 3`, but only `WindowsSpoolerPrinterAdapter` (`WindowsDriver = 0`) is implemented and registered in DI.
+- **Required Owner/Decision:** Hardware Integration Lead to schedule adapter implementations or restrict selectable connection types.
+- **Affected Documentation:** `docs/integrations/printing.md`.
+
+---
+
+### Gap 7: Legacy Root `docs/*.md` and Numbered Folder Consolidation
+- **Question:** Should legacy root-level `docs/*.md` precursors (`BackupRestore.md`, `SoftwareLicensing.md`, `DeploymentGuide.md`, `SecurityDeployment.md`, `SupportDiagnostics.md`, etc.) and early `00 Vision/`–`13 ADR/` folders be formally archived or redirected?
+- **Affected Documentation:** `docs/README.md`, `docs/BackupRestore.md`.
 
 ---
 

@@ -17,10 +17,11 @@ The desktop project declares **1.3.0**. The 1.2.2 labels in the older catalog be
 This index links existing sources rather than creating a second architecture/setup specification. Preserve candidate attribution in historical release/QA reports; the current audit does not requalify frozen candidate `9ccaa17`.
 
 > **CBOS Enterprise Documentation Portal**
-> - **Product Version:** CBOS 1.2.2 — Frozen Internal Acceptance Baseline
+> - **Product Version:** CBOS 1.3.0-rc2 — Internal Integration Candidate (see [1.3.0-rc2 Release Notes](releases/cbos-1.3.0-release-notes.md))
 > - **Target Audience:** Architects, Developers, QA, Operations, Support, Security
 > - **Status:** COMPREHENSIVE MASTER INDEX
-> - **Last Synchronized:** 2026-10-07
+> - **Last Synchronized:** 2026-11-28
+> - **Note on Legacy Docs:** Root-level `docs/*.md` files (e.g., `BackupRestore.md`, `SoftwareLicensing.md`, `DeploymentGuide.md`, `SecurityDeployment.md`) are legacy precursors superseded by the categorized `docs/<area>/` documents listed below.
 
 ---
 
@@ -146,7 +147,7 @@ If you are new to CBOS, start with your role's onboarding path:
 | Document | Path | Audience | Status |
 | :--- | :--- | :--- | :--- |
 | **Restaurant POS Architecture** | [`docs/pos/pos-architecture.md`](pos/pos-architecture.md) | POS Devs, QA | VALIDATED |
-| **Order Lifecycle State Machine** | [`docs/pos/order-lifecycle.md`](pos/order-lifecycle.md) | Devs, QA | VALIDATED (Refunds Planned 1.3.0) |
+| **Order Lifecycle State Machine** | [`docs/pos/order-lifecycle.md`](pos/order-lifecycle.md) | Devs, QA | VALIDATED (1.3.0-rc2; Refunds Implemented) |
 | **Payment Architecture & Tenders**| [`docs/pos/payments.md`](pos/payments.md) | Devs, Finance | VALIDATED (Manual Card Only) |
 | **Shifts & Cash Management** | [`docs/pos/shifts-and-cash-management.md`](pos/shifts-and-cash-management.md) | Devs, QA | VALIDATED |
 
@@ -174,7 +175,7 @@ If you are new to CBOS, start with your role's onboarding path:
 | :--- | :--- | :--- | :--- |
 | **Security Architecture** | [`docs/security/security-architecture.md`](security/security-architecture.md) | Security, Devs | VALIDATED |
 | **Authentication Architecture** | [`docs/security/authentication.md`](security/authentication.md) | Devs, QA | VALIDATED (PIN Gap Documented) |
-| **Authorization & RBAC Matrix** | [`docs/security/authorization.md`](security/authorization.md) | Devs, Security | VALIDATED (Pipeline Auth Partial) |
+| **Authorization & RBAC Matrix** | [`docs/security/authorization.md`](security/authorization.md) | Devs, Security | VALIDATED (1.3.0-rc2; Pipeline RBAC Partial) |
 | **Cryptographic Licensing** | [`docs/security/licensing.md`](security/licensing.md) | License Admins | VALIDATED |
 | **STRIDE Threat Model** | [`docs/security/threat-model.md`](security/threat-model.md) | Security Officers | VALIDATED |
 
@@ -193,7 +194,7 @@ If you are new to CBOS, start with your role's onboarding path:
 | :--- | :--- | :--- | :--- |
 | **Operations Health & Telemetry** | [`docs/operations/operations-health.md`](operations/operations-health.md) | Ops, Support | VALIDATED |
 | **Logging & Diagnostics** | [`docs/operations/logging-and-diagnostics.md`](operations/logging-and-diagnostics.md) | Support, Devs | VALIDATED (Text File; JSON Planned) |
-| **Database Backup & Restore** | [`docs/operations/backup-and-restore.md`](operations/backup-and-restore.md) | DBAs, Ops | VALIDATED (Pre-Upgrade Only; Maint Planned) |
+| **Database Backup & Restore** | [`docs/operations/backup-and-restore.md`](operations/backup-and-restore.md) | DBAs, Ops | VALIDATED (1.3.0-rc2; Scheduled & Manual Implemented) |
 | **Disaster Recovery Runbook** | [`docs/operations/disaster-recovery.md`](operations/disaster-recovery.md) | Ops, Sysadmins | VALIDATED |
 
 ### 3.12 Development Standards & Governance

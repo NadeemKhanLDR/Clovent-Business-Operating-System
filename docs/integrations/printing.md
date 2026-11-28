@@ -4,8 +4,8 @@
 | :--- | :--- |
 | **Area** | Hardware Peripherals & Document Generation |
 | **Audience** | Hardware Integrators, Desktop Engineers, QA, Field Support |
-| **Last Reviewed Version** | CBOS 1.2.2 |
-| **Status** | **CURRENT GDI IMPLEMENTED / DIRECT ESC/POS PLANNED** |
+| **Last Reviewed Version** | CBOS 1.3.0-rc2 |
+| **Status** | **GDI SPOOLER IMPLEMENTED (HARDWARE UNVERIFIED) / DIRECT ESC/POS PLANNED** |
 | **Classification** | **PUBLIC-SAFE** |
 
 ---
@@ -72,15 +72,16 @@ When an order is completed:
 
 | Feature | CBOS 1.2.2 Current State | Planned Future Release |
 | :--- | :--- | :--- |
-| **Driver Interface** | Windows Print Queue via GDI `PrintDocument`. | Direct raw byte ESC/POS streaming via TCP sockets and USB virtual COM. |
-| **Hardware Cutting** | Handled by Windows printer driver post-print hook. | Explicit ESC/POS pulse and paper cut command bytes (`GS V 66 0`). |
-| **Cash Drawer Kick** | Handled by printer driver drawer kick setting. | Direct ESC/POS drawer kick pulse command (`ESC p 0 25 250`). |
+| **Driver Interface** | Windows Print Queue via `WindowsSpoolerPrinterAdapter` + GDI+ `EnhancedReceiptPrintDocument` (`58mm`/`80mm`/`A4`, RTL Urdu/Arabic). (`EscPosNetwork`, `EscPosSerial`, `VirtualPdf` enum values exist in `PrinterConnectionType` with no adapter implementations yet.) | Direct raw byte ESC/POS streaming via TCP sockets and USB virtual COM. |
+| **Hardware Cutting** | Handled by Windows printer driver post-print hook (`BlackCopper85Detector` defaults `SupportsCutter = false` until physically verified). | Explicit ESC/POS pulse and paper cut command bytes (`GS V 66 0`). |
+| **Cash Drawer Kick** | Policy-gated in `PrinterManagementService.DispatchReceiptAsync` (primary customer cash copy only); `WindowsSpoolerPrinterAdapter` does not emit raw `ESC p` bytes. Physical thermal/drawer hardware not yet tested (`LIVE HARDWARE NOT EXECUTED`). | Direct ESC/POS drawer kick pulse command (`ESC p 0 25 250`). |
 
 ---
 
 ## 5. Key Classes & Source Traceability
 
-- **POS Print Document:** `src/Clovent.Desktop/Restaurant/Orders/ReceiptPrintDocument.cs`
+- **Desktop Print Service & Router:** `src/Clovent.Desktop/Printing/DesktopReceiptPrintService.cs`, `src/Clovent.Desktop/Printing/PrinterManagementService.cs`, `src/Clovent.Desktop/Printing/WindowsSpoolerPrinterAdapter.cs`
+- **POS Print Documents:** `src/Clovent.Desktop/Printing/EnhancedReceiptPrintDocument.cs`, `src/Clovent.Desktop/Restaurant/Orders/ReceiptPrintDocument.cs`
 - **Receipt Text Formatter:** `src/Clovent.Desktop/Restaurant/Orders/ReceiptFormatter.cs`
 - **Outbox Print Handler:** `src/Clovent.Restaurant.Application/Outbox/Handlers/ReceiptPrintOutboxHandler.cs`
 - **Print Service Abstraction:** `src/Clovent.Restaurant.Application/Printing/IReceiptPrintService.cs`

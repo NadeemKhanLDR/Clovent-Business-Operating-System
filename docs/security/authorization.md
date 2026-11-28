@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Area** | Role-Based Access Control (RBAC) & Privileges |
 | **Audience** | Security Architects, Application Developers, System Administrators |
-| **Last Reviewed Version** | CBOS 1.2.2 |
+| **Last Reviewed Version** | CBOS 1.3.0-rc2 |
 | **Status** | **FACTUAL BASELINE** |
 | **Classification** | **PUBLIC-SAFE** |
 
@@ -13,7 +13,7 @@
 ## 1. Role-Based Access Control (RBAC) Architecture
 
 CBOS manages user permissions through a granular Role-Based Access Control (RBAC) model implemented in `Clovent.Identity`:
-- **Granular Permissions:** 214 discrete permissions categorized across business areas:
+- **Granular Permissions:** 246 unique permissions (`55` `menu.*` keys and `191` `feature.*` operations in `SystemPermissionCatalog`) categorized across business areas:
   - `POS.*` (Order entry, line voiding, bill splitting, customer selection)
   - `Catalog.*` (Category management, product creation, price updating)
   - `Inventory.*` (Stock receiving, adjustments, transfers)
@@ -21,7 +21,7 @@ CBOS manages user permissions through a granular Role-Based Access Control (RBAC
   - `Reports.*` (Financial summaries, sales audits, tax reports)
   - `Admin.*` (User management, role assignment, database provisioning)
 - **Standard System Roles:**
-  - `Administrator`: Full access across all 214 permissions and system configuration.
+  - `Administrator`: Full access across all 246 permissions and system configuration.
   - `Manager`: Access to operational management, reporting, shift approvals, and price overrides.
   - `Cashier`: Standard POS order entry, cash tendering, and till operations.
   - `Supervisor`: Mid-level front-of-house authority for line voids and discounts.
@@ -58,12 +58,12 @@ Certain high-risk operational actions require **Managerial Elevation**:
 > - Hiding or disabling UI controls (ribbon buttons, menu items, action commands) is a usability feature, not security enforcement.
 > - Authoritative security must be enforced independently at the application layer (`MediatR` pipeline or service boundary).
 
-### Verified Status & Known Enforcement Gaps (CBOS 1.2.2 Baseline):
-1. **UI-Level Gating (Fully Implemented):** DevExpress ribbon controls, back-office navigation tiles, and action buttons dynamically query cached user permissions (`IAuthorizationService`). Inaccessible options are automatically hidden or disabled.
-2. **Administrative Fast-Path Bypass (Known Gap — Targeted 1.2.3):** `AdministrativePrivilegeChecker.HasAdministrativePrivileges()` contains a fast-path username check (`admin`/`administrator`) that elevates privileges without evaluating assigned roles in the Identity database. Eliminating this hardcoded check is a mandatory deliverable in CBOS 1.2.3.
-3. **Manager Authorization Fail-Open Gap (Known Gap — Targeted 1.2.3):** In `ManagerAuthorizationForm.cs`, if `_authService` is null or unconfigured, the dialog defaults to `DialogResult.OK` and permits the privileged action. This must be refactored to fail closed unconditionally in CBOS 1.2.3.
-4. **Universal Pipeline Authorization (Partially Implemented — Targeted 1.2.3):** Universal MediatR pipeline behaviors (`IPipelineBehavior`) that authoritatively enforce permissions across *every* command handler regardless of caller are currently in progress and not yet universally applied across all 6 bounded contexts.
-5. **Completed-Order Void Prohibition (1.2.3 Pilot Rule):** In 1.2.2, `Order.Void()` permits voiding completed orders in the domain aggregate. During the attended 1.2.3 single-terminal pilot, voiding completed orders is formally prohibited to preserve ledger integrity until the formal compensating Refund aggregate ships in CBOS 1.3.0.
+### Verified Status & Known Enforcement Gaps (CBOS 1.3.0-rc2):
+1. **UI-Level Gating (Implemented):** DevExpress ribbon controls, back-office navigation tiles, and action buttons dynamically query cached user permissions (`IAuthorizationService`). Inaccessible options are automatically hidden or disabled.
+2. **Administrative Privilege Evaluation (Hardened):** `AdministrativePrivilegeChecker.HasAdministrativePrivilegesAsync()` (`src/Clovent.Desktop/Authorization/AdministrativePrivilegeChecker.cs`) evaluates `IAuthorizationService` roles/permissions and fails closed on errors; the legacy literal username (`admin`/`administrator`) bypass has been removed.
+3. **Manager Authorization Fail-Closed Enforcement (Hardened):** `ManagerAuthorizationForm` (`src/Clovent.Desktop/Restaurant/Shared/ManagerAuthorizationForm.cs`) fails closed and denies authorization if `_authService` is null or unavailable.
+4. **Universal Pipeline Authorization (Partially Implemented):** `ScopeEnforcementBehavior<,>` and `LicenseReadOnlyEnforcementBehavior<,>` are registered in the MediatR pipeline, but universal command-level RBAC `IPipelineBehavior` enforcement across *every* command handler in all 6 bounded contexts is not yet uniformly applied.
+5. **Completed-Order Void Prohibition (Enforced in Domain):** `Order.Void(reason)` (`src/Clovent.Restaurant/Orders/Order.cs`) throws `RestaurantDomainException.OrderCannotBeVoided` for `Completed`, `Voided`, or `Cancelled` orders; post-completion adjustments use the compensating `Refund` aggregate (`ProcessRefundCommand`).
 
 ---
 

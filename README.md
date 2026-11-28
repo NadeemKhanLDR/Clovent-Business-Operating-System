@@ -44,7 +44,7 @@ CBOS implements strict Domain-Driven Design (DDD) with Clean Architecture across
 src/
 ├── Clovent.Platform/            # Cross-cutting platform abstractions, environment, and encryption
 ├── Clovent.Authentication/      # Login attempts, session tokens, authentication audit events
-├── Clovent.Identity/            # Users, roles, 214 granular permissions, organization hierarchy
+├── Clovent.Identity/            # Users, roles, 246 granular permissions, organization hierarchy
 ├── Clovent.MasterData/          # Warehouses, terminals, currencies, units of measure, number sequences
 ├── Clovent.Catalog/             # Categories, brands, products, product variants, pricing tiers
 ├── Clovent.Inventory/           # Stocks, inventory movements, adjustments, reservations

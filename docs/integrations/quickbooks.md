@@ -4,8 +4,8 @@
 | :--- | :--- |
 | **Area** | External Accounting & General Ledger Integration |
 | **Audience** | Integration Engineers, Financial Controllers, Support |
-| **Last Reviewed Version** | CBOS 1.2.2 |
-| **Status** | **ARCHITECTURE IMPLEMENTED / PRODUCTION GATEWAY PLANNED** |
+| **Last Reviewed Version** | CBOS 1.3.0-rc2 |
+| **Status** | **ARCHITECTURE IMPLEMENTED / SIMULATED GATEWAY (PRODUCTION GATEWAY PLANNED)** |
 | **Classification** | **PUBLIC-SAFE** |
 
 ---
@@ -98,8 +98,13 @@ public sealed record QuickBooksSyncPayload(
 
 ## 5. Key Classes & Source Traceability
 
-- **Outbox Handler:** `src/Clovent.Restaurant.Application/Outbox/Handlers/QuickBooksSyncOutboxHandler.cs`
-- **Gateway Interface & Simulation Implementation:** `src/Clovent.Restaurant.Application/QuickBooks/IQuickBooksGateway.cs` (contains `IQuickBooksGateway` and `DefaultQuickBooksGateway`)
+- **Outbox Handlers:**
+  - `src/Clovent.Restaurant.Application/Outbox/Handlers/QuickBooksSyncOutboxHandler.cs` (`OutboxMessageType.QuickBooksSync`)
+  - `src/Clovent.Restaurant.Application/Outbox/Handlers/QuickBooksInvoiceSyncHandler.cs` (`OutboxMessageType.QuickBooksInvoiceSync`)
+  - `src/Clovent.Restaurant.Application/Outbox/Handlers/QuickBooksPaymentSyncHandler.cs` (`OutboxMessageType.QuickBooksPaymentSync`)
+  - `src/Clovent.Restaurant.Application/Outbox/Handlers/QuickBooksShiftSyncHandler.cs` (`OutboxMessageType.QuickBooksShiftSync`)
+- **Idempotency Mapping Ledger:** `src/Clovent.Restaurant/QuickBooks/QuickBooksSyncMap.cs` and `src/Clovent.Restaurant.Infrastructure/Repositories/QuickBooksSyncMapRepository.cs`
+- **Gateway Interface & Simulation Implementation:** `src/Clovent.Restaurant.Application/QuickBooks/IQuickBooksGateway.cs` (contains `IQuickBooksGateway` and in-memory `DefaultQuickBooksGateway`)
 - **Payload DTO:** `src/Clovent.Restaurant.Application/Outbox/Dtos/OutboxPayloads.cs`
 
 ---

@@ -42,7 +42,7 @@ This document captures verified, factual limitations and architectural boundarie
 ### 2.3 Financial Rounding & Currency Precision (TASK-03)
 - **Current State:** **2-DECIMAL TRANSACTIONAL CURRENCY SCOPE**.
 - **Scope & Permitted Precision:** CBOS 1.2.x transactional currency applies to final transaction records, payable tender, and customer ledger balances (e.g. PKR, USD, EUR). The system explicitly permits higher precision for intermediate calculations, tax/discount rates, unit pricing (`decimal(18,4)`), and inventory quantities/conversion factors (`decimal(18,4)`). Do not claim new currency or higher-precision storage support beyond the existing schema.
-- **Selected Pilot Midpoint Direction & TASK-03 Contract:** Core order calculations in 1.2.2 lack a centralized rounding policy. `MidpointRounding.AwayFromZero` is recorded as the **selected pilot midpoint direction** for `MoneyRoundingPolicy`. The currently written tax/discount/service-charge sequence is **provisional**; TASK-03 must establish the formally supported contract with combined examples of order discounts with inclusive/exclusive taxes and service charges (separate arithmetic examples do not constitute approval of full sequence). Historical snapshots are immutable; replay must preserve sale-time financial facts rather than reprice transactions.
+- **Selected Pilot Midpoint Direction & TASK-03 Contract:** `MoneyRoundingPolicy` (`src/Clovent.Restaurant/DomainServices/MoneyRoundingPolicy.cs`) is now implemented with `MidpointRounding.AwayFromZero` (`CurrencyDecimals = 2`, `UnitPriceDecimals = 4`). Historical `ReceiptSnapshot` records remain immutable; replay preserves sale-time financial facts rather than repricing transactions.
 
 ### 2.4 Customer Accounts & Ledger Semantics
 - **Approved Current Behavior:** Customer credit transactions post to `[Restaurant].[CustomerLedgerEntries]` as a single-entry subledger recording debits, credits, and running balance (`OutstandingBalance`).
@@ -81,12 +81,12 @@ This document captures verified, factual limitations and architectural boundarie
 ## 4. Security & Access Control
 
 ### 4.1 Application-Layer Authorization Enforcement
-- **Current State:** **PARTIALLY IMPLEMENTED (TARGETED FOR 1.2.3)**.
-- **Status:** UI-level visibility controls (hiding/disabling menu items across 214 permissions) are active. However, known gaps exist at the application boundary:
-  - `AdministrativePrivilegeChecker` contains a fast-path username check (`admin`/`administrator`) bypassing role evaluation.
-  - `ManagerAuthorizationForm` fails open if the authorization service is null or unconfigured.
-  - Universal MediatR command pipeline authorization behaviors (`IPipelineBehavior`) are partially implemented.
-- **Remediation:** Full fail-closed enforcement and removal of username bypass are scheduled for CBOS 1.2.3 under **TASK-01: RBAC & Manager Elevation Hardening**.
+- **Current State:** **HARDENED IN 1.3.0-rc2; UNIVERSAL COMMAND RBAC PIPELINE PARTIAL**.
+- **Status:**
+  - UI-level visibility controls (hiding/disabling menu items across 246 permissions in `SystemPermissionCatalog`) are active.
+  - `AdministrativePrivilegeChecker` (`src/Clovent.Desktop/Authorization/AdministrativePrivilegeChecker.cs`) now evaluates `IAuthorizationService` roles/permissions and fails closed on errors; the legacy literal username (`admin`/`administrator`) bypass has been **removed**.
+  - `ManagerAuthorizationForm` (`src/Clovent.Desktop/Restaurant/Shared/ManagerAuthorizationForm.cs`) now **fails closed** when `_authService` is null or unavailable.
+  - `ScopeEnforcementBehavior<,>` and `LicenseReadOnlyEnforcementBehavior<,>` are registered in the MediatR pipeline, but universal command-level RBAC `IPipelineBehavior` enforcement across every bounded-context command handler remains partial/in-progress.
 
 ### 4.2 Interactive PIN Authentication Throttling
 - **Current State:** **KNOWN GAP IN 1.2.2 (TARGETED FOR 1.2.3)**.
@@ -98,8 +98,8 @@ This document captures verified, factual limitations and architectural boundarie
 ## 5. Operations, Diagnostics & Database
 
 ### 5.1 Database Backup & Disaster Recovery
-- **Current State:** **MANUAL / PRE-UPGRADE BACKUP ONLY**.
-- **Impact:** CBOS 1.2.2 provides an on-demand `DatabaseBackupService` executed prior to commissioning and migrations. There is **no automated background maintenance service** (`CloventMaintenanceService` is not implemented), no automated scheduled backup engine, and no automated restore drill.
+- **Current State:** **LOCAL MANUAL, PRE-UPGRADE & SCHEDULED BACKUPS IMPLEMENTED (1.3.0-rc2); OFF-SITE REPLICATION NOT INCLUDED**.
+- **Impact:** CBOS 1.3.0-rc2 implements `DatabaseBackupService` (verified `COPY_ONLY` backups with `RESTORE VERIFYONLY`/`HEADERONLY`), `ScheduledBackupHostedService` (periodic scheduled backups via `backup_settings.json`), `DatabaseBackupRestoreForm` (admin UI for backup, verification, and restore with `SINGLE_USER` and `WITH MOVE` support), and pre-upgrade backups in `Clovent.Installer.Provisioner.exe`. However, automated off-machine/cloud backup replication and automated unattended restore drills are **not** included.
 - **Platform Facts (SQL Server Express):** Express edition does not include SQL Server Agent, native backup compression, or native backup encryption.
 - **TDE vs. Native Backup Encryption:** Transparent Data Encryption (TDE - data-at-rest encryption of database files) and native backup encryption (`BACKUP ... WITH ENCRYPTION`) are distinct SQL Server features; neither is available in Express.
 - **Disaster Recovery DPAPI Rule & Future Design:** While local machine DPAPI protects local credentials and terminal caches, **disaster recovery must NOT depend solely on the original machine's DPAPI**. Off-machine backup archives must utilize portable, machine-independent protection so that data can be recovered on replacement hardware. Specific backup archive technology selection represents future design work (CBOS 1.3.1+) and is not a governance-closure blocker. No unsupported guarantees of eliminating all operational data-loss risk are made.

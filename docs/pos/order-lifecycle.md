@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Area** | Restaurant Operations & Sales Workflow |
 | **Audience** | Backend Engineers, QA Engineers, Support Technicians |
-| **Last Reviewed Version** | CBOS 1.2.2 |
+| **Last Reviewed Version** | CBOS 1.3.0-rc2 |
 | **Status** | **FACTUAL BASELINE** |
 | **Classification** | **PUBLIC-SAFE** |
 
@@ -33,13 +33,13 @@ stateDiagram-v2
     Open --> Voided: Order.Void(ManagerPin, Reason)
     Held --> Voided: Order.Void(ManagerPin, Reason)
     
-    Open --> Completed: All payments settled (Balance <= 0.005m)
+    Open --> Completed: All payments settled (Balance == 0.00m)
     
     note right of Completed
         Completed is an immutable financial state.
-        Voiding or refunding completed orders
-        is PROHIBITED in the 1.2.3 pilot.
-        Formal Refund aggregate scheduled for 1.3.0.
+        Order.Void() is blocked on Completed orders.
+        Post-completion returns use compensating
+        Refund & RefundLine records (ProcessRefundCommand).
     end note
     
     Completed --> [*]
@@ -73,13 +73,13 @@ stateDiagram-v2
 
 ### 2.3 `Completed`
 - **Definition:** Fully settled and finalized check.
-- **Completion Trigger:** Achieved when $\text{Applied Payments} + \text{On Account Applied} = \text{Total Amount}$. (In the 1.2.2 baseline, half-cent tolerance `BalanceEpsilon = 0.005m` is utilized; complete elimination of `BalanceEpsilon` in favor of exact 2-decimal zero-balance settlement is scheduled under **TASK-04: BalanceEpsilon Elimination + Completed Void Restriction**).
+- **Completion Trigger:** Achieved when $\text{Applied Payments} + \text{On Account Applied} = \text{Total Amount}$ (exact 2-decimal `0.00m` settlement; legacy `BalanceEpsilon = 0.005m` tolerance has been eliminated from `Order` and `PosPaymentRules`).
 - **Post-Completion Invariants:** Completed financial facts, order lines (quantity, notes, price overrides, void/unvoid), order/customer notes, and `ReceiptSnapshotJson` are strictly immutable and enforced at both domain and application handler boundaries. Operational delivery fulfillment metadata (`DeliveryStatus`, `RiderName`, `RiderPhone`) remains updatable on `Completed` delivery orders (and rejected on `Voided`/`Cancelled` orders). No new order lines or payment adjustments can be added.
 - **Outbox Side Effects:** Triggers generation of `QuickBooksSync`, `ReceiptPrint`, and `InventoryPosting` messages in the Transactional Outbox (governed under **TASK-07: Outbox Processor Startup**).
 
 ### 2.4 `Voided`
-- **Definition:** Invalidated order before completion. Can occur from `Open` or `Held`.
-- **Pilot Governance Rule (TASK-04 in CBOS 1.2.3):** Voiding already `Completed` orders is strictly prohibited during the attended single-terminal pilot to protect ledger and reporting integrity. Enforcing domain and UI blocking for completed-order voids is governed under **TASK-04: BalanceEpsilon Elimination + Completed Void Restriction** pending the formal 1.3.0 Refund aggregate.
+- **Definition:** Invalidated order before completion. Allowed from `Open` or `Held` only.
+- **Completed-Order Immutability:** `Order.Void(reason)` (`src/Clovent.Restaurant/Orders/Order.cs`) throws `RestaurantDomainException.OrderCannotBeVoided` if the order is `Completed`, `Voided`, or `Cancelled`. Post-completion adjustments must use the compensating `Refund` workflow.
 - **Audit Rules:** Requires mandatory manager authorization and free-text justification reason. Historical records remain in the database for financial audit inspection; rows are never physically deleted.
 
 ### 2.5 `Cancelled` (Unpaid Draft Cancellation)
@@ -88,15 +88,13 @@ stateDiagram-v2
 
 ---
 
-## 3. Critical Notice on Returns & Refunds
+## 3. Returns & Compensating Refunds (Implemented in CBOS 1.3.0-rc2)
 
-> [!WARNING]
-> **REFUND DOMAIN NOT YET IMPLEMENTED**
+> [!IMPORTANT]
+> **COMPENSATING REFUND LEDGER IMPLEMENTED; EXTERNAL CARD REVERSALS MANUAL:**
 >
-> In CBOS 1.2.2 / 1.2.3, a dedicated **Refund / Return Aggregate** is **NOT** implemented in the domain layer.
-> - Customer return slips, credit vouchers, partial item returns against completed orders, and refund tender transactions are not currently modeled in the codebase.
-> - **Pilot Rule (CBOS 1.2.3):** Voiding or pseudo-refunding completed orders is prohibited during the attended single-terminal pilot to prevent corrupting completed financial ledgers and day-close figures.
-> - **Roadmap Status:** A formal compensating Refund & Return domain aggregate (with inventory restock credit, credit vouchers, and reversing ledger entries) is scheduled for **CBOS 1.3.0**. Do not present refund features as available in current production deployments.
+> - **Implemented Domain & Application:** `Refund` and `RefundLine` (`ProcessRefundCommand`) support full and partial item returns against `Completed` orders, bounded by `Order.TotalRefundedAmount`, with `CashPayout` (drawer deduction) or `CustomerAccountCredit` settlement and optional `InventoryDisposition.Restock`.
+> - **External Card Limitation:** CBOS does not integrate with external card acquirer APIs; card/wallet purchases refunded in CBOS are recorded as `CashPayout` or `CustomerAccountCredit` and reversed manually on the standalone EFTPOS terminal.
 
 ---
 

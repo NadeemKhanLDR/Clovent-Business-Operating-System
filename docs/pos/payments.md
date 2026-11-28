@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Area** | Financial Settlement & Tender Processing |
 | **Audience** | POS Developers, Payment Engineers, Compliance Auditors, Support |
-| **Last Reviewed Version** | CBOS 1.2.2 |
+| **Last Reviewed Version** | CBOS 1.3.0-rc2 |
 | **Status** | **FACTUAL BASELINE** |
 | **Classification** | **PUBLIC-SAFE** |
 
@@ -30,16 +30,16 @@ flowchart TD
     end
 
     subgraph Outcome["Settlement Outcomes"]
-        Split["Partial Payment / Split Tender (Balance > 0.005m)"]
-        Settled["Order Completed & Receipt Printed (Balance <= 0.005m)"]
-        Advance["Excess Tender -> Recorded as Customer Advance Credit"]
+        Split["Partial Payment / Split Tender (Balance > 0.00m)"]
+        Settled["Order Completed & Receipt Printed (Balance == 0.00m)"]
+        Change["Excess Cash Tender -> Returned as Change Due"]
     end
 
     TenderOptions --> Validation
     Validation --> CheckBalance
-    CheckBalance -- Balance > 0.005 --> Split
-    CheckBalance -- Balance <= 0.005 --> Settled
-    CheckBalance -- Overpayment on Account --> Advance
+    CheckBalance -- Balance > 0.00 --> Split
+    CheckBalance -- Balance == 0.00 --> Settled
+    CheckBalance -- Cash Overpayment --> Change
 ```
 
 ---
@@ -64,7 +64,7 @@ flowchart TD
 - **Ledger Posting (Approved Current Behavior):** Posts a debit entry in `[Restaurant].[CustomerLedgerEntries]` increasing the customer's accounts receivable (`OutstandingBalance`). Dual entries and automated advance creation/consumption are unsupported in 1.2.2 and require a separately reviewed financial contract before introduction. Do not introduce new advance-payment functionality.
 
 ### 2.4 Split Tender
-Split billing in CBOS is an inherent property of the relational data model. An `Order` accumulates multiple `Payment` records (e.g. $20 Cash + $30 Card, or Cash + On Account) until the remaining unpaid balance is settled. (Note: Baseline 1.2.2 uses `BalanceEpsilon = 0.005m`; complete elimination of `BalanceEpsilon` in favor of exact 2-decimal zero-balance settlement is scheduled under **TASK-04: BalanceEpsilon Elimination + Completed Void Restriction**).
+Split billing in CBOS is an inherent property of the relational data model. An `Order` accumulates multiple `Payment` records (e.g. $20 Cash + $30 Card, or Cash + On Account) until the remaining unpaid balance reaches exact `0.00m` (`BalanceEpsilon` has been eliminated from source).
 
 ---
 
