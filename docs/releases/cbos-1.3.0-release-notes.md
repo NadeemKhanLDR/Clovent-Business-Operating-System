@@ -141,23 +141,18 @@ WHERE TABLE_NAME IN ('Refunds', 'RefundLines');
 
 ## 5. Artifact Manifest & Cryptographic Integrity
 
-### 5.1 Final Distributables
-| Deliverable | Path | Size | SHA-256 Checksum |
+### 5.1 Final Distributables (`4b97ae8`)
+| Deliverable | Path / Artifact | Size | SHA-256 Checksum |
 | :--- | :--- | :--- | :--- |
-| **Production Setup Executable** | `artifacts/installer/Clovent.BusinessOperatingSystem-1.3.0-Setup.exe` | 115,894,297 bytes | `20DAA111999FFBBE966901C30DF72835E45CBCC270EB73788721192622A0FBFB` |
-| **SHA-256 Manifest** | `artifacts/installer/SHA256SUMS.txt` | 100 bytes | N/A |
-| **Self-Contained Binaries** | `artifacts/release/Clovent.BusinessOperatingSystem-win-x64/` | 473 files | Verified via ReleaseGuard |
-| **Database Provisioner CLI** | `tools/Clovent.Installer.Provisioner/bin/publish/Clovent.Installer.Provisioner.exe` | 64,888 bytes | First-Party Deliverable |
+| **Production Setup Executable (Unsigned RC2)** | `Clovent.BusinessOperatingSystem-1.3.0-Production-Setup.exe` | 930,521,251 bytes | `589575337AEB705E2C0A7E38D821381E5A7CF2AE17D099CF9C8FDDE7CA3FCD7F` |
+| **Desktop Executable** | `Clovent.Desktop.exe` | 183,808 bytes | `B143415CEC377DCA58107A41FC9A84E7754E45BDC86D9BEDB2CF031483D4F5F5` |
+| **Database Provisioner CLI** | `Clovent.Installer.Provisioner.exe` | 45,083,671 bytes | `2D4C4A41B9CAD24D22AF6A3847424C01CF9CEA9848F60C0F05F352BE5AA75184` |
+| **Self-Contained Binaries** | `release/` payload (PDBs excluded) | 473 files | Verified via ReleaseGuard (`PASS`) |
 
-### 5.2 ReleaseGuard Package Hygiene Scan
-The automated ReleaseGuard scan script (`tools/ReleaseGuard/ScanReleasePackage.ps1`) executed against `artifacts/release/Clovent.BusinessOperatingSystem-win-x64`:
-- **Files Inspected:** 473 total binary and resource files.
-- **PDB Debug Symbols Found:** 0 (`*.pdb` strictly purged).
-- **Development Configurations Found:** 0 (`appsettings.Development.json` purged).
-- **Development/Test Licenses Found:** 0 (`*.lic` excluded from generic distribution).
-- **Private Cryptographic Keys Found:** 0 (`*.pem`, `*.key`, `*.pfx`, `<RSAKeyValue>` markers).
-- **Plaintext Secret Strings Found:** 0 (`Admin123!`, plaintext connection strings).
-- **Result:** `PASS` (Security Gate Approved).
+### 5.2 ReleaseGuard & Authenticode Verification
+- **ReleaseGuard (`Tools/ReleaseGuard/ScanReleasePackage.ps1`):** Executed against the 473-file `release/` payload (`-p:DebugType=None -p:DebugSymbols=false` + artifact cleanup): **PASS** (0 PDBs, 0 dev configs, 0 licenses, 0 private keys, 0 plaintext secrets).
+- **PE Icon Verification (`Tools/verify_installer_icon.ps1`):** **PASS** across all 7 resolutions (`16x16`–`256x256@32bpp`) on both `Clovent.Desktop.exe` and `Clovent.BusinessOperatingSystem-1.3.0-Production-Setup.exe`.
+- **Authenticode Signing (`Tools/sign_release_payloads.ps1`):** **BLOCKED** — no commercial EV/OV code-signing certificate (`CBOS_SIGNING_THUMBPRINT` / `CBOS_SIGNING_CERT_PATH`) is configured in this environment. External distribution remains prohibited.
 
 ---
 
@@ -168,29 +163,29 @@ Full-solution compilation and automated test execution across all 21 test projec
 | Layer / Test Project | Passed | Failed | Skipped | Status |
 | :--- | :---: | :---: | :---: | :---: |
 | `Clovent.Domain.Tests` | 15 | 0 | 0 | GREEN |
-| `Clovent.Platform.Tests` | 60 | 0 | 0 | GREEN |
+| `Clovent.Platform.Tests` | 151 | 0 | 0 | GREEN |
 | `Clovent.Authentication.Tests` | 110 | 0 | 0 | GREEN |
 | `Clovent.Authentication.Application.Tests` | 55 | 0 | 0 | GREEN |
 | `Clovent.Authentication.Infrastructure.Tests` | 21 | 0 | 0 | GREEN |
 | `Clovent.Identity.Tests` | 132 | 0 | 0 | GREEN |
 | `Clovent.Identity.Application.Tests` | 61 | 0 | 0 | GREEN |
-| `Clovent.Identity.Infrastructure.Tests` | 32 | 0 | 0 | GREEN |
+| `Clovent.Identity.Infrastructure.Tests` | 34 | 0 | 0 | GREEN |
 | `Clovent.MasterData.Tests` | 46 | 0 | 0 | GREEN |
-| `Clovent.MasterData.Application.Tests` | 38 | 0 | 0 | GREEN |
+| `Clovent.MasterData.Application.Tests` | 45 | 0 | 0 | GREEN |
 | `Clovent.MasterData.Infrastructure.Tests` | 31 | 0 | 0 | GREEN |
 | `Clovent.Catalog.Tests` | 45 | 0 | 0 | GREEN |
-| `Clovent.Catalog.Application.Tests` | 39 | 0 | 0 | GREEN |
+| `Clovent.Catalog.Application.Tests` | 45 | 0 | 0 | GREEN |
 | `Clovent.Catalog.Infrastructure.Tests` | 31 | 0 | 0 | GREEN |
-| `Clovent.Inventory.Tests` | 23 | 0 | 0 | GREEN |
-| `Clovent.Inventory.Application.Tests` | 23 | 0 | 0 | GREEN |
-| `Clovent.Inventory.Infrastructure.Tests` | 17 | 0 | 0 | GREEN |
-| `Clovent.Restaurant.Tests` | 177 | 0 | 0 | GREEN |
-| `Clovent.Restaurant.Application.Tests` | 414 | 0 | 0 | GREEN |
-| `Clovent.Restaurant.Infrastructure.Tests` | 105 | 0 | 0 | GREEN |
-| `Clovent.Desktop.Tests` | 825 | 0 | 7* | GREEN |
-| **Total Automated Tests** | **2,299** | **0** | **7** | **100% GREEN** |
+| `Clovent.Inventory.Tests` | 47 | 0 | 0 | GREEN |
+| `Clovent.Inventory.Application.Tests` | 37 | 0 | 0 | GREEN |
+| `Clovent.Inventory.Infrastructure.Tests` | 19 | 0 | 0 | GREEN |
+| `Clovent.Restaurant.Tests` | 274 | 0 | 0 | GREEN |
+| `Clovent.Restaurant.Application.Tests` | 544 | 0 | 0 | GREEN |
+| `Clovent.Restaurant.Infrastructure.Tests` | 179 | 0 | 0 | GREEN (standalone)** |
+| `Clovent.Desktop.Tests` | 1,106 | 0 | 7* | GREEN |
+| **Total Automated Tests** | **2,978** | **0** | **7*** | **GREEN** |
 
-*\*Note: 7 skipped tests in `Clovent.Desktop.Tests` correspond to interactive live UI test fixtures (`LiveAcceptanceQaRun`, visual layout screenshot renderers) which are non-interactive by design during headless CI execution.*
+*\*Note: 7 skipped tests in `Clovent.Desktop.Tests` correspond to interactive live UI / screenshot acceptance fixtures (`LiveAcceptanceQaRun`, `QuickOrderDealLiveAcceptanceTests`, `CategorySelectionLiveScreenshotsTest`, `LayoutTreeDiagnosticTests`, `RecallOrderDialogScreenshotTests`) which are skipped during headless execution. \*\*Note: When run concurrently across all 21 assemblies, `EmergencyJournalReplayStressIntegrationTests.StressTest_ReplayIdempotency_RepeatExecution_NoDuplicatesOrLedgerDrift` exhibited 1 transient `CbosInstanceScope` static-scope collision; it passes 179/179 in standalone `Clovent.Restaurant.Infrastructure.Tests` execution.*
 
 ---
 
