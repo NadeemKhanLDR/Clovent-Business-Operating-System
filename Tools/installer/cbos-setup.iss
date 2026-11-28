@@ -1096,6 +1096,108 @@ begin
   Result := S;
 end;
 
+// Parse numeric version segments (Major.Minor.Patch) for accurate semantic version comparison
+function ParseVersionPart(var S: String): Integer;
+var
+  DotPos, DashPos: Integer;
+  Part: String;
+begin
+  DashPos := Pos('-', S);
+  if DashPos > 0 then
+    S := Copy(S, 1, DashPos - 1);
+
+  DotPos := Pos('.', S);
+  if DotPos > 0 then
+  begin
+    Part := Copy(S, 1, DotPos - 1);
+    Delete(S, 1, DotPos);
+  end
+  else
+  begin
+    Part := S;
+    S := '';
+  end;
+
+  Result := StrToIntDef(Trim(Part), 0);
+end;
+
+function CompareSemanticVersions(V1, V2: String): Integer;
+var
+  S1, S2: String;
+  I, P1, P2: Integer;
+begin
+  S1 := Trim(V1);
+  S2 := Trim(V2);
+  Result := 0;
+  for I := 1 to 4 do
+  begin
+    P1 := ParseVersionPart(S1);
+    P2 := ParseVersionPart(S2);
+    if P1 > P2 then
+    begin
+      Result := 1;
+      Exit;
+    end
+    else if P1 < P2 then
+    begin
+      Result := -1;
+      Exit;
+    end;
+  end;
+end;
+
+// Ensure silent/unattended installs initialize database defaults if wizard NextButtonClick is bypassed
+procedure EnsureWizardDefaultsInitialized();
+var
+  ParamServer, ParamDb, ParamAuth, ParamUser, ParamPass: String;
+begin
+  if SelectedDatabase <> '' then
+    Exit;
+
+  ParamServer := Trim(ExpandConstant('{param:SERVER|}'));
+  ParamDb := Trim(ExpandConstant('{param:DATABASE|}'));
+  ParamAuth := Lowercase(Trim(ExpandConstant('{param:AUTH|windows}')));
+  ParamUser := Trim(ExpandConstant('{param:USER|}'));
+  ParamPass := ExpandConstant('{param:PASSWORD|}');
+
+  if ParamServer <> '' then
+  begin
+    SelectedSqlServer := ParamServer;
+    ShouldInstallSqlExpress := False;
+  end
+  else if (DetectedSqlServer <> '') and (DetectedSqlInstance <> '') then
+  begin
+    SelectedSqlServer := DetectedSqlServer;
+    ShouldInstallSqlExpress := False;
+  end
+  else
+  begin
+    SelectedSqlServer := '.\SQLEXPRESS';
+    ShouldInstallSqlExpress := True;
+  end;
+
+  if ParamDb <> '' then
+    SelectedDatabase := ParamDb
+  else
+    SelectedDatabase := 'Clovent_BusinessOperatingSystem';
+
+  if (ParamAuth = 'sql') and (ParamUser <> '') then
+  begin
+    SelectedAuthMode := 'sql';
+    SelectedUser := ParamUser;
+    SelectedPassword := ParamPass;
+  end
+  else
+  begin
+    SelectedAuthMode := 'windows';
+    SelectedUser := '';
+    SelectedPassword := '';
+  end;
+
+  ShouldInstallSsms := False;
+  LogInstallerMessage('Initialized unattended/default database settings: Server=' + SelectedSqlServer + ', Database=' + SelectedDatabase + ', Auth=' + SelectedAuthMode + ', InstallSqlExpress=' + BooleanToStr(ShouldInstallSqlExpress));
+end;
+
 // Initialize Setup
 function InitializeSetup(): Boolean;
 var
@@ -1126,7 +1228,7 @@ begin
     IsUpgradeMode := True;
     LogInstallerMessage('Detected existing CBOS installation (Version: ' + PrevVersion + '). Running in UPGRADE mode.');
 
-    if CompareText(PrevVersion, '{#MyAppVersion}') > 0 then
+    if CompareSemanticVersions(PrevVersion, '{#MyAppVersion}') > 0 then
     begin
       MsgBox('A newer version of Clovent Business Operating System (' + PrevVersion + ') is already installed.' + #13#10#13#10 +
              'Downgrading to version {#MyAppVersion} is not supported.', mbError, MB_OK);
@@ -1159,6 +1261,7 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then
   begin
+    EnsureWizardDefaultsInitialized();
     LogInstallerMessage('Entering pre-payload installation stage (ssInstall)...');
 
     // 1. Install Visual C++ redistributable runtimes
@@ -1178,6 +1281,7 @@ begin
   end
   else if CurStep = ssPostInstall then
   begin
+    EnsureWizardDefaultsInitialized();
     LogInstallerMessage('Payload deployed to application folder. Proceeding with database provisioning and tooling...');
 
     // 4. Run database provisioning, EF Core migrations, verified backup, payment methods, and DPAPI persistence
@@ -1198,11 +1302,16 @@ end;
 
 // Uninstallation lifecycle handling
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  PreservedDb: String;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
+    PreservedDb := SelectedDatabase;
+    if PreservedDb = '' then
+      PreservedDb := 'Clovent_BusinessOperatingSystem';
     // Policy: Strictly preserve customer SQL database, backups, licenses, and configuration
     LogInstallerMessage('Uninstaller removed application binaries and shortcuts.');
-    LogInstallerMessage('Customer database [' + SelectedDatabase + '], backups, licenses, and %ProgramData% configurations remain preserved.');
+    LogInstallerMessage('Customer database [' + PreservedDb + '], backups, licenses, and %ProgramData% configurations remain preserved.');
   end;
 end;

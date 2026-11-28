@@ -286,9 +286,18 @@ public sealed class DatabaseBackupService : IDatabaseBackupService
         {
             var targetConnBuilder = new SqlConnectionStringBuilder(connectionString) { InitialCatalog = targetDb };
             var backupDir = Path.GetDirectoryName(backupPath);
+            var defaultBackupDir = await ResolveDefaultBackupDirectoryAsync(masterConn, ct).ConfigureAwait(false);
+            var effectiveSafetyDir = string.IsNullOrWhiteSpace(backupDir) ||
+                string.Equals(
+                    backupDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    defaultBackupDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    StringComparison.OrdinalIgnoreCase)
+                ? null
+                : backupDir;
+
             var (safetyOk, safetyPath, safetyMsg) = await CreateBackupAsync(
                 targetConnBuilder.ConnectionString,
-                string.IsNullOrWhiteSpace(backupDir) ? null : backupDir,
+                effectiveSafetyDir,
                 ct).ConfigureAwait(false);
 
             if (!safetyOk)

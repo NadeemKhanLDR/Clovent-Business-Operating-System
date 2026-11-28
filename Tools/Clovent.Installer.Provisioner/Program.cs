@@ -479,6 +479,7 @@ public static class Program
             bool databaseExistedInitially = await provisioningService.DatabaseExistsAsync(settings).ConfigureAwait(false);
             Log($"Database '{database}' initial probe: {(databaseExistedInitially ? "EXISTS (Upgrade / Migration Mode)" : "DOES NOT EXIST (Fresh Installation)")}");
 
+            bool backupCreated = false;
             if (databaseExistedInitially)
             {
                 Log("Executing pre-migration schema compatibility inspection...");
@@ -492,9 +493,11 @@ public static class Program
                     return 4;
                 }
 
-                if (backupBeforeMigration)
+                if (backupBeforeMigration || upgrade)
                 {
-                    Log("Executing verified pre-migration backup (COPY_ONLY)...");
+                    Log(upgrade
+                        ? $"Upgrade mode: Creating verified pre-upgrade backup (COPY_ONLY) of '{database}'..."
+                        : "Executing verified pre-migration backup (COPY_ONLY)...");
                     var backupLogger = loggerFactory.CreateLogger<DatabaseBackupService>();
                     var backupService = new DatabaseBackupService(backupLogger);
                     var (backupSuccess, backupPath, backupError) = await backupService.CreateBackupAsync(
@@ -503,9 +506,10 @@ public static class Program
 
                     if (!backupSuccess)
                     {
-                        Log($"ERROR: Verified pre-migration backup failed: {backupError}");
+                        Log($"ERROR: Verified pre-migration backup failed; aborting without modifying schema: {backupError}");
                         return ExitCodeBackupFailed;
                     }
+                    backupCreated = true;
                     Log($"Verified pre-migration backup completed successfully: {backupPath}");
                 }
 
@@ -536,21 +540,12 @@ public static class Program
                 }
             }
 
-            // Ensure physical database exists (or create pre-upgrade backup if not already created above)
+            // Ensure physical database exists
             Log($"Ensuring physical database '{database}' exists...");
-            bool dbAlreadyExists = await provisioningService.DatabaseExistsAsync(settings).ConfigureAwait(false);
-            if (upgrade && dbAlreadyExists)
+            if (upgrade && databaseExistedInitially && !backupCreated)
             {
-                Log($"Upgrade mode: Creating verified pre-upgrade backup of '{database}'...");
-                var backupLogger = loggerFactory.CreateLogger<DatabaseBackupService>();
-                var backupService = new DatabaseBackupService(backupLogger);
-                var (backupOk, backupPath, backupMsg) = await backupService.CreateBackupAsync(connectionString).ConfigureAwait(false);
-                if (!backupOk)
-                {
-                    Log($"ERROR: Pre-upgrade backup failed; aborting upgrade without modifying schema: {backupMsg}");
-                    return 5;
-                }
-                Log($"Pre-upgrade backup verified: {backupPath}");
+                Log($"ERROR: Pre-upgrade backup was required for '{database}' but was not created; aborting.");
+                return ExitCodeBackupFailed;
             }
 
             var (dbCreated, createDbMsg) = await provisioningService.CreateDatabaseAsync(

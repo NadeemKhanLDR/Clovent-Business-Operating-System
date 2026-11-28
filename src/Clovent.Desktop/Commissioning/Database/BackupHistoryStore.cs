@@ -30,12 +30,14 @@ public sealed class BackupHistoryStore
     private static readonly Lock FileLock = new();
 
     private readonly string _filePath;
+    private readonly bool _allowFallback;
 
     public BackupHistoryStore(string? filePath = null)
     {
-        _filePath = string.IsNullOrWhiteSpace(filePath)
+        _allowFallback = string.IsNullOrWhiteSpace(filePath);
+        _filePath = _allowFallback
             ? GetDefaultFilePath()
-            : filePath;
+            : filePath!;
     }
 
     public static string GetDefaultFilePath()
@@ -98,6 +100,11 @@ public sealed class BackupHistoryStore
         if (File.Exists(_filePath))
         {
             return _filePath;
+        }
+
+        if (!_allowFallback)
+        {
+            return null;
         }
 
         var fallback = GetFallbackPath();
