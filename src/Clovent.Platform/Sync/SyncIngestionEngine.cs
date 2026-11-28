@@ -46,8 +46,7 @@ public sealed class SyncIngestionEngine : ISyncIngestionEngine
 
         // 2. Cross-Organization Tenancy Boundary Check
         if (_scopeContext.OrganizationId != Guid.Empty &&
-            packet.OrganizationId != Guid.Empty &&
-            packet.OrganizationId != _scopeContext.OrganizationId)
+            (packet.OrganizationId == Guid.Empty || packet.OrganizationId != _scopeContext.OrganizationId))
         {
             _logger.LogWarning("Packet {PacketId} rejected: Cross-organization tenancy boundary violation (Packet Org={PacketOrg}, Local Org={LocalOrg}).",
                 packet.PacketId, packet.OrganizationId, _scopeContext.OrganizationId);

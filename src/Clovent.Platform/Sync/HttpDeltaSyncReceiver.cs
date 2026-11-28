@@ -127,44 +127,10 @@ public sealed class HttpDeltaSyncReceiver : IHostedService, IDisposable
             var timestampHeader = request.Headers["X-CBOS-Timestamp"];
             var signatureHeader = request.Headers["X-CBOS-Signature"];
 
-            if (string.IsNullOrWhiteSpace(signatureHeader) || string.IsNullOrWhiteSpace(timestampHeader))
+            if (ValidateRequestHeaders(timestampHeader, signatureHeader, orgIdHeader, body) is var (statusCode, errorAck))
             {
-                response.StatusCode = (int)HttpStatusCode.Unauthorized;
-                await WriteResponseAsync(response, new SyncAckDto { Success = false, ErrorMessage = "Missing authentication or signature headers." }, ct);
-                return;
-            }
-
-            // 4. Validate Clock Skew
-            if (DateTimeOffset.TryParse(timestampHeader, out var clientTimestamp))
-            {
-                var skew = Math.Abs((DateTimeOffset.UtcNow - clientTimestamp).TotalSeconds);
-                if (skew > _options.AllowedClockSkewSeconds)
-                {
-                    response.StatusCode = (int)HttpStatusCode.Unauthorized;
-                    await WriteResponseAsync(response, new SyncAckDto { Success = false, ErrorMessage = $"Clock skew ({skew:F0}s) exceeds allowable limit." }, ct);
-                    return;
-                }
-            }
-
-            // 5. Verify HMAC Signature
-            var expectedSignature = HttpDeltaSyncSender.ComputeHmacSignature(timestampHeader, body, _options.SharedReplicationSecret);
-            if (!CryptographicOperations.FixedTimeEquals(
-                Encoding.UTF8.GetBytes(expectedSignature),
-                Encoding.UTF8.GetBytes(signatureHeader.ToLowerInvariant())))
-            {
-                response.StatusCode = (int)HttpStatusCode.Unauthorized;
-                await WriteResponseAsync(response, new SyncAckDto { Success = false, ErrorMessage = "Invalid cryptographic signature." }, ct);
-                return;
-            }
-
-            // 6. Validate Tenancy Scope
-            if (Guid.TryParse(orgIdHeader, out var senderOrgId) &&
-                _scopeContext.OrganizationId != Guid.Empty &&
-                senderOrgId != Guid.Empty &&
-                senderOrgId != _scopeContext.OrganizationId)
-            {
-                response.StatusCode = (int)HttpStatusCode.Forbidden;
-                await WriteResponseAsync(response, new SyncAckDto { Success = false, ErrorMessage = "Cross-organization replication prohibited." }, ct);
+                response.StatusCode = (int)statusCode;
+                await WriteResponseAsync(response, errorAck, ct);
                 return;
             }
 
@@ -244,6 +210,50 @@ public sealed class HttpDeltaSyncReceiver : IHostedService, IDisposable
             }
             catch { }
         }
+    }
+
+    internal (HttpStatusCode StatusCode, SyncAckDto ErrorAck)? ValidateRequestHeaders(
+        string? timestampHeader,
+        string? signatureHeader,
+        string? orgIdHeader,
+        string body)
+    {
+        if (string.IsNullOrWhiteSpace(signatureHeader) || string.IsNullOrWhiteSpace(timestampHeader))
+        {
+            return (HttpStatusCode.Unauthorized, new SyncAckDto { Success = false, ErrorMessage = "Missing authentication or signature headers." });
+        }
+
+        // Validate Clock Skew (fail closed on missing or unparseable timestamp)
+        if (!DateTimeOffset.TryParse(timestampHeader, out var clientTimestamp))
+        {
+            return (HttpStatusCode.Unauthorized, new SyncAckDto { Success = false, ErrorMessage = "Invalid timestamp header." });
+        }
+
+        var skew = Math.Abs((DateTimeOffset.UtcNow - clientTimestamp).TotalSeconds);
+        if (skew > _options.AllowedClockSkewSeconds)
+        {
+            return (HttpStatusCode.Unauthorized, new SyncAckDto { Success = false, ErrorMessage = $"Clock skew ({skew:F0}s) exceeds allowable limit." });
+        }
+
+        // Verify HMAC Signature
+        var expectedSignature = HttpDeltaSyncSender.ComputeHmacSignature(timestampHeader, body, _options.SharedReplicationSecret);
+        if (!CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(expectedSignature),
+            Encoding.UTF8.GetBytes(signatureHeader.ToLowerInvariant())))
+        {
+            return (HttpStatusCode.Unauthorized, new SyncAckDto { Success = false, ErrorMessage = "Invalid cryptographic signature." });
+        }
+
+        // Validate Tenancy Scope (fail closed when host organization scope is configured)
+        if (_scopeContext.OrganizationId != Guid.Empty &&
+            (!Guid.TryParse(orgIdHeader, out var senderOrgId) ||
+             senderOrgId == Guid.Empty ||
+             senderOrgId != _scopeContext.OrganizationId))
+        {
+            return (HttpStatusCode.Forbidden, new SyncAckDto { Success = false, ErrorMessage = "Cross-organization replication prohibited." });
+        }
+
+        return null;
     }
 
     private static async Task WriteResponseAsync(HttpListenerResponse response, SyncAckDto dto, CancellationToken ct)

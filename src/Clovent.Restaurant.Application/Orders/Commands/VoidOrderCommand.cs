@@ -1,4 +1,5 @@
 using Clovent.Platform.Execution;
+using Clovent.Restaurant.ActivityLogs;
 using Clovent.Restaurant.Application.Concurrency;
 using Clovent.Restaurant.Application.Orders.Dtos;
 using Clovent.Restaurant.KitchenTickets;
@@ -25,7 +26,9 @@ public sealed class VoidOrderCommandHandler(
     IPaymentMethodRepository paymentMethodRepository,
     ICustomerPaymentAllocationRepository allocationRepository,
     Clovent.Restaurant.Application.Security.IOrderScopeValidator? orderScopeValidator = null,
-    IKitchenTicketRepository? kitchenTicketRepository = null)
+    IKitchenTicketRepository? kitchenTicketRepository = null,
+    IActivityLogEntryRepository? activityLogRepository = null,
+    IExecutionContextAccessor? executionContextAccessor = null)
     : IRequestHandler<VoidOrderCommand, OrderDto>
 {
     /// <inheritdoc/>
@@ -134,6 +137,18 @@ public sealed class VoidOrderCommandHandler(
                 var table = await tableRepository.GetByIdAsync(tableId, cancellationToken);
                 table?.Vacate();
             }
+        }
+
+        if (activityLogRepository is not null)
+        {
+            var actor = executionContextAccessor?.Current?.UserId?.ToString() ?? "System";
+            await activityLogRepository.AddAsync(
+                ActivityLogEntry.Record(
+                    "OrderVoided",
+                    $"Voided order {order.OrderNumber.Value}. Reason: {request.Reason}",
+                    actor,
+                    Environment.MachineName),
+                cancellationToken);
         }
 
         return OrderDto.FromDomain(order);

@@ -84,6 +84,7 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
     private readonly IOutboxRepository? _outboxRepository;
     private readonly IOutboxProcessor? _outboxProcessor;
     private readonly IPaymentMethodRepository? _paymentMethodRepository;
+    private readonly Clovent.Platform.Execution.IExecutionContextAccessor? _executionContextAccessor;
 
     /// <summary>Initializes a new instance of <see cref="ProcessRefundCommandHandler"/>.</summary>
     public ProcessRefundCommandHandler(
@@ -100,7 +101,9 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
         IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null,
         IOutboxRepository? outboxRepository = null,
         IOutboxProcessor? outboxProcessor = null,
-        IPaymentMethodRepository? paymentMethodRepository = null, IServiceProvider? companyServices = null)
+        IPaymentMethodRepository? paymentMethodRepository = null,
+        IServiceProvider? companyServices = null,
+        Clovent.Platform.Execution.IExecutionContextAccessor? executionContextAccessor = null)
     {
         _companyServices = companyServices;
         _refundRepository = refundRepository;
@@ -117,6 +120,7 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
         _outboxRepository = outboxRepository;
         _outboxProcessor = outboxProcessor;
         _paymentMethodRepository = paymentMethodRepository;
+        _executionContextAccessor = executionContextAccessor;
     }
 
     /// <inheritdoc/>
@@ -126,6 +130,15 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
 
         if (_featureAuthorizationPolicy != null)
         {
+            var authenticatedUserId = _executionContextAccessor?.Current?.UserId;
+            if (request.ApprovingUserId is null &&
+                authenticatedUserId.HasValue &&
+                authenticatedUserId.Value != Guid.Empty &&
+                request.CashierId != authenticatedUserId.Value)
+            {
+                throw RestaurantDomainException.ManagerAuthorizationRequired("process order refund");
+            }
+
             var authorizingUserId = request.ApprovingUserId ?? request.CashierId;
             if (authorizingUserId == Guid.Empty ||
                 !await _featureAuthorizationPolicy.CanUseFeatureAsync(authorizingUserId, "pos.refund", cancellationToken))

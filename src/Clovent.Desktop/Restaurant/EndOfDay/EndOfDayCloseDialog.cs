@@ -10,6 +10,7 @@ using Clovent.Desktop.Forms.Base;
 using Clovent.Desktop.Forms.Base.Appearance;
 using Clovent.Desktop.Restaurant.Orders;
 using Clovent.Desktop.Sessions;
+using Clovent.Identity.Application.Authorization;
 using Clovent.Restaurant.Application.DayClose.Commands;
 using Clovent.Restaurant.Application.DayClose.Dtos;
 using Clovent.Restaurant.Application.DayClose.Queries;
@@ -35,6 +36,7 @@ public sealed class EndOfDayCloseDialog : XtraForm
 {
     private readonly IMediator _mediator;
     private readonly ICurrentSession _currentSession;
+    private readonly IFeatureAuthorizationPolicy? _featurePolicy;
     private readonly Guid _branchId;
     private readonly string _branchName;
     private readonly DateOnly _businessDate;
@@ -115,10 +117,12 @@ public sealed class EndOfDayCloseDialog : XtraForm
         ICurrentSession currentSession,
         Guid branchId,
         string branchName,
-        DateOnly businessDate)
+        DateOnly businessDate,
+        IFeatureAuthorizationPolicy? featurePolicy = null)
     {
         _mediator = mediator ?? throw new ArgumentNullException(nameof(mediator));
         _currentSession = currentSession ?? throw new ArgumentNullException(nameof(currentSession));
+        _featurePolicy = featurePolicy;
         _branchId = branchId;
         _branchName = branchName;
         _businessDate = businessDate;
@@ -752,6 +756,13 @@ public sealed class EndOfDayCloseDialog : XtraForm
         if (_currentSession?.UserId is null || !_currentSession.IsAuthenticated)
         {
             XtraMessageBox.Show(this, "No authenticated manager session found to perform Day Close.", "Authentication Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        if (_featurePolicy != null &&
+            !await _featurePolicy.CanUseFeatureAsync(_currentSession.UserId.Value, "endofday.close"))
+        {
+            XtraMessageBox.Show(this, "You are not authorized to close the business day (missing 'endofday.close' permission).", "Authorization Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 

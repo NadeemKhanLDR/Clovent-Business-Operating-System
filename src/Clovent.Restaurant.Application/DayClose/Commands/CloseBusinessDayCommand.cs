@@ -1,8 +1,10 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Clovent.Identity.Application.Authorization;
 using Clovent.Identity.Branches;
 using Clovent.Identity.Users;
+using Clovent.Platform.Execution;
 using Clovent.Restaurant.ActivityLogs;
 using Clovent.Restaurant.Application.Concurrency;
 using Clovent.Restaurant.Application.DayClose.Dtos;
@@ -18,13 +20,18 @@ public sealed record CloseBusinessDayCommand(
     DateOnly BusinessDate,
     Guid ClosedByUserId,
     string ClosedByUserName,
-    string? Notes = null) : IRequest<BusinessDayCloseDto>;
+    string? Notes = null) : IRequest<BusinessDayCloseDto>, IRequireBranchScope, ITargetBranchScoped
+{
+    /// <inheritdoc/>
+    public Guid TargetBranchId => BranchId;
+}
 
 /// <summary>Handles <see cref="CloseBusinessDayCommand"/>.</summary>
 public sealed class CloseBusinessDayCommandHandler(
     IBusinessDayCloseRepository dayCloseRepository,
     IMediator mediator,
-    IActivityLogEntryRepository activityLogRepository) : IRequestHandler<CloseBusinessDayCommand, BusinessDayCloseDto>
+    IActivityLogEntryRepository activityLogRepository,
+    IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null) : IRequestHandler<CloseBusinessDayCommand, BusinessDayCloseDto>
 {
     /// <inheritdoc/>
     public Task<BusinessDayCloseDto> Handle(CloseBusinessDayCommand request, CancellationToken cancellationToken) =>
@@ -36,6 +43,15 @@ public sealed class CloseBusinessDayCommandHandler(
 
     private async Task<BusinessDayCloseDto> ExecuteLockedAsync(CloseBusinessDayCommand request, CancellationToken cancellationToken)
     {
+        if (featureAuthorizationPolicy != null)
+        {
+            if (request.ClosedByUserId == Guid.Empty ||
+                !await featureAuthorizationPolicy.CanUseFeatureAsync(request.ClosedByUserId, "endofday.close", cancellationToken))
+            {
+                throw RestaurantDomainException.ManagerAuthorizationRequired("close business day");
+            }
+        }
+
         var branchId = new BranchId(request.BranchId);
 
         // 1. Idempotency Check: Prevent duplicate day closes for same branch and business date

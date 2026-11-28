@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using Clovent.Platform.Execution;
+using Clovent.Restaurant.ActivityLogs;
 using Clovent.Restaurant.Application.Concurrency;
 using Clovent.Restaurant.Application.Orders;
 using Clovent.Restaurant.Application.Payments.Dtos;
@@ -26,7 +28,10 @@ public sealed class VoidPaymentCommandHandler(
     ICustomerRepository customerRepository,
     ICustomerLedgerEntryRepository ledgerRepository,
     IPaymentMethodRepository paymentMethodRepository,
-    ICustomerPaymentAllocationRepository allocationRepository, IServiceProvider? companyServices = null) : IRequestHandler<VoidPaymentCommand, PaymentDto>
+    ICustomerPaymentAllocationRepository allocationRepository,
+    IServiceProvider? companyServices = null,
+    IActivityLogEntryRepository? activityLogRepository = null,
+    IExecutionContextAccessor? executionContextAccessor = null) : IRequestHandler<VoidPaymentCommand, PaymentDto>
 {
     /// <inheritdoc/>
     public async Task<PaymentDto> Handle(VoidPaymentCommand request, CancellationToken cancellationToken)
@@ -112,6 +117,19 @@ public sealed class VoidPaymentCommandHandler(
         }
 
         payment.Void();
+
+        if (activityLogRepository is not null)
+        {
+            var actor = executionContextAccessor?.Current?.UserId?.ToString() ?? "System";
+            await activityLogRepository.AddAsync(
+                ActivityLogEntry.Record(
+                    "PaymentVoided",
+                    $"Voided payment {payment.Id.Value} ({payment.Amount:N2}) on order {order?.OrderNumber.Value ?? payment.OrderId.Value.ToString()}.",
+                    actor,
+                    Environment.MachineName),
+                cancellationToken);
+        }
+
         return PaymentDto.FromDomain(payment);
     }
 

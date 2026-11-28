@@ -100,4 +100,27 @@ public sealed class SyncIngestionEngineTests
         Assert.Equal(reviewerId, stored.ReviewedByUserId);
         Assert.True(await idempStore.HasBeenProcessedAsync(packet.IdempotencyKey));
     }
+
+    [Fact]
+    public async Task IngestAsync_WhenHostOrganizationConfiguredAndPacketOrgEmpty_RejectsPacket()
+    {
+        var handler = new TestSyncHandler();
+        var idempStore = new InMemorySyncIdempotencyStore();
+        var stagingStore = new InMemorySyncConflictStagingStore();
+        var scopeContext = new SyncScopeContext { OrganizationId = Guid.NewGuid() };
+        var engine = new SyncIngestionEngine(
+            [handler],
+            idempStore,
+            NullLogger<SyncIngestionEngine>.Instance,
+            stagingStore,
+            scopeContext);
+
+        var packet = SyncPacket.Create(Guid.NewGuid(), Guid.NewGuid(), "TestEntity", "E-ORG-EMPTY", SyncOperations.Delta, new { Val = 1 });
+        packet.OrganizationId = Guid.Empty;
+
+        var result = await engine.IngestAsync(packet);
+
+        Assert.Equal(SyncIngestionStatus.Rejected, result.Status);
+        Assert.Equal(0, handler.CallCount);
+    }
 }
