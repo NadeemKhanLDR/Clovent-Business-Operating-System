@@ -13,7 +13,11 @@ public static class SensitiveDataRedactor
         RegexOptions.Compiled);
 
     private static readonly Regex InlineKeyValueSecretPattern = new(
-        @"(?i)\b(password|pwd|accountkey|sharedaccesskey|apikey|api_key|secret|token|authorization)\s*=\s*([^;\s\r\n]+)",
+        @"(?i)\b(password|pwd|accountkey|sharedaccesskey|apikey|api_key|secret|client_?secret|private_?key|access_?key|gateway_?key|merchant_?key|passphrase|pin_?code|cashier_?pin|cvv|card_?number|token|authorization)\s*=\s*(""[^""]*""|'[^']*'|[^;\s\r\n]+)",
+        RegexOptions.Compiled);
+
+    private static readonly Regex UrlCredentialsPattern = new(
+        @"(?i)(https?://[^:/\s@]+:)([^@/\s]+)(@)",
         RegexOptions.Compiled);
 
     private static readonly Regex BearerTokenPattern = new(
@@ -64,6 +68,7 @@ public static class SensitiveDataRedactor
             }
         }
 
+        sanitized = UrlCredentialsPattern.Replace(sanitized, "$1******$3");
         sanitized = BearerTokenPattern.Replace(sanitized, "Bearer ******");
         sanitized = InlineKeyValueSecretPattern.Replace(sanitized, "$1=******");
         return sanitized;

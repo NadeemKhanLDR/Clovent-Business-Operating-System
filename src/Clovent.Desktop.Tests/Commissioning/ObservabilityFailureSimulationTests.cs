@@ -306,6 +306,60 @@ public sealed class ObservabilityFailureSimulationTests
     }
 
     [Fact]
+    public async Task SupportBundleExport_EnforcesLogRetentionExcludesConfigFilesAndCleansTmpOnFailure()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"cbos-sim-privacy-{Guid.NewGuid():N}");
+        var logsDir = Path.Combine(tempDir, "Logs");
+        Directory.CreateDirectory(logsDir);
+        var zipPath = Path.Combine(tempDir, "bundle.zip");
+
+        try
+        {
+            // Create 7 log files (should cap at 5 newest) plus sensitive non-log files that must never be bundled
+            for (int i = 1; i <= 7; i++)
+            {
+                var path = Path.Combine(logsDir, $"clovent-2026-11-0{i}.log");
+                File.WriteAllText(path, $"2026-11-0{i} 10:00:00.000 [INF] Test: https://u:pass{i}@api.example/pay");
+                File.SetLastWriteTimeUtc(path, new DateTime(2026, 11, i, 10, 0, 0, DateTimeKind.Utc));
+            }
+            File.WriteAllText(Path.Combine(logsDir, "db_secrets.json"), "{\"EncryptedPassword\":\"abc\"}");
+            File.WriteAllText(Path.Combine(logsDir, "license.lic"), "PRIVATE_LICENSE_KEY");
+
+            var service = new SystemDiagnosticsService(
+                new BackupHistoryStore(Path.Combine(tempDir, "bh.json")),
+                new BackupConfigurationStore(Path.Combine(tempDir, "bc.json")),
+                logsDir);
+
+            await service.ExportSupportBundleAsync(zipPath);
+
+            using (var archive = ZipFile.OpenRead(zipPath))
+            {
+                var appLogEntries = archive.Entries.Where(e => e.FullName.StartsWith("app-logs/", StringComparison.Ordinal)).ToList();
+                Assert.Equal(5, appLogEntries.Count);
+                Assert.DoesNotContain(archive.Entries, e => e.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase));
+                Assert.DoesNotContain(archive.Entries, e => e.Name.EndsWith(".lic", StringComparison.OrdinalIgnoreCase));
+
+                foreach (var entry in appLogEntries)
+                {
+                    using var r = new StreamReader(entry.Open());
+                    var text = await r.ReadToEndAsync();
+                    Assert.DoesNotContain("pass", text);
+                    Assert.Contains("https://u:******@api.example/pay", text);
+                }
+            }
+
+            // Failure behavior: invalid destination path throws cleanly without leaving .tmp artifacts
+            var badZipPath = Path.Combine(tempDir, "invalid\0name.zip");
+            await Assert.ThrowsAnyAsync<Exception>(() => service.ExportSupportBundleAsync(badZipPath));
+            Assert.Empty(Directory.GetFiles(tempDir, "*.tmp"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ErrorDialogForm_UsesFriendlySummaryAndMasksSecretsInDetails()
     {
         var ex = new InvalidOperationException("SQL login failed for Password=UltraSecretDialog123!;");

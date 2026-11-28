@@ -140,4 +140,13 @@ public sealed class FileLoggerProviderTests
         Assert.Contains("Token=******", content);
         Assert.Contains("Write_ExceptionWithStackTraceAndSecrets_CapturesStackTraceAndRedactsSecrets", content);
     }
+
+    [Fact]
+    public void Write_WhenLogDirectoryIsInvalid_DoesNotThrowOrCrash()
+    {
+        var invalidPath = Path.Combine(Path.GetTempPath(), $"cbos-invalid-log-\0-{Guid.NewGuid():N}");
+        using var provider = new FileLoggerProvider(new FileLoggerOptions { Directory = invalidPath }, TimeProvider.System);
+        var ex = Record.Exception(() => provider.CreateLogger("Pos.Checkout").LogInformation("Order completed"));
+        Assert.Null(ex);
+    }
 }

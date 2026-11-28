@@ -46,7 +46,14 @@ public sealed class FileLoggerProvider : ILoggerProvider
         _directory = Clovent.Platform.Configuration.CbosInstanceScope.Current.ResolveLogDirectory(options.Directory);
         _retainedFileCountLimit = options.RetainedFileCountLimit;
         _timeProvider = timeProvider;
-        Directory.CreateDirectory(_directory);
+        try
+        {
+            Directory.CreateDirectory(_directory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            // Log directory unavailability or invalid path must never crash host startup or POS checkout.
+        }
     }
 
     /// <summary>The directory log files are written to (exposed for diagnostics/tests).</summary>
@@ -86,14 +93,10 @@ public sealed class FileLoggerProvider : ILoggerProvider
                 EnsureWriter(DateOnly.FromDateTime(now.DateTime));
                 _writer!.WriteLine(line);
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
-                // A locked/half-written log must never crash the application
+                // A locked/half-written/unwritable log must never crash the application
                 // it is trying to diagnose; drop the entry and continue.
-            }
-            catch (UnauthorizedAccessException)
-            {
-                // Ditto for directory-permission problems.
             }
         }
     }
@@ -150,6 +153,11 @@ public sealed class FileLoggerProvider : ILoggerProvider
 
         _writer?.Dispose();
         _currentDate = date;
+
+        if (!Directory.Exists(_directory))
+        {
+            Directory.CreateDirectory(_directory);
+        }
 
         PruneOldFiles();
 

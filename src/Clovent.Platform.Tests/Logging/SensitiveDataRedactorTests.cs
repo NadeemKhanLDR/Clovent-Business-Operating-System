@@ -31,4 +31,26 @@ public sealed class SensitiveDataRedactorTests
         Assert.DoesNotContain("SecretPass99!", redacted);
         Assert.Contains("Password=******", redacted);
     }
+
+    [Fact]
+    public void Redact_MasksQuotedSecretsUrlCredentialsPaymentKeysAndMultilineEntries()
+    {
+        var raw = """
+            Line 1: Connecting to https://svc_user:UrlSecretPass99@pay.gateway.example/charge?gateway_key=gw_live_123
+            Line 2: Server=.;Password="Quoted Pass;123";ClientSecret='cs_secret_456';
+            Line 3: Normal operational context OrderNumber=ORD-1001 Total=42.50
+            """;
+
+        var redacted = SensitiveDataRedactor.Redact(raw);
+
+        Assert.DoesNotContain("UrlSecretPass99", redacted);
+        Assert.DoesNotContain("gw_live_123", redacted);
+        Assert.DoesNotContain("Quoted Pass;123", redacted);
+        Assert.DoesNotContain("cs_secret_456", redacted);
+        Assert.Contains("https://svc_user:******@pay.gateway.example/charge", redacted);
+        Assert.Contains("gateway_key=******", redacted);
+        Assert.Contains("Password=******", redacted);
+        Assert.Contains("ClientSecret=******", redacted);
+        Assert.Contains("Normal operational context OrderNumber=ORD-1001 Total=42.50", redacted);
+    }
 }
