@@ -34,10 +34,11 @@ public sealed class DatabaseSchemaCompatibilityValidator(ILogger<DatabaseSchemaC
         // 1. Connectivity and database existence pre-check
         try
         {
-            var testBuilder = new SqlConnectionStringBuilder(connectionString)
+            var testBuilder = new SqlConnectionStringBuilder(connectionString);
+            if (testBuilder.ConnectTimeout <= 0)
             {
-                ConnectTimeout = 10
-            };
+                testBuilder.ConnectTimeout = 10;
+            }
 
             await using var conn = new SqlConnection(testBuilder.ConnectionString);
             await conn.OpenAsync(ct).ConfigureAwait(false);

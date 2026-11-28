@@ -140,7 +140,12 @@ public class SeedConfigurationTests
             platformOptions: null);
 
         await task.ExecuteAsync(CancellationToken.None);
+#if DEBUG
         Assert.True(fakeUserRepo.GetByUserNameCalled);
+#else
+        // In Release (!DEBUG) builds, DevelopmentUserSeedStartupTask is disabled at compile time and exits immediately.
+        Assert.False(fakeUserRepo.GetByUserNameCalled);
+#endif
     }
 
     private sealed class FakeUserRepository(Clovent.Identity.Users.User existingUser) : Clovent.Identity.Users.IUserRepository

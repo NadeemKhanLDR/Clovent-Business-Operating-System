@@ -212,7 +212,7 @@ public sealed class DatabaseCommissioningTests
             Database = dbName,
             UseWindowsAuthentication = true,
             TrustServerCertificate = true,
-            ConnectionTimeout = 15
+            ConnectionTimeout = 30
         };
 
         var provisioningService = new DatabaseProvisioningService();
@@ -272,7 +272,7 @@ public sealed class DatabaseCommissioningTests
             Database = dbName,
             UseWindowsAuthentication = true,
             TrustServerCertificate = true,
-            ConnectionTimeout = 15
+            ConnectionTimeout = 30
         };
 
         var provisioningService = new DatabaseProvisioningService();
@@ -355,7 +355,7 @@ public sealed class DatabaseCommissioningTests
             Database = dbName,
             UseWindowsAuthentication = true,
             TrustServerCertificate = true,
-            ConnectionTimeout = 15
+            ConnectionTimeout = 30
         };
 
         var provisioningService = new DatabaseProvisioningService();

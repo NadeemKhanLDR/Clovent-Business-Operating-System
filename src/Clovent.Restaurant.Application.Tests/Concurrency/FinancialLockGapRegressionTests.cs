@@ -90,16 +90,16 @@ public sealed class FinancialLockGapRegressionTests
         var firstTask = Task.Run(() => replayer1.ReplayPendingAsync());
         await firstSaveEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        // While replay #1 is inside SaveChangesAsync, replay #2 must block on the continuity lock
-        var secondStarted = false;
+        // While replay #1 is inside SaveChangesAsync, replay #2 must start and block on the continuity lock
+        var secondTaskStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var secondTask = Task.Run(async () =>
         {
-            secondStarted = true;
+            secondTaskStarted.SetResult();
             return await replayer2.ReplayPendingAsync();
         });
 
+        await secondTaskStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await Task.Delay(80);
-        Assert.True(secondStarted);
         Assert.Equal(1, recordingProvider.MaxConcurrentActiveForKey(TransactionLockKey.ForContinuityTransaction(txId)));
         Assert.Equal(0, secondUow.SaveCount);
 
