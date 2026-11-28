@@ -35,14 +35,10 @@ public sealed class GetRestaurantPulseQueryHandler(
     {
         var today = request.TodayUtcDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
         var yesterday = today.AddDays(-1);
+        var fromUtc = new DateTimeOffset(yesterday.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var toUtc = new DateTimeOffset(today.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
 
-        var relevantOrders = (await orderRepository.GetAllAsync(cancellationToken))
-            .Where(o => o.Status == OrderStatus.Completed)
-            .Where(o =>
-            {
-                var date = DateOnly.FromDateTime(o.UpdatedAtUtc.UtcDateTime);
-                return date == today || date == yesterday;
-            })
+        var relevantOrders = (await orderRepository.GetCompletedByUpdatedRangeReadOnlyAsync(fromUtc, toUtc, cancellationToken))
             .ToList();
 
         // Catalog read model: names + which variants belong to a drink/beverage category.
@@ -73,11 +69,14 @@ public sealed class GetRestaurantPulseQueryHandler(
         var todaySamples = new List<RestaurantPulseOrderSample>();
         var todayBeverageUnitPrices = new List<decimal>();
 
+        var linesByOrderId = (await orderLineRepository.GetByOrderIdsReadOnlyAsync(relevantOrders.Select(o => o.Id), cancellationToken))
+            .Where(l => !l.IsVoided)
+            .GroupBy(l => l.OrderId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
         foreach (var order in relevantOrders)
         {
-            var lines = (await orderLineRepository.GetByOrderIdAsync(order.Id, cancellationToken))
-                .Where(l => !l.IsVoided)
-                .ToList();
+            var lines = linesByOrderId.GetValueOrDefault(order.Id) ?? [];
 
             var sampleLines = lines
                 .Select(l => new RestaurantPulseLineSample(l.ProductVariantId.Value, ProductName(l.ProductVariantId), l.Quantity, l.LineTotal))

@@ -18,7 +18,7 @@ public sealed class UnitOfMeasureRepository(CatalogDbContext dbContext) : IUnitO
 
     /// <inheritdoc/>
     public async Task<IReadOnlyCollection<UnitOfMeasure>> GetAllAsync(CancellationToken cancellationToken = default) =>
-        await dbContext.UnitsOfMeasure.ToListAsync(cancellationToken);
+        await dbContext.UnitsOfMeasure.AsNoTracking().ToListAsync(cancellationToken);
 
     /// <inheritdoc/>
     public async Task AddAsync(UnitOfMeasure unit, CancellationToken cancellationToken = default) =>

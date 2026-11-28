@@ -13,4 +13,18 @@ public interface IOrderLineRepository
 
     /// <summary>Adds a newly-created order line.</summary>
     Task AddAsync(OrderLine orderLine, CancellationToken cancellationToken = default);
+
+    /// <summary>Retrieves all order lines belonging to any of <paramref name="orderIds"/>, untracked for read-only reporting.</summary>
+    async Task<IReadOnlyCollection<OrderLine>> GetByOrderIdsReadOnlyAsync(
+        IEnumerable<OrderId> orderIds,
+        CancellationToken cancellationToken = default)
+    {
+        var results = new List<OrderLine>();
+        foreach (var orderId in orderIds.Distinct())
+        {
+            var lines = await GetByOrderIdAsync(orderId, cancellationToken).ConfigureAwait(false);
+            results.AddRange(lines);
+        }
+        return results;
+    }
 }

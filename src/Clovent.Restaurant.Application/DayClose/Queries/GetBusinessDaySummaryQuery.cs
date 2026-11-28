@@ -66,11 +66,12 @@ public sealed class GetBusinessDaySummaryQueryHandler(
         var closedShiftsList = branchShifts.Where(s => s.Status == ShiftStatus.Closed).ToList();
 
         var shiftRefundsByShiftId = new Dictionary<Guid, IReadOnlyList<Refund>>();
-        if (refundRepository != null)
+        if (refundRepository != null && branchShifts.Count > 0)
         {
-            foreach (var s in branchShifts)
+            var batchRefunds = await refundRepository.GetByShiftIdsReadOnlyAsync(branchShifts.Select(s => s.Id), cancellationToken);
+            foreach (var g in batchRefunds.Where(r => r.ShiftId.HasValue).GroupBy(r => r.ShiftId!.Value.Value))
             {
-                shiftRefundsByShiftId[s.Id.Value] = await refundRepository.GetByShiftIdAsync(s.Id, cancellationToken);
+                shiftRefundsByShiftId[g.Key] = g.ToList();
             }
         }
 
@@ -223,12 +224,22 @@ public sealed class GetBusinessDaySummaryQueryHandler(
         var taxBreakdownMap = new Dictionary<(string Authority, string TaxCode, decimal Rate), (decimal TaxableBase, decimal TaxAmount)>();
         var orderTypeSalesMap = new Dictionary<string, (int OrderCount, decimal Sales)>(StringComparer.OrdinalIgnoreCase);
 
-        if (orderRepository != null)
+        if (orderRepository != null && distinctOrderIds.Count > 0)
         {
+            var orderIdKeys = distinctOrderIds.Select(id => new OrderId(id)).ToList();
+            var ordersById = (await orderRepository.GetByIdsReadOnlyAsync(orderIdKeys, cancellationToken))
+                .ToDictionary(o => o.Id);
+            var fallbackLinesByOrderId = orderLineRepository != null
+                ? (await orderLineRepository.GetByOrderIdsReadOnlyAsync(
+                        ordersById.Values.Where(o => string.IsNullOrEmpty(o.ReceiptSnapshotJson)).Select(o => o.Id),
+                        cancellationToken))
+                    .GroupBy(l => l.OrderId)
+                    .ToDictionary(g => g.Key, g => (IReadOnlyList<OrderLine>)g.ToList())
+                : new Dictionary<OrderId, IReadOnlyList<OrderLine>>();
+
             foreach (var orderId in distinctOrderIds)
             {
-                var order = await orderRepository.GetByIdAsync(new OrderId(orderId), cancellationToken);
-                if (order is null) continue;
+                if (!ordersById.TryGetValue(new OrderId(orderId), out var order)) continue;
 
                 if (order.Status == OrderStatus.Completed)
                 {
@@ -294,7 +305,7 @@ public sealed class GetBusinessDaySummaryQueryHandler(
                 // Fallback to OrderLine analysis
                 if (orderLineRepository != null)
                 {
-                    var lines = await orderLineRepository.GetByOrderIdAsync(order.Id, cancellationToken);
+                    var lines = fallbackLinesByOrderId.GetValueOrDefault(order.Id) ?? [];
                     var activeLines = lines.Where(l => !l.IsVoided).ToList();
 
                     var lineGross = activeLines.Sum(l => MoneyRoundingPolicy.RoundMoney(l.Quantity * l.UnitPrice));

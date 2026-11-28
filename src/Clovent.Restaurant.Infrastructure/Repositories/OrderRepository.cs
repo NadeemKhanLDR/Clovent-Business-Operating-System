@@ -1,3 +1,4 @@
+using Clovent.MasterData.Warehouses;
 using Clovent.Restaurant.Customers;
 using Clovent.Restaurant.Infrastructure.Persistence;
 using Clovent.Restaurant.Orders;
@@ -69,4 +70,63 @@ public sealed class OrderRepository(RestaurantDbContext dbContext) : IOrderRepos
     /// <inheritdoc/>
     public async Task AddAsync(Order order, CancellationToken cancellationToken = default) =>
         await dbContext.Orders.AddAsync(order, cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyCollection<Order>> GetByWarehouseAndDateWindowReadOnlyAsync(
+        WarehouseId warehouseId,
+        DateTimeOffset fromUtc,
+        DateTimeOffset toUtc,
+        CancellationToken cancellationToken = default) =>
+        await dbContext.Orders
+            .AsNoTracking()
+            .Where(o => o.WarehouseId == warehouseId
+                && (o.Status == OrderStatus.Completed || o.Status == OrderStatus.Voided)
+                && o.UpdatedAtUtc >= fromUtc)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyCollection<Order>> GetCompletedByUpdatedRangeReadOnlyAsync(
+        DateTimeOffset fromUtc,
+        DateTimeOffset toUtc,
+        CancellationToken cancellationToken = default) =>
+        await dbContext.Orders
+            .AsNoTracking()
+            .Where(o => o.Status == OrderStatus.Completed
+                && o.UpdatedAtUtc >= fromUtc
+                && o.UpdatedAtUtc <= toUtc)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyCollection<Order>> SearchByOrderNumberReadOnlyAsync(
+        string term,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        if (dbContext.Database.IsSqlServer())
+        {
+            var pattern = BatchQueryHelper.EscapeLikePattern(term);
+            return await dbContext.Orders
+                .FromSqlInterpolated($"SELECT TOP ({take}) * FROM [Restaurant].[Orders] WHERE [OrderNumber] LIKE {pattern} ORDER BY [CreatedAtUtc] DESC")
+                .AsNoTracking()
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var all = await dbContext.Orders.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        return all.Where(o => o.OrderNumber.Value.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(o => o.CreatedAtUtc)
+            .Take(take)
+            .ToList();
+    }
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyCollection<Order>> GetByIdsReadOnlyAsync(
+        IEnumerable<OrderId> ids,
+        CancellationToken cancellationToken = default) =>
+        BatchQueryHelper.QueryInChunksAsync(
+            ids,
+            (chunk, ct) => dbContext.Orders.AsNoTracking().Where(o => chunk.Contains(o.Id)).ToListAsync(ct),
+            cancellationToken);
 }

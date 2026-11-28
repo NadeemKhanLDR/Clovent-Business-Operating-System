@@ -89,34 +89,23 @@ public sealed class UniversalPosSearchQueryHandler(
 
     private async Task<IReadOnlyCollection<UniversalPosCustomerDto>> SearchCustomersAsync(string term, int take, CancellationToken cancellationToken)
     {
-        var customers = await customerRepository.GetAllAsync(cancellationToken);
+        var customers = await customerRepository.SearchActiveReadOnlyAsync(term, take, cancellationToken);
 
         return [.. customers
-            .Where(c => c.IsActive)
-            .Where(c => Contains(c.Code.Value, term)
-                || Contains(c.Name, term)
-                || Contains(c.MobileNumber, term)
-                || (c.Mobile2 is not null && Contains(c.Mobile2, term))
-                || (c.Phone is not null && Contains(c.Phone, term)))
-            .OrderBy(c => c.Name)
-            .Take(take)
             .Select(c => new UniversalPosCustomerDto(c.Id.Value, c.Code.Value, c.Name, c.MobileNumber))];
     }
 
     private async Task<IReadOnlyCollection<UniversalPosOrderDto>> SearchOrdersAsync(string term, int take, CancellationToken cancellationToken)
     {
-        var orders = await orderRepository.GetAllAsync(cancellationToken);
+        var matches = await orderRepository.SearchByOrderNumberReadOnlyAsync(term, take, cancellationToken);
+        var linesByOrderId = (await orderLineRepository.GetByOrderIdsReadOnlyAsync(matches.Select(o => o.Id), cancellationToken))
+            .GroupBy(l => l.OrderId)
+            .ToDictionary(g => g.Key, g => g.ToList());
 
-        var matches = orders
-            .Where(o => Contains(o.OrderNumber.Value, term))
-            .OrderByDescending(o => o.CreatedAtUtc)
-            .Take(take)
-            .ToList();
-
-        var results = new List<UniversalPosOrderDto>();
+        var results = new List<UniversalPosOrderDto>(matches.Count);
         foreach (var order in matches)
         {
-            var lines = await orderLineRepository.GetByOrderIdAsync(order.Id, cancellationToken);
+            var lines = linesByOrderId.GetValueOrDefault(order.Id) ?? [];
             var total = lines.Where(l => !l.IsVoided).Sum(l => l.LineTotal);
 
             results.Add(new UniversalPosOrderDto(
@@ -136,11 +125,7 @@ public sealed class UniversalPosSearchQueryHandler(
         var areas = await diningAreaRepository.GetAllAsync(cancellationToken);
         var areaNameById = areas.ToDictionary(a => a.Id, a => a.Name.Value);
 
-        var openOrderTableIds = (await orderRepository.GetOpenAsync(cancellationToken))
-            .Concat(await orderRepository.GetHeldAsync(cancellationToken))
-            .Where(o => o.TableId is not null)
-            .Select(o => o.TableId!.Value)
-            .ToHashSet();
+        var openOrderTableIds = await orderRepository.GetActiveTableIdsAsync(cancellationToken);
 
         return [.. tables
             .Where(t => Contains(t.Name.Value, term) || Contains(t.Code.Value, term))

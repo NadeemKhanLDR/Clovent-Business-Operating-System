@@ -54,7 +54,9 @@ public sealed class GetTaxSummaryReportQueryHandler(
     {
         if (companyServices is not null) await companyServices.GetRequiredService<Clovent.Restaurant.Application.Security.IFinancialCompanyScope>().AuthorizeWarehouseAsync(request.WarehouseId, cancellationToken);
         var warehouseId = new WarehouseId(request.WarehouseId);
-        var allOrders = await orderRepository.GetAllAsync(cancellationToken);
+        var fromUtc = new DateTimeOffset(request.FromDate.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var toUtc = new DateTimeOffset(request.ToDate.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
+        var windowOrders = await orderRepository.GetByWarehouseAndDateWindowReadOnlyAsync(warehouseId, fromUtc, toUtc, cancellationToken);
 
         bool MatchesDate(DateTimeOffset utc)
         {
@@ -62,9 +64,13 @@ public sealed class GetTaxSummaryReportQueryHandler(
             return d >= request.FromDate && d <= request.ToDate;
         }
 
-        var completedOrders = allOrders
+        var completedOrders = windowOrders
             .Where(o => o.WarehouseId == warehouseId && o.Status == OrderStatus.Completed && MatchesDate(CompletedSaleDate.For(o)))
             .ToList();
+
+        var linesByOrderId = (await orderLineRepository.GetByOrderIdsReadOnlyAsync(completedOrders.Select(o => o.Id), cancellationToken))
+            .GroupBy(l => l.OrderId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<OrderLine>)g.ToList());
 
         decimal grossSales = 0m;
         decimal totalDiscounts = 0m;
@@ -78,7 +84,7 @@ public sealed class GetTaxSummaryReportQueryHandler(
 
         foreach (var order in completedOrders)
         {
-            var lines = await orderLineRepository.GetByOrderIdAsync(order.Id, cancellationToken);
+            var lines = linesByOrderId.GetValueOrDefault(order.Id) ?? [];
             foreach (var line in lines.Where(l => !l.IsVoided))
             {
                 var gross = line.LineTotal;
@@ -116,17 +122,18 @@ public sealed class GetTaxSummaryReportQueryHandler(
         }
 
         // Aggregate Refunds posted in this date range
-        var allRefunds = await refundRepository.GetAllAsync(cancellationToken);
-        var refundsInRange = allRefunds
-            .Where(r => r.WarehouseId == warehouseId && MatchesDate(r.RefundedAtUtc))
-            .ToList();
+        var refundsInRange = await refundRepository.GetByWarehouseAndDateRangeReadOnlyAsync(warehouseId, fromUtc, toUtc, cancellationToken);
+
+        var origLinesByOrderId = (await orderLineRepository.GetByOrderIdsReadOnlyAsync(refundsInRange.Select(r => r.OrderId), cancellationToken))
+            .GroupBy(l => l.OrderId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<OrderLine>)g.ToList());
 
         decimal totalTaxRefunded = 0m;
 
         foreach (var r in refundsInRange)
         {
             totalTaxRefunded += r.TaxReversedTotal;
-            var origLines = await orderLineRepository.GetByOrderIdAsync(r.OrderId, cancellationToken);
+            var origLines = origLinesByOrderId.GetValueOrDefault(r.OrderId) ?? [];
             foreach (var rl in r.Lines)
             {
                 var origLine = origLines.FirstOrDefault(l => l.Id == rl.OrderLineId);

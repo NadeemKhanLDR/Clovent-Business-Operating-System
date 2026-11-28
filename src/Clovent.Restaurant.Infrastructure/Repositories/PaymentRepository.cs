@@ -36,4 +36,13 @@ public sealed class PaymentRepository(RestaurantDbContext dbContext) : IPaymentR
     /// <inheritdoc/>
     public async Task AddAsync(Payment payment, CancellationToken cancellationToken = default) =>
         await dbContext.Payments.AddAsync(payment, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyCollection<Payment>> GetByOrderIdsReadOnlyAsync(
+        IEnumerable<OrderId> orderIds,
+        CancellationToken cancellationToken = default) =>
+        BatchQueryHelper.QueryInChunksAsync(
+            orderIds,
+            (chunk, ct) => dbContext.Payments.AsNoTracking().Where(p => chunk.Contains(p.OrderId)).ToListAsync(ct),
+            cancellationToken);
 }

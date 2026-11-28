@@ -121,4 +121,31 @@ public sealed class CustomerRepository(RestaurantDbContext dbContext) : ICustome
         await entry.ReloadAsync(cancellationToken);
         return entry.State == EntityState.Detached ? null : customer;
     }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyCollection<Customer>> SearchActiveReadOnlyAsync(
+        string term,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        if (dbContext.Database.IsSqlServer())
+        {
+            var pattern = BatchQueryHelper.EscapeLikePattern(term);
+            return await dbContext.Customers
+                .FromSqlInterpolated($"SELECT TOP ({take}) * FROM [Restaurant].[Customers] WHERE [IsActive] = 1 AND ([Code] LIKE {pattern} OR [Name] LIKE {pattern} OR [MobileNumber] LIKE {pattern} OR ([Mobile2] IS NOT NULL AND [Mobile2] LIKE {pattern}) OR ([Phone] IS NOT NULL AND [Phone] LIKE {pattern})) ORDER BY [Name]")
+                .AsNoTracking()
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var all = await dbContext.Customers.AsNoTracking().Where(c => c.IsActive).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return all.Where(c => c.Code.Value.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || c.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || c.MobileNumber.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (c.Mobile2 is not null && c.Mobile2.Contains(term, StringComparison.OrdinalIgnoreCase))
+                || (c.Phone is not null && c.Phone.Contains(term, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(c => c.Name)
+            .Take(take)
+            .ToList();
+    }
 }

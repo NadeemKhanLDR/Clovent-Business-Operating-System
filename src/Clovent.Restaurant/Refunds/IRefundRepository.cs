@@ -1,3 +1,4 @@
+using Clovent.MasterData.Warehouses;
 using Clovent.Restaurant.Orders;
 using Clovent.Restaurant.Shifts;
 
@@ -26,4 +27,29 @@ public interface IRefundRepository
 
     /// <summary>Adds a new refund aggregate and its lines.</summary>
     Task AddAsync(Refund refund, CancellationToken cancellationToken = default);
+
+    /// <summary>Retrieves all refunds for a warehouse within [<paramref name="fromUtc"/>, <paramref name="toUtc"/>], untracked.</summary>
+    async Task<IReadOnlyList<Refund>> GetByWarehouseAndDateRangeReadOnlyAsync(
+        WarehouseId warehouseId,
+        DateTimeOffset fromUtc,
+        DateTimeOffset toUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var inRange = await GetByDateRangeAsync(fromUtc, toUtc, cancellationToken).ConfigureAwait(false);
+        return inRange.Where(r => r.WarehouseId == warehouseId).ToList();
+    }
+
+    /// <summary>Retrieves all refunds attributed to any of <paramref name="shiftIds"/>, untracked.</summary>
+    async Task<IReadOnlyList<Refund>> GetByShiftIdsReadOnlyAsync(
+        IEnumerable<ShiftId> shiftIds,
+        CancellationToken cancellationToken = default)
+    {
+        var results = new List<Refund>();
+        foreach (var shiftId in shiftIds.Distinct())
+        {
+            var refunds = await GetByShiftIdAsync(shiftId, cancellationToken).ConfigureAwait(false);
+            results.AddRange(refunds);
+        }
+        return results;
+    }
 }

@@ -19,4 +19,13 @@ public sealed class ServiceChargeRepository(RestaurantDbContext dbContext) : ISe
     /// <inheritdoc/>
     public async Task AddAsync(ServiceCharge serviceCharge, CancellationToken cancellationToken = default) =>
         await dbContext.ServiceCharges.AddAsync(serviceCharge, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyCollection<ServiceCharge>> GetByOrderIdsReadOnlyAsync(
+        IEnumerable<OrderId> orderIds,
+        CancellationToken cancellationToken = default) =>
+        BatchQueryHelper.QueryInChunksAsync(
+            orderIds,
+            (chunk, ct) => dbContext.ServiceCharges.AsNoTracking().Where(s => chunk.Contains(s.OrderId)).ToListAsync(ct),
+            cancellationToken);
 }

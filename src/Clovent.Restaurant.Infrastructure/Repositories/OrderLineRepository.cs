@@ -19,4 +19,13 @@ public sealed class OrderLineRepository(RestaurantDbContext dbContext) : IOrderL
     /// <inheritdoc/>
     public async Task AddAsync(OrderLine orderLine, CancellationToken cancellationToken = default) =>
         await dbContext.OrderLines.AddAsync(orderLine, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyCollection<OrderLine>> GetByOrderIdsReadOnlyAsync(
+        IEnumerable<OrderId> orderIds,
+        CancellationToken cancellationToken = default) =>
+        BatchQueryHelper.QueryInChunksAsync(
+            orderIds,
+            (chunk, ct) => dbContext.OrderLines.AsNoTracking().Where(l => chunk.Contains(l.OrderId)).ToListAsync(ct),
+            cancellationToken);
 }

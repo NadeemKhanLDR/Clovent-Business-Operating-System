@@ -56,7 +56,9 @@ public sealed class GetExpandedSalesSummaryQueryHandler(
     {
         if (companyServices is not null) await companyServices.GetRequiredService<Clovent.Restaurant.Application.Security.IFinancialCompanyScope>().AuthorizeWarehouseAsync(request.WarehouseId, cancellationToken);
         var warehouseId = new WarehouseId(request.WarehouseId);
-        var allOrders = await orderRepository.GetAllAsync(cancellationToken);
+        var windowStartUtc = new DateTimeOffset(request.FromDate.AddDays(-1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var windowEndUtc = new DateTimeOffset(request.ToDate.AddDays(1).ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
+        var windowOrders = await orderRepository.GetByWarehouseAndDateWindowReadOnlyAsync(warehouseId, windowStartUtc, windowEndUtc, cancellationToken);
 
         DateOnly ToBusinessDate(DateTimeOffset utc) =>
             businessDateProvider != null ? businessDateProvider.GetBusinessDateForUtc(utc) : DateOnly.FromDateTime(utc.LocalDateTime);
@@ -69,12 +71,12 @@ public sealed class GetExpandedSalesSummaryQueryHandler(
             return orderDate >= request.FromDate && orderDate <= request.ToDate;
         }
 
-        var completedOrders = allOrders
+        var completedOrders = windowOrders
             .Where(o => o.Status == OrderStatus.Completed && MatchesRange(o))
             .OrderByDescending(CompletedSaleDate.For)
             .ToList();
 
-        var voidedOrders = allOrders
+        var voidedOrders = windowOrders
             .Where(o => o.Status == OrderStatus.Voided && MatchesRange(o))
             .ToList();
 
@@ -148,14 +150,28 @@ public sealed class GetExpandedSalesSummaryQueryHandler(
         var paymentMethodTotals = new Dictionary<string, (int Count, decimal Total, string Category)>();
         var customerSales = new Dictionary<Guid, (int Count, decimal Qty, decimal ItemSales, decimal Disc, decimal Fees, decimal Tax, decimal BillTotal, decimal Paid, decimal OnAccount)>();
 
+        var completedOrderIds = completedOrders.Select(o => o.Id).ToList();
+        var linesByOrderId = (await orderLineRepository.GetByOrderIdsReadOnlyAsync(completedOrderIds, cancellationToken))
+            .GroupBy(l => l.OrderId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<OrderLine>)g.ToList());
+        var discountsByOrderId = (await discountRepository.GetByOrderIdsReadOnlyAsync(completedOrderIds, cancellationToken))
+            .GroupBy(d => d.OrderId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<Discount>)g.ToList());
+        var serviceChargesByOrderId = (await serviceChargeRepository.GetByOrderIdsReadOnlyAsync(completedOrderIds, cancellationToken))
+            .GroupBy(s => s.OrderId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<ServiceCharge>)g.ToList());
+        var paymentsByOrderId = (await paymentRepository.GetByOrderIdsReadOnlyAsync(completedOrderIds, cancellationToken))
+            .GroupBy(p => p.OrderId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<Payment>)g.ToList());
+
         foreach (var order in completedOrders)
         {
-            var lines = await orderLineRepository.GetByOrderIdAsync(order.Id, cancellationToken);
+            var lines = linesByOrderId.GetValueOrDefault(order.Id) ?? [];
             var activeLines = lines.Where(l => !l.IsVoided && l.Quantity > 0).ToList();
 
-            var discounts = await discountRepository.GetByOrderIdAsync(order.Id, cancellationToken);
-            var serviceCharges = await serviceChargeRepository.GetByOrderIdAsync(order.Id, cancellationToken);
-            var payments = await paymentRepository.GetByOrderIdAsync(order.Id, cancellationToken);
+            var discounts = discountsByOrderId.GetValueOrDefault(order.Id) ?? [];
+            var serviceCharges = serviceChargesByOrderId.GetValueOrDefault(order.Id) ?? [];
+            var payments = paymentsByOrderId.GetValueOrDefault(order.Id) ?? [];
             var activePayments = payments.Where(p => !p.IsVoided).ToList();
 
             decimal orderSubtotal;

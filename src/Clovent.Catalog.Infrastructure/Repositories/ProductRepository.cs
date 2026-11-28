@@ -18,7 +18,7 @@ public sealed class ProductRepository(CatalogDbContext dbContext) : IProductRepo
 
     /// <inheritdoc/>
     public async Task<IReadOnlyCollection<Product>> GetAllAsync(CancellationToken cancellationToken = default) =>
-        await dbContext.Products.ToListAsync(cancellationToken).ConfigureAwait(false);
+        await dbContext.Products.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc/>
     public async Task AddAsync(Product product, CancellationToken cancellationToken = default) =>

@@ -38,16 +38,9 @@ public sealed class GetRefundReportQueryHandler(IRefundRepository refundReposito
     {
         if (companyServices is not null) await companyServices.GetRequiredService<Clovent.Restaurant.Application.Security.IFinancialCompanyScope>().AuthorizeWarehouseAsync(request.WarehouseId, cancellationToken);
         var warehouseId = new WarehouseId(request.WarehouseId);
-        var allRefunds = await refundRepository.GetAllAsync(cancellationToken);
-
-        bool MatchesDate(DateTimeOffset utc)
-        {
-            var d = DateOnly.FromDateTime(utc.UtcDateTime);
-            return d >= request.FromDate && d <= request.ToDate;
-        }
-
-        var inRange = allRefunds
-            .Where(r => r.WarehouseId == warehouseId && MatchesDate(r.RefundedAtUtc))
+        var fromUtc = new DateTimeOffset(request.FromDate.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var toUtc = new DateTimeOffset(request.ToDate.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
+        var inRange = (await refundRepository.GetByWarehouseAndDateRangeReadOnlyAsync(warehouseId, fromUtc, toUtc, cancellationToken))
             .OrderByDescending(r => r.RefundedAtUtc)
             .ToList();
 

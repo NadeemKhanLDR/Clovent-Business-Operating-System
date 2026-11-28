@@ -26,7 +26,17 @@ public sealed class GetInventoryValuationReportQueryHandler(
             ? await warehouseStockRepository.GetByWarehouseIdAsync(new WarehouseId(request.WarehouseId.Value), cancellationToken)
             : await warehouseStockRepository.GetAllAsync(cancellationToken);
 
-        var items = new List<InventoryValuationItemDto>();
+        var variantsById = (await mediator.Send(new ListProductVariantsQuery(), cancellationToken) ?? [])
+            .GroupBy(v => v.ProductVariantId)
+            .ToDictionary(g => g.Key, g => g.First());
+        var uomCodesById = (await mediator.Send(new Clovent.Catalog.Application.UnitsOfMeasure.Queries.ListUnitsOfMeasureQuery(), cancellationToken) ?? [])
+            .GroupBy(u => u.UnitOfMeasureId)
+            .ToDictionary(g => g.Key, g => g.First().Code);
+        var costByVariantId = (await mediator.Send(new ListActiveProductPricesByTypeQuery(PriceType.Cost), cancellationToken) ?? [])
+            .GroupBy(p => p.ProductVariantId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.EffectiveFromUtc).First().Amount);
+
+        var items = new List<InventoryValuationItemDto>(stocks.Count);
 
         foreach (var stock in stocks)
         {
@@ -35,34 +45,60 @@ public sealed class GetInventoryValuationReportQueryHandler(
             string uom = "PCS";
             decimal unitCost = 0m;
 
-            try
+            if (variantsById.TryGetValue(stock.ProductVariantId.Value, out var variant))
             {
-                var variant = await mediator.Send(new GetProductVariantByIdQuery(stock.ProductVariantId.Value), cancellationToken);
-                if (variant != null)
-                {
-                    sku = variant.Sku;
-                    productName = !string.IsNullOrWhiteSpace(variant.Name) ? variant.Name : variant.Sku;
+                sku = variant.Sku;
+                productName = !string.IsNullOrWhiteSpace(variant.Name) ? variant.Name : variant.Sku;
 
-                    if (variant.UnitOfMeasureId != Guid.Empty)
+                if (variant.UnitOfMeasureId != Guid.Empty && uomCodesById.TryGetValue(variant.UnitOfMeasureId, out var uomCode) && !string.IsNullOrWhiteSpace(uomCode))
+                {
+                    uom = uomCode;
+                }
+            }
+            else
+            {
+                try
+                {
+                    var singleVariant = await mediator.Send(new GetProductVariantByIdQuery(stock.ProductVariantId.Value), cancellationToken);
+                    if (singleVariant != null)
                     {
-                        var uomDto = await mediator.Send(new Clovent.Catalog.Application.UnitsOfMeasure.Queries.GetUnitOfMeasureByIdQuery(variant.UnitOfMeasureId), cancellationToken);
-                        if (uomDto != null && !string.IsNullOrWhiteSpace(uomDto.Code))
+                        sku = singleVariant.Sku;
+                        productName = !string.IsNullOrWhiteSpace(singleVariant.Name) ? singleVariant.Name : singleVariant.Sku;
+                        if (singleVariant.UnitOfMeasureId != Guid.Empty)
                         {
-                            uom = uomDto.Code;
+                            var uomDto = await mediator.Send(new Clovent.Catalog.Application.UnitsOfMeasure.Queries.GetUnitOfMeasureByIdQuery(singleVariant.UnitOfMeasureId), cancellationToken);
+                            if (uomDto != null && !string.IsNullOrWhiteSpace(uomDto.Code))
+                            {
+                                uom = uomDto.Code;
+                            }
                         }
                     }
                 }
-
-                var prices = await mediator.Send(new ListProductPricesByVariantQuery(stock.ProductVariantId.Value), cancellationToken);
-                var activeCost = prices?.FirstOrDefault(p => p.PriceType == nameof(PriceType.Cost) && p.Status == "Active");
-                if (activeCost != null)
+                catch
                 {
-                    unitCost = activeCost.Amount;
+                    // Fallback to defaults
                 }
             }
-            catch
+
+            if (costByVariantId.TryGetValue(stock.ProductVariantId.Value, out var batchCost))
             {
-                // Fallback to defaults
+                unitCost = batchCost;
+            }
+            else
+            {
+                try
+                {
+                    var prices = await mediator.Send(new ListProductPricesByVariantQuery(stock.ProductVariantId.Value), cancellationToken);
+                    var activeCost = prices?.FirstOrDefault(p => p.PriceType == nameof(PriceType.Cost) && p.Status == "Active");
+                    if (activeCost != null)
+                    {
+                        unitCost = activeCost.Amount;
+                    }
+                }
+                catch
+                {
+                    // Fallback to 0
+                }
             }
 
             decimal totalValuation = Math.Round(stock.QuantityOnHand * unitCost, 2, MidpointRounding.AwayFromZero);

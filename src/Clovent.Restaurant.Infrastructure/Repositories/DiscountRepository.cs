@@ -19,4 +19,13 @@ public sealed class DiscountRepository(RestaurantDbContext dbContext) : IDiscoun
     /// <inheritdoc/>
     public async Task AddAsync(Discount discount, CancellationToken cancellationToken = default) =>
         await dbContext.Discounts.AddAsync(discount, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyCollection<Discount>> GetByOrderIdsReadOnlyAsync(
+        IEnumerable<OrderId> orderIds,
+        CancellationToken cancellationToken = default) =>
+        BatchQueryHelper.QueryInChunksAsync(
+            orderIds,
+            (chunk, ct) => dbContext.Discounts.AsNoTracking().Where(d => chunk.Contains(d.OrderId)).ToListAsync(ct),
+            cancellationToken);
 }

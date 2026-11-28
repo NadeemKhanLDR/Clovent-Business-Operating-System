@@ -23,7 +23,7 @@ public sealed class ProductVariantRepository(CatalogDbContext dbContext) : IProd
 
     /// <inheritdoc/>
     public async Task<IReadOnlyCollection<ProductVariant>> GetAllAsync(CancellationToken cancellationToken = default) =>
-        await dbContext.ProductVariants.ToListAsync(cancellationToken).ConfigureAwait(false);
+        await dbContext.ProductVariants.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc/>
     public async Task AddAsync(ProductVariant variant, CancellationToken cancellationToken = default) =>

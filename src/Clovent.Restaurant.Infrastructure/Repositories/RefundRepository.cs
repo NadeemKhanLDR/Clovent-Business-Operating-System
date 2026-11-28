@@ -1,3 +1,4 @@
+using Clovent.MasterData.Warehouses;
 using Clovent.Restaurant.Infrastructure.Persistence;
 using Clovent.Restaurant.Orders;
 using Clovent.Restaurant.Refunds;
@@ -51,4 +52,33 @@ public sealed class RefundRepository(RestaurantDbContext dbContext) : IRefundRep
     /// <inheritdoc/>
     public async Task AddAsync(Refund refund, CancellationToken cancellationToken = default) =>
         await dbContext.Refunds.AddAsync(refund, cancellationToken);
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<Refund>> GetByWarehouseAndDateRangeReadOnlyAsync(
+        WarehouseId warehouseId,
+        DateTimeOffset fromUtc,
+        DateTimeOffset toUtc,
+        CancellationToken cancellationToken = default) =>
+        await dbContext.Refunds
+            .AsNoTracking()
+            .Include(r => r.Lines)
+            .Where(r => r.WarehouseId == warehouseId && r.RefundedAtUtc >= fromUtc && r.RefundedAtUtc <= toUtc)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<Refund>> GetByShiftIdsReadOnlyAsync(
+        IEnumerable<ShiftId> shiftIds,
+        CancellationToken cancellationToken = default)
+    {
+        var results = await BatchQueryHelper.QueryInChunksAsync(
+            shiftIds,
+            (chunk, ct) => dbContext.Refunds
+                .AsNoTracking()
+                .Include(r => r.Lines)
+                .Where(r => r.ShiftId != null && chunk.Contains(r.ShiftId.Value))
+                .ToListAsync(ct),
+            cancellationToken).ConfigureAwait(false);
+        return results as IReadOnlyList<Refund> ?? results.ToList();
+    }
 }

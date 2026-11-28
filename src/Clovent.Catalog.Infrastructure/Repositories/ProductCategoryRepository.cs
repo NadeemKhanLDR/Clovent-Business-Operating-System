@@ -13,7 +13,7 @@ public sealed class ProductCategoryRepository(CatalogDbContext dbContext) : IPro
 
     /// <inheritdoc/>
     public async Task<IReadOnlyCollection<ProductCategory>> GetAllAsync(CancellationToken cancellationToken = default) =>
-        await dbContext.ProductCategories.ToListAsync(cancellationToken).ConfigureAwait(false);
+        await dbContext.ProductCategories.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc/>
     public async Task AddAsync(ProductCategory category, CancellationToken cancellationToken = default) =>

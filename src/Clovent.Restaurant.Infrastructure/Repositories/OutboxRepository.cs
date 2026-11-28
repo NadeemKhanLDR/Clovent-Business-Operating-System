@@ -44,17 +44,13 @@ public sealed class OutboxRepository(RestaurantDbContext dbContext) : IOutboxRep
         var pendingStatus = OutboxMessageStatus.Pending;
         var retryStatus = OutboxMessageStatus.RetryScheduled;
 
-        var allEligible = await dbContext.OutboxMessages
-            .Where(m => m.Status == pendingStatus || m.Status == retryStatus)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
-
-        var candidates = allEligible
-            .Where(m => m.AvailableAtUtc <= now)
+        var candidates = await dbContext.OutboxMessages
+            .Where(m => (m.Status == pendingStatus || m.Status == retryStatus) && m.AvailableAtUtc <= now)
             .OrderByDescending(m => m.Priority)
             .ThenBy(m => m.AvailableAtUtc)
             .Take(batchSize)
-            .ToList();
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
 
         if (candidates.Count == 0)
         {

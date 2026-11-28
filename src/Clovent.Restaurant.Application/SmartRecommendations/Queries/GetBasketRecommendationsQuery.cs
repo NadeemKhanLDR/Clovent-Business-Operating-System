@@ -116,18 +116,16 @@ public sealed class GetBasketRecommendationsQueryHandler(
         if (results.Count < request.Take)
         {
             var today = DateOnly.FromDateTime(request.LocalTime.Date);
+            var fromUtc = new DateTimeOffset(today.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+            var toUtc = new DateTimeOffset(today.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
             var quantitiesByVariantId = new Dictionary<Guid, decimal>();
 
-            var completedToday = (await orderRepository.GetAllAsync(cancellationToken))
-                .Where(o => o.Status == OrderStatus.Completed && DateOnly.FromDateTime(o.UpdatedAtUtc.UtcDateTime) == today);
-            foreach (var order in completedToday)
+            var completedToday = await orderRepository.GetCompletedByUpdatedRangeReadOnlyAsync(fromUtc, toUtc, cancellationToken);
+            var linesToday = await orderLineRepository.GetByOrderIdsReadOnlyAsync(completedToday.Select(o => o.Id), cancellationToken);
+            foreach (var line in linesToday.Where(l => !l.IsVoided))
             {
-                var lines = await orderLineRepository.GetByOrderIdAsync(order.Id, cancellationToken);
-                foreach (var line in lines.Where(l => !l.IsVoided))
-                {
-                    quantitiesByVariantId[line.ProductVariantId.Value] =
-                        quantitiesByVariantId.GetValueOrDefault(line.ProductVariantId.Value) + line.Quantity;
-                }
+                quantitiesByVariantId[line.ProductVariantId.Value] =
+                    quantitiesByVariantId.GetValueOrDefault(line.ProductVariantId.Value) + line.Quantity;
             }
 
             foreach (var (variantId, _) in quantitiesByVariantId

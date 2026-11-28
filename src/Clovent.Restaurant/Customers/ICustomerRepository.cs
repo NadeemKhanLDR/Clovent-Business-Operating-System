@@ -37,4 +37,22 @@ public interface ICustomerRepository
     /// than merely unlikely.
     /// </remarks>
     Task UpdateStatusAsync(Customer customer, CancellationToken cancellationToken = default);
+
+    /// <summary>Searches active customers by code, name, or phone substring (ordered by name), untracked and capped at <paramref name="take"/>.</summary>
+    async Task<IReadOnlyCollection<Customer>> SearchActiveReadOnlyAsync(
+        string term,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        var all = await GetAllAsync(cancellationToken).ConfigureAwait(false);
+        return all.Where(c => c.IsActive)
+            .Where(c => c.Code.Value.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || c.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || c.MobileNumber.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (c.Mobile2 is not null && c.Mobile2.Contains(term, StringComparison.OrdinalIgnoreCase))
+                || (c.Phone is not null && c.Phone.Contains(term, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(c => c.Name)
+            .Take(take)
+            .ToList();
+    }
 }

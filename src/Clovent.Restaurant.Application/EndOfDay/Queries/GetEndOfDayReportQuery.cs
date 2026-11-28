@@ -64,7 +64,9 @@ public sealed class GetEndOfDayReportQueryHandler(
         }
 
         var warehouseId = new WarehouseId(request.WarehouseId);
-        var allOrders = await orderRepository.GetAllAsync(cancellationToken);
+        var fromUtc = new DateTimeOffset(request.FromDate.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var toUtc = new DateTimeOffset(request.ToDate.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
+        var windowOrders = await orderRepository.GetByWarehouseAndDateWindowReadOnlyAsync(warehouseId, fromUtc, toUtc, cancellationToken);
 
         bool MatchesRange(Order order)
         {
@@ -77,11 +79,19 @@ public sealed class GetEndOfDayReportQueryHandler(
             return orderDate >= request.FromDate && orderDate <= request.ToDate;
         }
 
-        var completedInRange = allOrders.Where(o => o.Status == OrderStatus.Completed && MatchesRange(o)).ToList();
-        var voidedInRangeCount = allOrders.Count(o => o.Status == OrderStatus.Voided && MatchesRange(o));
+        var completedInRange = windowOrders.Where(o => o.Status == OrderStatus.Completed && MatchesRange(o)).ToList();
+        var voidedInRangeCount = windowOrders.Count(o => o.Status == OrderStatus.Voided && MatchesRange(o));
 
         var paymentMethodNames = (await paymentMethodRepository.GetAllAsync(cancellationToken))
             .ToDictionary(m => m.Id, m => m.Name.Value);
+
+        var completedOrderIds = completedInRange.Select(o => o.Id).ToList();
+        var linesByOrderId = (await orderLineRepository.GetByOrderIdsReadOnlyAsync(completedOrderIds, cancellationToken))
+            .GroupBy(l => l.OrderId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<OrderLine>)g.ToList());
+        var paymentsByOrderId = (await paymentRepository.GetByOrderIdsReadOnlyAsync(completedOrderIds, cancellationToken))
+            .GroupBy(p => p.OrderId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<Payment>)g.ToList());
 
         decimal totalSales = 0m;
         decimal cashCollected = 0m;
@@ -92,14 +102,14 @@ public sealed class GetEndOfDayReportQueryHandler(
 
         foreach (var order in completedInRange)
         {
-            var lines = await orderLineRepository.GetByOrderIdAsync(order.Id, cancellationToken);
+            var lines = linesByOrderId.GetValueOrDefault(order.Id) ?? [];
             foreach (var line in lines.Where(l => !l.IsVoided))
             {
                 var (quantity, total) = itemTotals.GetValueOrDefault(line.ProductVariantId);
                 itemTotals[line.ProductVariantId] = (quantity + line.Quantity, total + line.LineTotal);
             }
 
-            var payments = await paymentRepository.GetByOrderIdAsync(order.Id, cancellationToken);
+            var payments = paymentsByOrderId.GetValueOrDefault(order.Id) ?? [];
             var activePayments = payments.Where(p => !p.IsVoided).ToList();
             decimal orderTotal = 0m;
             var methodNamesForOrder = new List<string>();
