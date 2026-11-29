@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -153,5 +153,100 @@ public class InventoryReportQueryTests
         Assert.Equal(1, report.TotalIncidents);
         Assert.Equal(3m, report.TotalWastageQuantity);
         Assert.Equal(600.00m, report.TotalWastageCost); // 3 * 200
+    }
+
+    [Fact]
+    public async Task GetStockVarianceReport_FullRefundWithRestock_ReducesTheoreticalUsageToZero()
+    {
+        var warehouseId = WarehouseId.New();
+        var variantId = ProductVariantId.New();
+        var now = DateTimeOffset.UtcNow;
+
+        _txRepo.Add(InventoryTransaction.Create(
+            warehouseId, variantId, InventoryTransactionType.Issue, 5m, "Order", Guid.NewGuid(), "Sale", now));
+        _txRepo.Add(InventoryTransaction.Create(
+            warehouseId, variantId, InventoryTransactionType.Receipt, 5m, "Refund", Guid.NewGuid(), "Full restock", now));
+
+        var handler = new GetStockVarianceReportQueryHandler(_txRepo, _mediator);
+        var report = await handler.Handle(
+            new GetStockVarianceReportQuery(warehouseId.Value, now.AddHours(-1), now.AddHours(1)),
+            CancellationToken.None);
+
+        var item = Assert.Single(report.Items);
+        Assert.Equal(0m, item.TheoreticalQuantity);
+        Assert.Equal(0m, item.ActualQuantity);
+        Assert.Equal(0m, item.VarianceQuantity);
+    }
+
+    [Fact]
+    public async Task GetStockVarianceReport_PartialRefundWithRestock_SubtractsOnlyRestockedQuantity()
+    {
+        var warehouseId = WarehouseId.New();
+        var variantId = ProductVariantId.New();
+        var now = DateTimeOffset.UtcNow;
+
+        _txRepo.Add(InventoryTransaction.Create(
+            warehouseId, variantId, InventoryTransactionType.Issue, 10m, "Order", Guid.NewGuid(), "Sale", now));
+        _txRepo.Add(InventoryTransaction.Create(
+            warehouseId, variantId, InventoryTransactionType.Receipt, 3m, "Refund", Guid.NewGuid(), "Partial restock", now));
+        _txRepo.Add(InventoryTransaction.Create(
+            warehouseId, variantId, InventoryTransactionType.Adjustment, 1m, "StockAdjustment", Guid.NewGuid(), "Kitchen waste", now));
+
+        var handler = new GetStockVarianceReportQueryHandler(_txRepo, _mediator);
+        var report = await handler.Handle(
+            new GetStockVarianceReportQuery(warehouseId.Value, now.AddHours(-1), now.AddHours(1)),
+            CancellationToken.None);
+
+        var item = Assert.Single(report.Items);
+        Assert.Equal(7m, item.TheoreticalQuantity);
+        Assert.Equal(8m, item.ActualQuantity);
+        Assert.Equal(1m, item.VarianceQuantity);
+    }
+
+    [Fact]
+    public async Task GetStockVarianceReport_NonRestockedRefund_DoesNotReduceTheoreticalUsage()
+    {
+        var warehouseId = WarehouseId.New();
+        var variantId = ProductVariantId.New();
+        var now = DateTimeOffset.UtcNow;
+
+        // Sale issued 4 units; cash refund occurred with Discard/no-restock (so no Refund Receipt tx exists).
+        // Also an unrelated supplier Receipt must NOT be treated as a refund restock.
+        _txRepo.Add(InventoryTransaction.Create(
+            warehouseId, variantId, InventoryTransactionType.Issue, 4m, "Order", Guid.NewGuid(), "Sale", now));
+        _txRepo.Add(InventoryTransaction.Create(
+            warehouseId, variantId, InventoryTransactionType.Receipt, 10m, null, null, "Supplier delivery", now));
+
+        var handler = new GetStockVarianceReportQueryHandler(_txRepo, _mediator);
+        var report = await handler.Handle(
+            new GetStockVarianceReportQuery(warehouseId.Value, now.AddHours(-1), now.AddHours(1)),
+            CancellationToken.None);
+
+        var item = Assert.Single(report.Items);
+        Assert.Equal(4m, item.TheoreticalQuantity);
+    }
+
+    [Fact]
+    public async Task GetStockVarianceReport_RecipeIngredientRefund_ReconcilesExplodedIngredientUsage()
+    {
+        var warehouseId = WarehouseId.New();
+        var beefIngredientId = ProductVariantId.New();
+        var now = DateTimeOffset.UtcNow;
+
+        // 4 burgers sold (0.25kg beef each = 1.00kg issued); 1 burger refunded & restocked (+0.25kg)
+        _txRepo.Add(InventoryTransaction.Create(
+            warehouseId, beefIngredientId, InventoryTransactionType.Issue, 1.0000m, "Order", Guid.NewGuid(), "Order #1 - Recipe: Burger (Beef)", now));
+        _txRepo.Add(InventoryTransaction.Create(
+            warehouseId, beefIngredientId, InventoryTransactionType.Receipt, 0.2500m, "Refund", Guid.NewGuid(), "Restock from Refund (Burger - Beef)", now));
+
+        var handler = new GetStockVarianceReportQueryHandler(_txRepo, _mediator);
+        var report = await handler.Handle(
+            new GetStockVarianceReportQuery(warehouseId.Value, now.AddHours(-1), now.AddHours(1)),
+            CancellationToken.None);
+
+        var item = Assert.Single(report.Items);
+        Assert.Equal(0.7500m, item.TheoreticalQuantity);
+        Assert.Equal(0.7500m, item.ActualQuantity);
+        Assert.Equal(0m, item.VarianceQuantity);
     }
 }

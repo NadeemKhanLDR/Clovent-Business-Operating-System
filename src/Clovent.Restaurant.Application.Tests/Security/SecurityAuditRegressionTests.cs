@@ -21,6 +21,7 @@ using Clovent.Restaurant.Orders;
 using Clovent.Restaurant.PaymentMethods;
 using Clovent.Restaurant.Payments;
 using Clovent.Restaurant.Refunds;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Clovent.Restaurant.Application.Tests.Security;
@@ -126,6 +127,11 @@ public sealed class SecurityAuditRegressionTests
         var managerId = Guid.NewGuid();
         var policy = new StubFeaturePolicy([(managerId, "pos.void")]);
 
+        var tokenService = new Clovent.Identity.Application.Authorization.ManagerApprovalTokenService();
+        var sp = new ServiceCollection()
+            .AddSingleton<Clovent.Identity.Application.Authorization.IManagerApprovalTokenService>(tokenService)
+            .BuildServiceProvider();
+
         var handler = new VoidOrderCommandHandler(
             orderRepo,
             new FakeTableRepository(),
@@ -136,7 +142,8 @@ public sealed class SecurityAuditRegressionTests
             new FakeCustomerPaymentAllocationRepository(),
             activityLogRepository: activityRepo,
             executionContextAccessor: accessor,
-            featureAuthorizationPolicy: policy);
+            featureAuthorizationPolicy: policy,
+            serviceProvider: sp);
 
         // 1. Missing context -> denied
         await Assert.ThrowsAsync<RestaurantDomainException>(() =>
@@ -148,8 +155,13 @@ public sealed class SecurityAuditRegressionTests
             await Assert.ThrowsAsync<RestaurantDomainException>(() =>
                 handler.Handle(new VoidOrderCommand(order.Id.Value, "Unprivileged"), CancellationToken.None));
 
-            // 3. Cashier with manager override -> succeeds and records audit log
-            await handler.Handle(new VoidOrderCommand(order.Id.Value, "Customer cancelled", ApprovingUserId: managerId), CancellationToken.None);
+            // Forged ApprovingUserId without valid ApprovalToken -> denied
+            await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+                handler.Handle(new VoidOrderCommand(order.Id.Value, "Forged", ApprovingUserId: managerId), CancellationToken.None));
+
+            // 3. Cashier with valid manager override token -> succeeds and records audit log
+            var voidToken = tokenService.IssueApprovalToken(managerId, "pos.void");
+            await handler.Handle(new VoidOrderCommand(order.Id.Value, "Customer cancelled", ApprovingUserId: managerId, ApprovalToken: voidToken), CancellationToken.None);
         }
 
         var entry = Assert.Single(await activityRepo.ListRecentAsync(10));
@@ -222,7 +234,12 @@ public sealed class SecurityAuditRegressionTests
             (managerId, "pos.void")
         ]);
 
-        var discountHandler = new ApplyDiscountToOrderCommandHandler(orderRepo, discountRepo, lineRepo, policy, accessor, activityLogRepository: activityRepo);
+        var tokenService = new Clovent.Identity.Application.Authorization.ManagerApprovalTokenService();
+        var sp = new ServiceCollection()
+            .AddSingleton<Clovent.Identity.Application.Authorization.IManagerApprovalTokenService>(tokenService)
+            .BuildServiceProvider();
+
+        var discountHandler = new ApplyDiscountToOrderCommandHandler(orderRepo, discountRepo, lineRepo, policy, accessor, activityLogRepository: activityRepo, serviceProvider: sp);
         var priceHandler = new OverrideOrderLinePriceCommandHandler(lineRepo, orderRepo, policy, accessor, activityLogRepository: activityRepo);
         var voidLineHandler = new VoidOrderLineCommandHandler(lineRepo, orderRepo, null, policy, accessor, activityLogRepository: activityRepo);
 
@@ -237,7 +254,8 @@ public sealed class SecurityAuditRegressionTests
                 voidLineHandler.Handle(new VoidOrderLineCommand(line.Id.Value), CancellationToken.None));
 
             // Manager-approved calls succeed and record atomic activity logs
-            await discountHandler.Handle(new ApplyDiscountToOrderCommand(order.Id.Value, DiscountType.FixedAmount, 50m, "VIP", ApprovingUserId: managerId), CancellationToken.None);
+            var discountToken = tokenService.IssueApprovalToken(managerId, "pos.discount");
+            await discountHandler.Handle(new ApplyDiscountToOrderCommand(order.Id.Value, DiscountType.FixedAmount, 50m, "VIP", ApprovingUserId: managerId, ApprovalToken: discountToken), CancellationToken.None);
             await priceHandler.Handle(new OverrideOrderLinePriceCommand(line.Id.Value, 400m, "Promo", "Cashier", ApprovingUserId: managerId), CancellationToken.None);
             await voidLineHandler.Handle(new VoidOrderLineCommand(line.Id.Value, ApprovingUserId: managerId), CancellationToken.None);
         }

@@ -11,6 +11,7 @@ using Clovent.Restaurant.Application.DayClose.Dtos;
 using Clovent.Restaurant.Application.DayClose.Queries;
 using Clovent.Restaurant.DayClose;
 using MediatR;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Clovent.Restaurant.Application.DayClose.Commands;
 
@@ -20,7 +21,10 @@ public sealed record CloseBusinessDayCommand(
     DateOnly BusinessDate,
     Guid ClosedByUserId,
     string ClosedByUserName,
-    string? Notes = null) : IRequest<BusinessDayCloseDto>, IRequireBranchScope, ITargetBranchScoped
+    string? Notes = null,
+    Guid? ApprovingUserId = null,
+    string? ApprovingUserName = null,
+    string? ApprovalToken = null) : IRequest<BusinessDayCloseDto>, IRequireBranchScope, ITargetBranchScoped
 {
     /// <inheritdoc/>
     public Guid TargetBranchId => BranchId;
@@ -31,7 +35,8 @@ public sealed class CloseBusinessDayCommandHandler(
     IBusinessDayCloseRepository dayCloseRepository,
     IMediator mediator,
     IActivityLogEntryRepository activityLogRepository,
-    IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null) : IRequestHandler<CloseBusinessDayCommand, BusinessDayCloseDto>
+    IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null,
+    IServiceProvider? serviceProvider = null) : IRequestHandler<CloseBusinessDayCommand, BusinessDayCloseDto>
 {
     /// <inheritdoc/>
     public Task<BusinessDayCloseDto> Handle(CloseBusinessDayCommand request, CancellationToken cancellationToken) =>
@@ -43,14 +48,46 @@ public sealed class CloseBusinessDayCommandHandler(
 
     private async Task<BusinessDayCloseDto> ExecuteLockedAsync(CloseBusinessDayCommand request, CancellationToken cancellationToken)
     {
-        if (featureAuthorizationPolicy != null)
+        var contextAccessor = serviceProvider?.GetService<IExecutionContextAccessor>();
+        var currentContext = contextAccessor?.Current;
+        if (currentContext is not null)
         {
-            if (request.ClosedByUserId == Guid.Empty ||
-                !await featureAuthorizationPolicy.CanUseFeatureAsync(request.ClosedByUserId, "endofday.close", cancellationToken))
+            if (currentContext.BranchId.HasValue && currentContext.BranchId.Value != request.BranchId)
             {
-                throw RestaurantDomainException.ManagerAuthorizationRequired("close business day");
+                throw new ScopeMismatchException(
+                    $"Cannot close business day for branch '{request.BranchId}' from active branch '{currentContext.BranchId.Value}'.");
+            }
+
+            var activeCompanyId = currentContext.CompanyId ?? currentContext.OrganizationId;
+            if (activeCompanyId.HasValue)
+            {
+                var branchRepository = serviceProvider?.GetService<IBranchRepository>();
+                if (branchRepository is not null)
+                {
+                    var branch = await branchRepository.GetByIdAsync(new BranchId(request.BranchId), cancellationToken).ConfigureAwait(false);
+                    if (branch is not null && branch.CompanyId.Value != activeCompanyId.Value)
+                    {
+                        throw new ScopeMismatchException(
+                            $"Cannot close business day for branch '{request.BranchId}' outside active company '{activeCompanyId.Value}'.");
+                    }
+                }
             }
         }
+
+        var featurePolicy = featureAuthorizationPolicy ?? serviceProvider?.GetService<IFeatureAuthorizationPolicy>();
+        var approvalTokenService = serviceProvider?.GetService<IManagerApprovalTokenService>();
+
+        var auth = await CommandIdentityAuthorizationGuard.AuthorizeAsync(
+            "endofday.close",
+            request.ClosedByUserId,
+            request.ApprovingUserId,
+            request.ApprovalToken,
+            featurePolicy,
+            contextAccessor is not null,
+            contextAccessor?.Current?.UserId,
+            approvalTokenService,
+            _ => RestaurantDomainException.ManagerAuthorizationRequired("close business day"),
+            cancellationToken).ConfigureAwait(false);
 
         var branchId = new BranchId(request.BranchId);
 
@@ -95,9 +132,15 @@ public sealed class CloseBusinessDayCommandHandler(
         await dayCloseRepository.AddAsync(entity, cancellationToken);
 
         // 5. Activity Log (Audit trail)
+        var approverLabel = !string.IsNullOrWhiteSpace(request.ApprovingUserName)
+            ? request.ApprovingUserName
+            : (auth.AuthorizingUserId != Guid.Empty && auth.AuthorizingUserId != auth.EffectiveActorId
+                ? auth.AuthorizingUserId.ToString()
+                : null);
+        var approvalSuffix = approverLabel is not null ? $" Approved by: {approverLabel}." : string.Empty;
         var activity = ActivityLogEntry.Record(
             "BusinessDayClosed",
-            $"Closed business day {request.BusinessDate:yyyy-MM-dd}. Shifts: {entity.ShiftCount}, Orders: {entity.OrderCount}, Total Sales: {entity.TotalSales:N2}, Cash: {entity.CashSales:N2}, Card: {entity.CardSales:N2}, Total Variance: {entity.TotalShiftVariance:N2}",
+            $"Closed business day {request.BusinessDate:yyyy-MM-dd}. Shifts: {entity.ShiftCount}, Orders: {entity.OrderCount}, Total Sales: {entity.TotalSales:N2}, Cash: {entity.CashSales:N2}, Card: {entity.CardSales:N2}, Total Variance: {entity.TotalShiftVariance:N2}.{approvalSuffix}",
             request.ClosedByUserName,
             Environment.MachineName);
         await activityLogRepository.AddAsync(activity, cancellationToken);

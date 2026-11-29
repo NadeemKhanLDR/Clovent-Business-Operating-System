@@ -33,7 +33,7 @@ partial class StockAdjustmentManagementView
             new MasterDataColumn("CreatedAtUtc", "Created (UTC)", 160),
         ],
         [
-            new MasterDataListAction<StockAdjustmentDto>("Apply", dto => _mediator.Send(new ApplyStockAdjustmentCommand(dto.StockAdjustmentId)), dto => dto.Status == "Pending", "apply"),
+            new MasterDataListAction<StockAdjustmentDto>("Apply", dto => _mediator.Send(new ApplyStockAdjustmentCommand(dto.StockAdjustmentId, _currentSession.UserId, _currentSession.UserName)), dto => dto.Status == "Pending", "apply"),
             new MasterDataListAction<StockAdjustmentDto>("Cancel", dto => _mediator.Send(new CancelStockAdjustmentCommand(dto.StockAdjustmentId)), dto => dto.Status == "Pending", "cancel"),
         ])
         {

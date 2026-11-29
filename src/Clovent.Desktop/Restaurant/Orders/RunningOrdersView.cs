@@ -219,7 +219,13 @@ public sealed partial class RunningOrdersView : XtraUserControl
             return;
         }
 
-        await _mediator.Send(new VoidOrderCommand(row.OrderId, form.Value!, authDialog.AuthorizationResult?.ManagerUserId));
+        await _mediator.Send(new VoidOrderCommand(
+            row.OrderId,
+            form.Value!,
+            ApprovingUserId: authDialog.AuthorizationResult?.ManagerUserId,
+            UserId: _currentSession.UserId,
+            ApprovingUserName: authDialog.AuthorizationResult?.ManagerDisplayName,
+            ApprovalToken: authDialog.AuthorizationResult?.ApprovalToken));
         await _listView.RefreshAsync();
     }
 

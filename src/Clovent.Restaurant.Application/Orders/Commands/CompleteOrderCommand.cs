@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Clovent.Inventory.Application.Transactions.Queries;
 using Clovent.Inventory.Application.WarehouseStocks.Commands;
 using Clovent.Inventory.Application.WarehouseStocks.Queries;
+using Clovent.Inventory.Recipes;
 using Clovent.Inventory.Transactions;
 using Clovent.Restaurant.Application.Discounts.Dtos;
 using Clovent.Restaurant.Application.OrderLines.Dtos;
@@ -51,7 +52,8 @@ public sealed class CompleteOrderCommandHandler(
     IOutboxProcessor? outboxProcessor = null,
     Clovent.Restaurant.PaymentMethods.IPaymentMethodRepository? paymentMethodRepository = null,
     IServiceProvider? companyServices = null,
-    ILogger<CompleteOrderCommandHandler>? logger = null) : IRequestHandler<CompleteOrderCommand, OrderDto>
+    ILogger<CompleteOrderCommandHandler>? logger = null,
+    IRecipeRepository? recipeRepository = null) : IRequestHandler<CompleteOrderCommand, OrderDto>
 {
     /// <inheritdoc/>
     public Task<OrderDto> Handle(CompleteOrderCommand request, CancellationToken cancellationToken) =>
@@ -420,11 +422,22 @@ public sealed class CompleteOrderCommandHandler(
             // Unit tests with minimal test fakes
         }
 
-        var required = lineDtos
+        var directLines = lineDtos
             .Where(l => !l.IsVoided && !serviceVariantIds.Contains(l.ProductVariantId))
-            .GroupBy(l => l.ProductVariantId)
-            .Select(g => new { ProductVariantId = g.Key, Quantity = g.Sum(l => l.Quantity) })
+            .Select(l => (l.ProductVariantId, l.Quantity, l.Notes))
             .ToList();
+
+        if (directLines.Count == 0)
+        {
+            return;
+        }
+
+        var required = await Outbox.Handlers.RecipeStockExplosionHelper.ExplodeAsync(
+            directLines,
+            recipeRepository,
+            $"Order {order.OrderNumber.Value}",
+            isRestock: false,
+            cancellationToken);
 
         if (required.Count == 0)
         {
@@ -443,7 +456,7 @@ public sealed class CompleteOrderCommandHandler(
         // Pass one: resolve and verify everything, writing nothing. A variant
         // with no stock record at this warehouse is not tracked and is skipped,
         // exactly as before.
-        var pending = new List<(Guid WarehouseStockId, decimal Quantity)>();
+        var pending = new List<(Guid WarehouseStockId, decimal Quantity, string Note)>();
         var shortfalls = new List<string>();
 
         foreach (var item in required)
@@ -466,7 +479,7 @@ public sealed class CompleteOrderCommandHandler(
                 continue;
             }
 
-            pending.Add((stock.WarehouseStockId, item.Quantity));
+            pending.Add((stock.WarehouseStockId, item.Quantity, item.Note));
         }
 
         if (shortfalls.Count > 0)
@@ -478,13 +491,13 @@ public sealed class CompleteOrderCommandHandler(
         }
 
         // Pass two: every movement is now known to succeed.
-        foreach (var (warehouseStockId, quantity) in pending)
+        foreach (var (warehouseStockId, quantity, note) in pending)
         {
             await mediator.Send(
                 new IssueStockCommand(
                     warehouseStockId,
                     quantity,
-                    $"Order {order.OrderNumber.Value}",
+                    !string.IsNullOrWhiteSpace(note) ? note : $"Order {order.OrderNumber.Value}",
                     StockReferenceType,
                     order.Id.Value),
                 cancellationToken);

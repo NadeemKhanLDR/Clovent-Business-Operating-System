@@ -26,6 +26,9 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     /// <summary>StockTransfer aggregates.</summary>
     public DbSet<StockTransfer> StockTransfers => Set<StockTransfer>();
 
+    /// <summary>Recipe aggregates shared across all POS terminals.</summary>
+    public DbSet<Clovent.Inventory.Recipes.Recipe> Recipes => Set<Clovent.Inventory.Recipes.Recipe>();
+
     /// <inheritdoc/>
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

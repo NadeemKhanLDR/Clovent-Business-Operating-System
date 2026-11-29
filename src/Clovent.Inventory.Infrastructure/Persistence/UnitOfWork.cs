@@ -98,6 +98,10 @@ public sealed class UnitOfWork(InventoryDbContext dbContext) : IUnitOfWork
             {
                 entry.State = EntityState.Detached;
             }
+            else if (entry.Entity is Adjustments.StockAdjustment sa && sa.WarehouseId == wid && sa.ProductVariantId == vid)
+            {
+                entry.State = EntityState.Detached;
+            }
         }
     }
 

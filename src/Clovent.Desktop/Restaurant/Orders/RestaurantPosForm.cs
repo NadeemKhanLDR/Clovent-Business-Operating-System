@@ -6292,7 +6292,13 @@ public sealed partial class RestaurantPosForm : XtraForm
             return;
         }
 
-        _currentOrder = await _mediator.Send(new VoidOrderCommand(_currentOrder!.OrderId, form.Value!, authorization.ManagerUserId));
+        _currentOrder = await _mediator.Send(new VoidOrderCommand(
+            _currentOrder!.OrderId,
+            form.Value!,
+            ApprovingUserId: authorization.ManagerUserId,
+            UserId: _currentSession.UserId,
+            ApprovingUserName: authorization.ManagerDisplayName,
+            ApprovalToken: authorization.ApprovalToken));
         await LogActivityAsync(
             "Void",
             $"Voided order {_currentOrder.OrderNumber}. Reason: {form.Value}. " +
@@ -6531,7 +6537,34 @@ public sealed partial class RestaurantPosForm : XtraForm
         using var form = new DiscountDialog();
         if (form.ShowDialog(this) == DialogResult.OK)
         {
-            await _mediator.Send(new ApplyDiscountToOrderCommand(_currentOrder!.OrderId, form.DiscountType, form.Value, form.Reason));
+            Guid? approvingUserId = _currentSession.UserId;
+            string? approvingUserName = null;
+            string? approvalToken = null;
+            if (approvingUserId is null || !await _featurePolicy.CanUseFeatureAsync(approvingUserId.Value, "pos.discount"))
+            {
+                var authorization = await RequestManagerAuthorizationAsync(
+                    "Manager Authorization - Apply Discount",
+                    $"Apply {form.DiscountType} discount ({form.Value}) to order {_currentOrder!.OrderNumber}.\n\nReason: {form.Reason}",
+                    "pos.discount");
+                if (authorization is null)
+                {
+                    return;
+                }
+
+                approvingUserId = authorization.ManagerUserId;
+                approvingUserName = authorization.ManagerDisplayName;
+                approvalToken = authorization.ApprovalToken;
+            }
+
+            await _mediator.Send(new ApplyDiscountToOrderCommand(
+                _currentOrder!.OrderId,
+                form.DiscountType,
+                form.Value,
+                form.Reason,
+                ApprovingUserId: approvingUserId,
+                UserId: _currentSession.UserId,
+                ApprovingUserName: approvingUserName,
+                ApprovalToken: approvalToken));
             await RefreshOrderAsync();
             await LogActivityAsync("Discount", $"{_currentOrder!.OrderNumber}: {form.DiscountType} {form.Value} ({form.Reason})");
         }
@@ -9195,7 +9228,6 @@ public sealed partial class RestaurantPosForm : XtraForm
             grandTotal,
             "Cash");
 
-        var signingKey = new Clovent.Platform.Security.DpapiHmacKeyProvider().GetSigningKey("continuity-journal");
         var hmac = EmergencyTransaction.ComputeHmacSignature(
             txId,
             nextSeq,
@@ -9206,8 +9238,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             warehouseId,
             cashierName,
             grandTotal,
-            "Cash",
-            signingKey.KeyBytes);
+            "Cash");
 
         var emergencyTx = new EmergencyTransaction
         {
@@ -9227,7 +9258,6 @@ public sealed partial class RestaurantPosForm : XtraForm
             AmountTendered = tendered,
             ChangeGiven = change,
             Checksum = checksum,
-            KeyId = signingKey.KeyId,
             HmacSignature = hmac
         };
 

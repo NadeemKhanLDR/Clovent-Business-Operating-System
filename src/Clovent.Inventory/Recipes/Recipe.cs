@@ -58,6 +58,13 @@ public sealed class Recipe : AggregateRoot<RecipeId>
     /// <summary>UTC instant this recipe was last modified.</summary>
     public DateTimeOffset UpdatedAtUtc { get; private set; }
 
+    /// <summary>Parameterless constructor for EF Core materialization.</summary>
+    private Recipe()
+    {
+        RecipeName = string.Empty;
+        YieldUnit = "Portion";
+    }
+
     /// <summary>Constructor for persistence restoration.</summary>
     public Recipe(
         RecipeId id,

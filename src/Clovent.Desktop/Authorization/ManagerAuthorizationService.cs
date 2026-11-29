@@ -101,7 +101,9 @@ public sealed class ManagerAuthorizationService(IServiceScopeFactory scopeFactor
                 $"{user.DisplayName.Value} is not authorized to approve this action.");
         }
 
-        return ManagerAuthorizationResult.Approved(user.Id.Value, user.DisplayName.Value);
+        var tokenService = services.GetService<IManagerApprovalTokenService>();
+        var token = tokenService?.IssueApprovalToken(user.Id.Value, featureCode);
+        return ManagerAuthorizationResult.Approved(user.Id.Value, user.DisplayName.Value, token);
     }
 
     /// <summary>Resolves the submitted identifier as a username first, then as an email address - see <see cref="Login.LoginService"/> for the identical reasoning.</summary>

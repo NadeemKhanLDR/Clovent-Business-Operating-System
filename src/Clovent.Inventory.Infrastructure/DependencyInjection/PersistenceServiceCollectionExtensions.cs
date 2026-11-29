@@ -41,7 +41,7 @@ public static class PersistenceServiceCollectionExtensions
         services.TryAddScoped<IInventoryTransactionRepository, InventoryTransactionRepository>();
         services.TryAddScoped<IStockAdjustmentRepository, StockAdjustmentRepository>();
         services.TryAddScoped<IStockTransferRepository, StockTransferRepository>();
-        services.TryAddSingleton<Clovent.Inventory.Recipes.IRecipeRepository, Recipes.JsonRecipeRepository>();
+        services.TryAddScoped<Clovent.Inventory.Recipes.IRecipeRepository, Repositories.EfRecipeRepository>();
 
         services.TryAddScoped<IUnitOfWork, UnitOfWork>();
 

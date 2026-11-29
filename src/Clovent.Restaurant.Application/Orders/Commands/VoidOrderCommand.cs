@@ -11,11 +11,18 @@ using Clovent.Restaurant.PaymentMethods;
 using Clovent.Restaurant.Payments;
 using Clovent.Restaurant.Tables;
 using MediatR;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Clovent.Restaurant.Application.Orders.Commands;
 
 /// <summary>Voids an order. For a seated dine-in order, also vacates its table.</summary>
-public sealed record VoidOrderCommand(Guid OrderId, string Reason, Guid? ApprovingUserId = null) : IRequest<OrderDto>, IRequireBranchScope;
+public sealed record VoidOrderCommand(
+    Guid OrderId,
+    string Reason,
+    Guid? ApprovingUserId = null,
+    Guid? UserId = null,
+    string? ApprovingUserName = null,
+    string? ApprovalToken = null) : IRequest<OrderDto>, IRequireBranchScope;
 
 /// <summary>Handles <see cref="VoidOrderCommand"/>.</summary>
 public sealed class VoidOrderCommandHandler(
@@ -30,26 +37,13 @@ public sealed class VoidOrderCommandHandler(
     IKitchenTicketRepository? kitchenTicketRepository = null,
     IActivityLogEntryRepository? activityLogRepository = null,
     IExecutionContextAccessor? executionContextAccessor = null,
-    IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null)
+    IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null,
+    IServiceProvider? serviceProvider = null)
     : IRequestHandler<VoidOrderCommand, OrderDto>
 {
     /// <inheritdoc/>
     public async Task<OrderDto> Handle(VoidOrderCommand request, CancellationToken cancellationToken)
     {
-        if (featureAuthorizationPolicy is not null)
-        {
-            var actorId = executionContextAccessor?.Current?.UserId;
-            if (!actorId.HasValue || actorId.Value == Guid.Empty)
-            {
-                throw RestaurantDomainException.ManagerAuthorizationRequired("void order");
-            }
-
-            var authorizingUserId = request.ApprovingUserId ?? actorId.Value;
-            if (!await featureAuthorizationPolicy.CanUseFeatureAsync(authorizingUserId, "pos.void", cancellationToken))
-            {
-                throw RestaurantDomainException.ManagerAuthorizationRequired("void order");
-            }
-        }
         var (claimed, leasedResult) = await TransactionLockManager
             .TryRunUnderPipelineLeaseAsync(request, () => HandleCoreAsync(request, cancellationToken))
             .ConfigureAwait(false);
@@ -88,6 +82,30 @@ public sealed class VoidOrderCommandHandler(
         {
             await orderScopeValidator.ValidateOrderAccessAsync(order, cancellationToken).ConfigureAwait(false);
         }
+        else
+        {
+            var companyScope = serviceProvider?.GetService<Clovent.Restaurant.Application.Security.IFinancialCompanyScope>();
+            if (companyScope is not null)
+            {
+                await companyScope.AuthorizeOrderAsync(order.Id.Value, order.WarehouseId.Value, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        var featurePolicy = featureAuthorizationPolicy ?? serviceProvider?.GetService<IFeatureAuthorizationPolicy>();
+        var contextAccessor = executionContextAccessor ?? serviceProvider?.GetService<IExecutionContextAccessor>();
+        var approvalTokenService = serviceProvider?.GetService<IManagerApprovalTokenService>();
+
+        var auth = await CommandIdentityAuthorizationGuard.AuthorizeAsync(
+            "pos.void",
+            request.UserId,
+            request.ApprovingUserId,
+            request.ApprovalToken,
+            featurePolicy,
+            contextAccessor is not null,
+            contextAccessor?.Current?.UserId,
+            approvalTokenService,
+            _ => RestaurantDomainException.ManagerAuthorizationRequired("void order"),
+            cancellationToken).ConfigureAwait(false);
 
         order.Void(request.Reason);
 
@@ -157,12 +175,18 @@ public sealed class VoidOrderCommandHandler(
 
         if (activityLogRepository is not null)
         {
-            var actor = executionContextAccessor?.Current?.UserId?.ToString() ?? "System";
+            var actorLabel = auth.EffectiveActorId != Guid.Empty ? auth.EffectiveActorId.ToString() : "System";
+            var approverLabel = !string.IsNullOrWhiteSpace(request.ApprovingUserName)
+                ? request.ApprovingUserName
+                : (auth.AuthorizingUserId != Guid.Empty && auth.AuthorizingUserId != auth.EffectiveActorId
+                    ? auth.AuthorizingUserId.ToString()
+                    : null);
+            var approvalSuffix = approverLabel is not null ? $" Approved by: {approverLabel}." : string.Empty;
             await activityLogRepository.AddAsync(
                 ActivityLogEntry.Record(
                     "OrderVoided",
-                    $"Voided order {order.OrderNumber.Value}. Reason: {request.Reason}",
-                    actor,
+                    $"Voided order {order.OrderNumber.Value}. Reason: {request.Reason}.{approvalSuffix}",
+                    actorLabel,
                     Environment.MachineName),
                 cancellationToken);
         }

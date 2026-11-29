@@ -56,17 +56,19 @@ public interface IManagerAuthorizationService
 /// "no such user" from "wrong password" - only a refused permission is
 /// reported specifically, since that is not a credential-guessing signal.
 /// </param>
+/// <param name="ApprovalToken">Optional short-lived HMAC approval token bound to the manager and feature code.</param>
 public sealed record ManagerAuthorizationResult(
     bool Succeeded,
     Guid? ManagerUserId,
     string? ManagerDisplayName,
-    string? ErrorMessage)
+    string? ErrorMessage,
+    string? ApprovalToken = null)
 {
     /// <summary>The manager authenticated and holds the required permission.</summary>
-    public static ManagerAuthorizationResult Approved(Guid managerUserId, string managerDisplayName) =>
-        new(true, managerUserId, managerDisplayName, null);
+    public static ManagerAuthorizationResult Approved(Guid managerUserId, string managerDisplayName, string? approvalToken = null) =>
+        new(true, managerUserId, managerDisplayName, null, approvalToken);
 
     /// <summary>The challenge failed; the caller must change nothing.</summary>
     public static ManagerAuthorizationResult Denied(string errorMessage) =>
-        new(false, null, null, errorMessage);
+        new(false, null, null, errorMessage, null);
 }

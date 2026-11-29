@@ -41,10 +41,20 @@ public sealed class GetStockVarianceReportQueryHandler(
         {
             var variantTxs = periodTxs.Where(t => t.ProductVariantId.Value == variantId).ToList();
 
-            // Theoretical consumption from sales order postings
-            var theoreticalUsage = variantTxs
-                .Where(t => t.TransactionType == InventoryTransactionType.Issue && t.ReferenceType == "Order")
+            // Theoretical consumption from sales order postings, net of refunded stock returned to inventory.
+            // Refunds marked DamagedDiscard/NotApplicable have no Receipt transaction and remain consumed.
+            var grossOrderIssues = variantTxs
+                .Where(t => t.TransactionType == InventoryTransactionType.Issue &&
+                            string.Equals(t.ReferenceType, "Order", StringComparison.OrdinalIgnoreCase))
                 .Sum(t => t.Quantity);
+
+            var refundRestocks = variantTxs
+                .Where(t => (t.TransactionType == InventoryTransactionType.Receipt ||
+                             t.TransactionType == InventoryTransactionType.OpeningBalance) &&
+                            string.Equals(t.ReferenceType, "Refund", StringComparison.OrdinalIgnoreCase))
+                .Sum(t => t.Quantity);
+
+            var theoreticalUsage = Math.Max(0m, grossOrderIssues - refundRestocks);
 
             // Actual consumption includes sales issues plus adjustments/wastage
             var wastageUsage = variantTxs

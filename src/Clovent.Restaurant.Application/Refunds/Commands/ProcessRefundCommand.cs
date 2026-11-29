@@ -7,6 +7,7 @@ using Clovent.Identity.Application.Authorization;
 using Clovent.Identity.Branches;
 using Clovent.Inventory.Application.Transactions.Queries;
 using Clovent.Inventory.Application.WarehouseStocks.Commands;
+using Clovent.Inventory.Recipes;
 using Clovent.Inventory.Transactions;
 using Clovent.MasterData.Terminals;
 using Clovent.Restaurant.ActivityLogs;
@@ -85,6 +86,7 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
     private readonly IOutboxProcessor? _outboxProcessor;
     private readonly IPaymentMethodRepository? _paymentMethodRepository;
     private readonly Clovent.Platform.Execution.IExecutionContextAccessor? _executionContextAccessor;
+    private readonly IRecipeRepository? _recipeRepository;
 
     /// <summary>Initializes a new instance of <see cref="ProcessRefundCommandHandler"/>.</summary>
     public ProcessRefundCommandHandler(
@@ -103,7 +105,8 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
         IOutboxProcessor? outboxProcessor = null,
         IPaymentMethodRepository? paymentMethodRepository = null,
         IServiceProvider? companyServices = null,
-        Clovent.Platform.Execution.IExecutionContextAccessor? executionContextAccessor = null)
+        Clovent.Platform.Execution.IExecutionContextAccessor? executionContextAccessor = null,
+        IRecipeRepository? recipeRepository = null)
     {
         _companyServices = companyServices;
         _refundRepository = refundRepository;
@@ -121,6 +124,7 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
         _outboxProcessor = outboxProcessor;
         _paymentMethodRepository = paymentMethodRepository;
         _executionContextAccessor = executionContextAccessor;
+        _recipeRepository = recipeRepository;
     }
 
     /// <inheritdoc/>
@@ -673,36 +677,82 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
         Refund refund,
         CancellationToken cancellationToken)
     {
-        var groupedRestock = refund.Lines
+        var orderLines = await _orderLineRepository.GetByOrderIdAsync(refund.OrderId, cancellationToken);
+        var notesByLineId = orderLines.ToDictionary(l => l.Id.Value, l => l.Notes);
+
+        var restockLines = refund.Lines
             .Where(l => l.InventoryDisposition == InventoryDisposition.Restock)
-            .GroupBy(l => l.ProductVariantId.Value)
-            .Select(g => new { ProductVariantId = g.Key, Quantity = g.Sum(l => l.Quantity) })
+            .Select(l => (l.ProductVariantId.Value, l.Quantity, notesByLineId.GetValueOrDefault(l.OrderLineId.Value)))
             .ToList();
 
-        if (groupedRestock.Count == 0)
+        if (restockLines.Count == 0)
         {
             return;
         }
 
         try
         {
+            var explodedRestock = await Outbox.Handlers.RecipeStockExplosionHelper.ExplodeAsync(
+                restockLines,
+                _recipeRepository,
+                $"{RefundStockReferenceType} {refund.RefundNumber.Value}",
+                isRestock: true,
+                cancellationToken);
+
             var alreadyRestocked = await _mediator.Send(
                 new ListInventoryTransactionsByReferenceQuery(RefundStockReferenceType, refund.Id.Value),
                 cancellationToken);
 
             var alreadyRestockedVariantIds = (alreadyRestocked ?? [])
-                .Where(t => t.TransactionType is nameof(InventoryTransactionType.Receipt) or nameof(InventoryTransactionType.OpeningBalance))
+                .Where(t => t.WarehouseId == refund.WarehouseId.Value &&
+                            t.TransactionType is nameof(InventoryTransactionType.Receipt) or nameof(InventoryTransactionType.OpeningBalance))
                 .Select(t => t.ProductVariantId)
                 .ToHashSet();
 
-            foreach (var item in groupedRestock.Where(i => !alreadyRestockedVariantIds.Contains(i.ProductVariantId)))
+            var orderIssuedTxs = await _mediator.Send(
+                new ListInventoryTransactionsByReferenceQuery("Order", refund.OrderId.Value),
+                cancellationToken);
+
+            var priorOrderRefunds = await _refundRepository.GetByOrderIdAsync(refund.OrderId, cancellationToken);
+
+            foreach (var item in explodedRestock.Where(i => !alreadyRestockedVariantIds.Contains(i.ProductVariantId)))
             {
+                var totalIssued = (orderIssuedTxs ?? [])
+                    .Where(t => t.WarehouseId == refund.WarehouseId.Value &&
+                                t.ProductVariantId == item.ProductVariantId &&
+                                t.TransactionType == nameof(InventoryTransactionType.Issue))
+                    .Sum(t => t.Quantity);
+
+                var effectiveQty = item.Quantity;
+                if (totalIssued > 0m)
+                {
+                    decimal alreadyRestockedForOrder = 0m;
+                    foreach (var prior in priorOrderRefunds.Where(r => r.Id != refund.Id))
+                    {
+                        var priorTxs = await _mediator.Send(
+                            new ListInventoryTransactionsByReferenceQuery(RefundStockReferenceType, prior.Id.Value),
+                            cancellationToken);
+                        alreadyRestockedForOrder += (priorTxs ?? [])
+                            .Where(t => t.WarehouseId == refund.WarehouseId.Value &&
+                                        t.ProductVariantId == item.ProductVariantId &&
+                                        t.TransactionType is nameof(InventoryTransactionType.Receipt) or nameof(InventoryTransactionType.OpeningBalance))
+                            .Sum(t => t.Quantity);
+                    }
+
+                    var remaining = Math.Max(0m, totalIssued - alreadyRestockedForOrder);
+                    effectiveQty = Math.Min(item.Quantity, remaining);
+                    if (effectiveQty <= 0m)
+                    {
+                        continue;
+                    }
+                }
+
                 await _mediator.Send(
                     new OpenOrReceiveStockCommand(
                         refund.WarehouseId.Value,
                         item.ProductVariantId,
-                        item.Quantity,
-                        $"Restock from Refund {refund.RefundNumber.Value}",
+                        effectiveQty,
+                        item.Note,
                         RefundStockReferenceType,
                         refund.Id.Value),
                     cancellationToken);
