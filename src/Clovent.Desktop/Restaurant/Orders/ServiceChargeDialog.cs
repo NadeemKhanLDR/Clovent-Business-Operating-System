@@ -42,6 +42,9 @@ public sealed partial class ServiceChargeDialog : MasterDataEditFormBase
     public string Reason => _reasonEdit.Text.Trim();
 
     /// <inheritdoc/>
+    protected override bool PersistWindowPlacement => false;
+
+    /// <inheritdoc/>
     protected override bool ValidateFields(out string error)
     {
         if (Value <= 0)

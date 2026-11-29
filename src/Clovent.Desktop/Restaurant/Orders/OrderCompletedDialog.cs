@@ -93,10 +93,11 @@ public partial class OrderCompletedDialog : XtraForm
 
     private void ApplyDpiScaling()
     {
-        ClientSize = new Size(
-            DesktopDpi.Scale(560, this),
-            DesktopDpi.Scale(400, this));
-        MinimumSize = ClientSize;
+        DesktopDialogSizing.Apply(this, 580, 420, 520, 360, Owner ?? Parent, false);
+        int btnMinH = DesktopDpi.Scale(32, this);
+        btnPrintReceipt.MinimumSize = new Size(DesktopDpi.Scale(120, this), btnMinH);
+        btnReprintReceipt.MinimumSize = new Size(DesktopDpi.Scale(130, this), btnMinH);
+        btnDone.MinimumSize = new Size(DesktopDpi.Scale(140, this), btnMinH);
     }
 
     private void PopulateDisplay()

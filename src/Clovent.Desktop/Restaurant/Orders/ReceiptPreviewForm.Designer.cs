@@ -90,6 +90,7 @@ partial class ReceiptPreviewForm
         // ReceiptPreviewForm
         // 
         AcceptButton = _closeButton;
+        CancelButton = _closeButton;
         ClientSize = new Size(416, 481);
         Controls.Add(_textEdit);
         Controls.Add(_buttonPanel);

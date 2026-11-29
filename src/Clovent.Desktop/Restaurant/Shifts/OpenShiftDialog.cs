@@ -96,7 +96,7 @@ public sealed class OpenShiftDialog : XtraForm
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(84, this))); // Read-only context info
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(44, this))); // Opening cash input
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));                         // Notes memo edit
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(44, this))); // Action buttons
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(52, this))); // Action buttons
 
         // --- 1. Header Banner ---
         var headerPanel = new Panel
@@ -286,7 +286,8 @@ public sealed class OpenShiftDialog : XtraForm
         {
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(0, DesktopDpi.Scale(6, this), 0, 0)
+            Margin = Padding.Empty,
+            Padding = new Padding(0, DesktopDpi.Scale(8, this), 0, 0)
         };
 
         _btnCancel = new SimpleButton

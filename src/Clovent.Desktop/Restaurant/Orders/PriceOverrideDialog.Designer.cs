@@ -87,6 +87,7 @@ partial class PriceOverrideDialog
         //
         // PriceOverrideDialog
         //
+        ClientSize = new System.Drawing.Size(460, 180);
 
 
 

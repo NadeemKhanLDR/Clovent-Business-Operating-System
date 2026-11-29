@@ -95,6 +95,7 @@ partial class ServiceChargeDialog
         //
         // ServiceChargeDialog
         //
+        ClientSize = new System.Drawing.Size(460, 180);
 
 
 

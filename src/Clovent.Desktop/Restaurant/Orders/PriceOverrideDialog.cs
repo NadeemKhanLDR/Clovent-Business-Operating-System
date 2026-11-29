@@ -45,6 +45,9 @@ public sealed partial class PriceOverrideDialog : MasterDataEditFormBase
     public string Reason => _reasonEdit.Text.Trim();
 
     /// <inheritdoc/>
+    protected override bool PersistWindowPlacement => false;
+
+    /// <inheritdoc/>
     protected override bool ValidateFields(out string error)
     {
         if (NewPrice < 0)
