@@ -321,9 +321,9 @@ public sealed class CommandAuthorizationRemediationTests
 
         // 4. Positive: cashier with valid manager approval token succeeds, and audit logs distinguish cashier & approver
         var tokenService = sp.GetRequiredService<IManagerApprovalTokenService>();
-        var discToken = tokenService.IssueApprovalToken(manager.Id.Value, "pos.discount");
-        var adjToken = tokenService.IssueApprovalToken(manager.Id.Value, "stockadjustments.apply");
-        var voidToken = tokenService.IssueApprovalToken(manager.Id.Value, "pos.void");
+        var discToken = tokenService.IssueApprovalToken(cashier.Id.Value, manager.Id.Value, "pos.discount", order.OrderId);
+        var adjToken = tokenService.IssueApprovalToken(cashier.Id.Value, manager.Id.Value, "stockadjustments.apply", adj.StockAdjustmentId);
+        var voidToken = tokenService.IssueApprovalToken(cashier.Id.Value, manager.Id.Value, "pos.void", order.OrderId);
 
         var disc = await mediator.Send(new ApplyDiscountToOrderCommand(
             order.OrderId, DiscountType.Percentage, 10m, "Approved",

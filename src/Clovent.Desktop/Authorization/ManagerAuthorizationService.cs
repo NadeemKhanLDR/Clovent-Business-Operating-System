@@ -31,10 +31,20 @@ public sealed class ManagerAuthorizationService(IServiceScopeFactory scopeFactor
     private const string GenericFailureMessage = "Invalid manager username or password.";
 
     /// <inheritdoc/>
+    public Task<ManagerAuthorizationResult> AuthorizeAsync(
+        string userName,
+        string password,
+        string featureCode,
+        CancellationToken cancellationToken = default) =>
+        AuthorizeAsync(userName, password, featureCode, requestingUserId: null, targetEntityId: null, cancellationToken);
+
+    /// <inheritdoc/>
     public async Task<ManagerAuthorizationResult> AuthorizeAsync(
         string userName,
         string password,
         string featureCode,
+        Guid? requestingUserId,
+        Guid? targetEntityId,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(featureCode);
@@ -102,7 +112,17 @@ public sealed class ManagerAuthorizationService(IServiceScopeFactory scopeFactor
         }
 
         var tokenService = services.GetService<IManagerApprovalTokenService>();
-        var token = tokenService?.IssueApprovalToken(user.Id.Value, featureCode);
+        var currentSession = services.GetService<Sessions.ICurrentSession>();
+        var contextAccessor = services.GetService<Clovent.Platform.Execution.IExecutionContextAccessor>();
+        var effectiveRequesterId = requestingUserId ?? currentSession?.UserId ?? contextAccessor?.Current?.UserId;
+        string? token = null;
+        if (tokenService is not null &&
+            effectiveRequesterId is { } reqId && reqId != Guid.Empty &&
+            targetEntityId is { } targetId && targetId != Guid.Empty)
+        {
+            token = tokenService.IssueApprovalToken(reqId, user.Id.Value, featureCode, targetId);
+        }
+
         return ManagerAuthorizationResult.Approved(user.Id.Value, user.DisplayName.Value, token);
     }
 

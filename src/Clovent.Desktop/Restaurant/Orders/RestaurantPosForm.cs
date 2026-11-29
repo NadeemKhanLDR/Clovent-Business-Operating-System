@@ -2566,6 +2566,51 @@ public sealed partial class RestaurantPosForm : XtraForm
             SetViewMode("Grid");
             return true;
         }
+        if (keyData == Keys.F2 && _productSearchEdit.Visible && _productSearchEdit.Enabled)
+        {
+            _productSearchEdit.Focus();
+            _productSearchEdit.SelectAll();
+            return true;
+        }
+        if (keyData == Keys.F3 && _barcodeEdit.Visible && _barcodeEdit.Enabled)
+        {
+            CloseUniversalSearchDropdown();
+            _barcodeEdit.Focus();
+            _barcodeEdit.SelectAll();
+            return true;
+        }
+        if (keyData == Keys.F4 && _currentOrder is not null && _amountEdit.Visible && _amountEdit.Enabled)
+        {
+            CloseUniversalSearchDropdown();
+            _amountEdit.Focus();
+            _amountEdit.SelectAll();
+            return true;
+        }
+        if (keyData == Keys.F9 && _currentOrder is not null && _holdButton.Visible && _holdButton.Enabled)
+        {
+            CloseUniversalSearchDropdown();
+            _ = TryRunAsync(HoldOrderAsync, "hold this order");
+            return true;
+        }
+        if (keyData == Keys.F10 && _recallButton.Visible && _recallButton.Enabled)
+        {
+            CloseUniversalSearchDropdown();
+            _ = TryRunAsync(RecallOrderAsync, "recall held orders");
+            return true;
+        }
+        if (keyData == Keys.F12 && _currentOrder is not null)
+        {
+            CloseUniversalSearchDropdown();
+            if (_balance <= 0.005m)
+            {
+                _ = TryRunAsync(CompleteAsync, "complete this order");
+            }
+            else
+            {
+                ShowPaymentDialog();
+            }
+            return true;
+        }
         return base.ProcessCmdKey(ref msg, keyData);
     }
     private void SelectPaymentMethodByName(string name)
@@ -2587,7 +2632,7 @@ public sealed partial class RestaurantPosForm : XtraForm
     {
         if (_currentOrder is null)
         {
-            XtraMessageBox.Show(this, "Start a New Dine-In or New Take Away order first.", "No Order Started", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            XtraMessageBox.Show(this, "Start a New Dine-In, Take Away, or Delivery order first.", "No Order Started", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -3975,7 +4020,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             {
                 if (_activeOrdersFilter == "TakeAway")
                 {
-                    XtraMessageBox.Show(this, "Start a New Dine-In or New Take Away order first.", "No Order Started", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    XtraMessageBox.Show(this, "Start a New Dine-In, Take Away, or Delivery order first.", "No Order Started", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
 
@@ -6285,7 +6330,8 @@ public sealed partial class RestaurantPosForm : XtraForm
         var authorization = await RequestManagerAuthorizationAsync(
             "Manager Authorization - Void Order",
             $"{summary}\n\nReason: {form.Value}\n\nA manager must authorize voiding an order.",
-            "pos.void");
+            "pos.void",
+            targetEntityId: _currentOrder?.OrderId);
 
         if (authorization is null)
         {
@@ -6325,7 +6371,8 @@ public sealed partial class RestaurantPosForm : XtraForm
         string title,
         string detail,
         string featureCode,
-        CreditLimitOverrideContext? creditContext = null)
+        CreditLimitOverrideContext? creditContext = null,
+        Guid? targetEntityId = null)
     {
         string? prefilledUsername = null;
         if (_currentSession.UserId is { } uid && await _featurePolicy.CanUseFeatureAsync(uid, featureCode))
@@ -6335,7 +6382,7 @@ public sealed partial class RestaurantPosForm : XtraForm
 
         using var dialog = creditContext is not null
             ? new ManagerAuthorizationForm(title, creditContext, _managerAuthorization, featureCode, prefilledUsername)
-            : new ManagerAuthorizationForm(title, detail, _managerAuthorization, featureCode, prefilledUsername);
+            : new ManagerAuthorizationForm(title, detail, _managerAuthorization, featureCode, prefilledUsername, _currentSession.UserId, targetEntityId);
 
         if (dialog.ShowDialog(this) != DialogResult.OK)
         {
@@ -6545,7 +6592,8 @@ public sealed partial class RestaurantPosForm : XtraForm
                 var authorization = await RequestManagerAuthorizationAsync(
                     "Manager Authorization - Apply Discount",
                     $"Apply {form.DiscountType} discount ({form.Value}) to order {_currentOrder!.OrderNumber}.\n\nReason: {form.Reason}",
-                    "pos.discount");
+                    "pos.discount",
+                    targetEntityId: _currentOrder?.OrderId);
                 if (authorization is null)
                 {
                     return;
@@ -6626,7 +6674,7 @@ public sealed partial class RestaurantPosForm : XtraForm
 
         if (_currentOrder is null)
         {
-            XtraMessageBox.Show(this, "Start a New Dine-In or New Take Away order first.", "No Order Started", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            XtraMessageBox.Show(this, "Start a New Dine-In, Take Away, or Delivery order first.", "No Order Started", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -6642,13 +6690,24 @@ public sealed partial class RestaurantPosForm : XtraForm
             if (bySku is null)
             {
                 XtraMessageBox.Show(this, $"No product found for '{value}'.", "Not Found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                _barcodeEdit.Focus();
+                _barcodeEdit.SelectAll();
                 return;
             }
             variantId = bySku.ProductVariantId;
         }
 
+        if (_variantsById.TryGetValue(variantId, out var variantInfo) && !variantInfo.IsAvailable)
+        {
+            XtraMessageBox.Show(this, $"'{variantInfo.Name}' is currently SOLD OUT and cannot be added to an order.", "Item Sold Out", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            _barcodeEdit.Focus();
+            _barcodeEdit.SelectAll();
+            return;
+        }
+
         await AddProductToCurrentOrder(variantId, _addQuantityEdit.Value);
         _barcodeEdit.Text = string.Empty;
+        _barcodeEdit.Focus();
     }
 
     private async Task BumpQuantityAsync(decimal delta)
@@ -9228,6 +9287,8 @@ public sealed partial class RestaurantPosForm : XtraForm
             grandTotal,
             "Cash");
 
+        var signingKey = (journalStore as Clovent.Restaurant.Infrastructure.Continuity.ProtectedContinuityJournalStore)?.HmacKeyProvider.GetSigningKey("continuity-journal")
+            ?? new Clovent.Platform.Security.DpapiHmacKeyProvider().GetSigningKey("continuity-journal");
         var hmac = EmergencyTransaction.ComputeHmacSignature(
             txId,
             nextSeq,
@@ -9238,7 +9299,8 @@ public sealed partial class RestaurantPosForm : XtraForm
             warehouseId,
             cashierName,
             grandTotal,
-            "Cash");
+            "Cash",
+            signingKey.KeyBytes);
 
         var emergencyTx = new EmergencyTransaction
         {
@@ -9258,6 +9320,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             AmountTendered = tendered,
             ChangeGiven = change,
             Checksum = checksum,
+            KeyId = signingKey.KeyId,
             HmacSignature = hmac
         };
 
@@ -10948,7 +11011,7 @@ public sealed partial class RestaurantPosForm : XtraForm
                 case UniversalSearchItemKind.Product:
                     if (_currentOrder is null || _currentOrder.Status is not ("Open" or "Held"))
                     {
-                        XtraMessageBox.Show(this, "Start a New Dine-In or New Take Away order first.", "No Order Started", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        XtraMessageBox.Show(this, "Start a New Dine-In, Take Away, or Delivery order first.", "No Order Started", MessageBoxButtons.OK, MessageBoxIcon.Information);
                         return;
                     }
 
@@ -11051,7 +11114,7 @@ public sealed partial class RestaurantPosForm : XtraForm
 
             if (_currentOrder is null || _currentOrder.Status is not ("Open" or "Held"))
             {
-                XtraMessageBox.Show(this, "Start a New Dine-In or New Take Away order first.", "No Order Started", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                XtraMessageBox.Show(this, "Start a New Dine-In, Take Away, or Delivery order first.", "No Order Started", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 

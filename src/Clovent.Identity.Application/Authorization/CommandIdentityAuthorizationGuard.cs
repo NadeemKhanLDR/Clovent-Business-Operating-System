@@ -3,7 +3,7 @@ namespace Clovent.Identity.Application.Authorization;
 /// <summary>
 /// Centralized zero-trust authorization guard for sensitive Application commands.
 /// Enforces authenticated execution-context identity, rejects caller-supplied
-/// <c>UserId</c> spoofing, validates manager elevation tokens when
+/// <c>UserId</c> spoofing, validates single-use target-bound manager elevation tokens when
 /// <c>ApprovingUserId</c> differs from the authenticated actor (failing closed if no
 /// <see cref="IManagerApprovalTokenService"/> is available), and checks
 /// <see cref="IFeatureAuthorizationPolicy"/>.
@@ -18,6 +18,7 @@ public static class CommandIdentityAuthorizationGuard
     /// </summary>
     public static async Task<VerifiedAuthorization> AuthorizeAsync(
         string featureCode,
+        Guid targetEntityId,
         Guid? callerUserId,
         Guid? approvingUserId,
         string? approvalToken,
@@ -65,7 +66,12 @@ public static class CommandIdentityAuthorizationGuard
         if (approvingUserId.HasValue && approvingUserId.Value != Guid.Empty && approvingUserId.Value != effectiveActorId.Value)
         {
             if (approvalTokenService is null ||
-                !approvalTokenService.ValidateApprovalToken(approvalToken, approvingUserId.Value, featureCode))
+                !approvalTokenService.ValidateApprovalToken(
+                    approvalToken,
+                    effectiveActorId.Value,
+                    approvingUserId.Value,
+                    featureCode,
+                    targetEntityId))
             {
                 throw createDeniedException($"Invalid or missing manager approval token for '{featureCode}'.");
             }

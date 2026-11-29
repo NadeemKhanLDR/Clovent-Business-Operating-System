@@ -160,7 +160,7 @@ public sealed class SecurityAuditRegressionTests
                 handler.Handle(new VoidOrderCommand(order.Id.Value, "Forged", ApprovingUserId: managerId), CancellationToken.None));
 
             // 3. Cashier with valid manager override token -> succeeds and records audit log
-            var voidToken = tokenService.IssueApprovalToken(managerId, "pos.void");
+            var voidToken = tokenService.IssueApprovalToken(cashierId, managerId, "pos.void", order.Id.Value);
             await handler.Handle(new VoidOrderCommand(order.Id.Value, "Customer cancelled", ApprovingUserId: managerId, ApprovalToken: voidToken), CancellationToken.None);
         }
 
@@ -254,7 +254,7 @@ public sealed class SecurityAuditRegressionTests
                 voidLineHandler.Handle(new VoidOrderLineCommand(line.Id.Value), CancellationToken.None));
 
             // Manager-approved calls succeed and record atomic activity logs
-            var discountToken = tokenService.IssueApprovalToken(managerId, "pos.discount");
+            var discountToken = tokenService.IssueApprovalToken(cashierId, managerId, "pos.discount", order.Id.Value);
             await discountHandler.Handle(new ApplyDiscountToOrderCommand(order.Id.Value, DiscountType.FixedAmount, 50m, "VIP", ApprovingUserId: managerId, ApprovalToken: discountToken), CancellationToken.None);
             await priceHandler.Handle(new OverrideOrderLinePriceCommand(line.Id.Value, 400m, "Promo", "Cashier", ApprovingUserId: managerId), CancellationToken.None);
             await voidLineHandler.Handle(new VoidOrderLineCommand(line.Id.Value, ApprovingUserId: managerId), CancellationToken.None);

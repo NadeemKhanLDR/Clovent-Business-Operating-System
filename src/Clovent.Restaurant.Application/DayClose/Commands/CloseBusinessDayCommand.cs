@@ -79,6 +79,7 @@ public sealed class CloseBusinessDayCommandHandler(
 
         var auth = await CommandIdentityAuthorizationGuard.AuthorizeAsync(
             "endofday.close",
+            request.BranchId,
             request.ClosedByUserId,
             request.ApprovingUserId,
             request.ApprovalToken,

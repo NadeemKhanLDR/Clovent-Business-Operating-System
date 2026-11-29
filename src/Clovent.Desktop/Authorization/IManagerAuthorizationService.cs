@@ -45,6 +45,19 @@ public interface IManagerAuthorizationService
         string password,
         string featureCode,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Verifies the submitted credentials, confirms <paramref name="featureCode"/>,
+    /// and binds any issued approval token to <paramref name="requestingUserId"/> and <paramref name="targetEntityId"/>.
+    /// </summary>
+    Task<ManagerAuthorizationResult> AuthorizeAsync(
+        string userName,
+        string password,
+        string featureCode,
+        Guid? requestingUserId,
+        Guid? targetEntityId,
+        CancellationToken cancellationToken = default) =>
+        AuthorizeAsync(userName, password, featureCode, cancellationToken);
 }
 
 /// <summary>The outcome of a manager authorization challenge.</summary>

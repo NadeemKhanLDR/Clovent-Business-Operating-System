@@ -97,6 +97,7 @@ public sealed class VoidOrderCommandHandler(
 
         var auth = await CommandIdentityAuthorizationGuard.AuthorizeAsync(
             "pos.void",
+            request.OrderId,
             request.UserId,
             request.ApprovingUserId,
             request.ApprovalToken,

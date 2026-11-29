@@ -32,6 +32,7 @@ public static class ApplicationServiceCollectionExtensions
         services.TryAddScoped<IModuleAuthorizationPolicy, ModuleAuthorizationPolicy>();
         services.TryAddScoped<IMenuAuthorizationPolicy, MenuAuthorizationPolicy>();
         services.TryAddScoped<IFeatureAuthorizationPolicy, FeatureAuthorizationPolicy>();
+        services.TryAddSingleton<IApprovalSigningKeyProvider, EphemeralApprovalSigningKeyProvider>();
         services.TryAddSingleton<IManagerApprovalTokenService, ManagerApprovalTokenService>();
 
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(ApplicationServiceCollectionExtensions).Assembly));

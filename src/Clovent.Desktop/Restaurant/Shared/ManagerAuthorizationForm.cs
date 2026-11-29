@@ -33,6 +33,8 @@ public sealed partial class ManagerAuthorizationForm : XtraForm
 {
     private readonly IManagerAuthorizationService? _authService;
     private readonly string _featureCode = "pos.exceedcreditlimit";
+    private readonly Guid? _requestingUserId;
+    private readonly Guid? _targetEntityId;
 
     /// <summary>Designer/reflection-only parameterless constructor.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -49,11 +51,15 @@ public sealed partial class ManagerAuthorizationForm : XtraForm
         string detail,
         IManagerAuthorizationService? authService = null,
         string featureCode = "pos.exceedcreditlimit",
-        string? currentUserName = null)
+        string? currentUserName = null,
+        Guid? requestingUserId = null,
+        Guid? targetEntityId = null)
     {
         InitializeComponent();
         _authService = authService;
         _featureCode = string.IsNullOrWhiteSpace(featureCode) ? "pos.exceedcreditlimit" : featureCode;
+        _requestingUserId = requestingUserId;
+        _targetEntityId = targetEntityId;
 
         Text = title;
         _headerLabel.Text = title;
@@ -253,7 +259,7 @@ public sealed partial class ManagerAuthorizationForm : XtraForm
             SetBusy(true);
             try
             {
-                var result = await _authService.AuthorizeAsync(username, password, _featureCode);
+                var result = await _authService.AuthorizeAsync(username, password, _featureCode, _requestingUserId, _targetEntityId, CancellationToken.None);
                 if (!result.Succeeded)
                 {
                     _passwordEdit.Text = string.Empty;

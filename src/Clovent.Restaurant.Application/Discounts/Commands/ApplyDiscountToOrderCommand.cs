@@ -74,6 +74,7 @@ public sealed class ApplyDiscountToOrderCommandHandler(
 
         var auth = await CommandIdentityAuthorizationGuard.AuthorizeAsync(
             "pos.discount",
+            request.OrderId,
             request.UserId,
             request.ApprovingUserId,
             request.ApprovalToken,

@@ -212,7 +212,9 @@ public sealed partial class RunningOrdersView : XtraUserControl
             $"Order {row.OrderNumber} ({row.OrderType}) will be voided.\n\nReason: {form.Value}\n\nA manager must authorize voiding an order.",
             managerAuthService,
             "pos.void",
-            prefilledUsername);
+            prefilledUsername,
+            _currentSession.UserId,
+            row.OrderId);
 
         if (authDialog.ShowDialog(this) != DialogResult.OK)
         {

@@ -46,6 +46,7 @@ public sealed class ApplyStockAdjustmentCommandHandler(
 
         var auth = await CommandIdentityAuthorizationGuard.AuthorizeAsync(
             "stockadjustments.apply",
+            request.StockAdjustmentId,
             request.UserId,
             request.ApprovingUserId,
             request.ApprovalToken,
