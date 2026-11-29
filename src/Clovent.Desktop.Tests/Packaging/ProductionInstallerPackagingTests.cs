@@ -72,7 +72,7 @@ public sealed class ProductionInstallerPackagingTests
         Assert.Contains("Pos('CBOS_QA', SelectedDir) > 0", content);
 
         // Downgrade protection
-        Assert.Contains("CompareText(PrevVersion, '{#MyAppVersion}') > 0", content);
+        Assert.Contains("CompareSemanticVersions(PrevVersion, '{#MyAppVersion}') > 0", content);
         Assert.Contains("Downgrading to version {#MyAppVersion} is not supported", content);
     }
 
@@ -131,7 +131,7 @@ public sealed class ProductionInstallerPackagingTests
 
         // Uninstall preservation
         Assert.Contains("Uninstaller removed application binaries and shortcuts", content);
-        Assert.Contains("Customer database [' + SelectedDatabase + '], backups, licenses, and %ProgramData% configurations remain preserved", content);
+        Assert.Contains("Customer database [' + PreservedDb + '], backups, licenses, and %ProgramData% configurations remain preserved", content);
 
         // Application launch unchecked by default
         Assert.Contains("Filename: \"{app}\\{#MyAppExeName}\"; Description: \"{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}\"; Flags: nowait postinstall skipifsilent unchecked", content);

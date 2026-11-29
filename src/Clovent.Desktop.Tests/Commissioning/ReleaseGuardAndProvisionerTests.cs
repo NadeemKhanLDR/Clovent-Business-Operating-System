@@ -18,7 +18,9 @@ public sealed class ReleaseGuardAndProvisionerTests
         var targetDll = File.Exists(debugDll) ? debugDll : releaseDll;
         Assert.True(File.Exists(targetDll), $"Expected compiled provisioner assembly at '{debugDll}' or '{releaseDll}'.");
 
-        var asm = Assembly.LoadFrom(targetDll);
+        var asm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a =>
+            string.Equals(a.GetName().Name, "Clovent.Installer.Provisioner", StringComparison.OrdinalIgnoreCase))
+            ?? Assembly.LoadFrom(targetDll);
         var programType = asm.GetType("Clovent.Installer.Provisioner.Program", throwOnError: true)!;
         var tryParse = programType.GetMethod("TryParseArguments", BindingFlags.Public | BindingFlags.Static)!;
 
