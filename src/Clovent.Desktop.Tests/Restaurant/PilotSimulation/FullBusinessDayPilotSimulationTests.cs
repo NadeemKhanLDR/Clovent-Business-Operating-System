@@ -631,7 +631,7 @@ public sealed class FullBusinessDayPilotSimulationTests(ITestOutputHelper output
 
         // Apply 10% manager-approved discount on Order 1 using cryptographic approval token
         var tokenService = provider.GetRequiredService<IManagerApprovalTokenService>();
-        var discountToken = tokenService.IssueApprovalToken(managerUser.Id.Value, "pos.discount");
+        var discountToken = tokenService.IssueApprovalToken(cashierUser.Id.Value, managerUser.Id.Value, "pos.discount", order1.OrderId);
         await mediator.Send(new ApplyDiscountToOrderCommand(
             order1.OrderId,
             DiscountType.Percentage,
@@ -754,7 +754,7 @@ public sealed class FullBusinessDayPilotSimulationTests(ITestOutputHelper output
                 warehouse.Id.Value, chickenVar.Id.Value, StockAdjustmentType.Decrease, 1.5000m, "Kitchen wastage - spoiled chicken"));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 adjMediator.Send(new ApplyStockAdjustmentCommand(wastageAdj.StockAdjustmentId, cashierUser.Id.Value)));
-            var adjToken = adjTokenService.IssueApprovalToken(managerUser.Id.Value, "stockadjustments.apply");
+            var adjToken = adjTokenService.IssueApprovalToken(cashierUser.Id.Value, managerUser.Id.Value, "stockadjustments.apply", wastageAdj.StockAdjustmentId);
             await adjMediator.Send(new ApplyStockAdjustmentCommand(
                 wastageAdj.StockAdjustmentId,
                 UserId: cashierUser.Id.Value,
@@ -765,23 +765,24 @@ public sealed class FullBusinessDayPilotSimulationTests(ITestOutputHelper output
 
             var surplusAdj = await adjMediator.Send(new CreateStockAdjustmentCommand(
                 warehouse.Id.Value, riceVar.Id.Value, StockAdjustmentType.Increase, 0.5000m, "Physical count surplus"));
+            var surplusToken = adjTokenService.IssueApprovalToken(cashierUser.Id.Value, managerUser.Id.Value, "stockadjustments.apply", surplusAdj.StockAdjustmentId);
             await adjMediator.Send(new ApplyStockAdjustmentCommand(
                 surplusAdj.StockAdjustmentId,
                 UserId: cashierUser.Id.Value,
                 UserName: "Bilal Ahmed",
                 ApprovingUserId: managerUser.Id.Value,
                 ApprovingUserName: "Ayesha Khan",
-                ApprovalToken: adjToken));
+                ApprovalToken: surplusToken));
         }
 
         // =========================================================================================
         // STEP 10: Shift Closing & Day Closing
         // =========================================================================================
         // Guard: Day Close MUST fail while Shift #1 is still open
-        var dayCloseToken = tokenService.IssueApprovalToken(managerUser.Id.Value, "endofday.close");
+        var dayCloseGuardToken = tokenService.IssueApprovalToken(cashierUser.Id.Value, managerUser.Id.Value, "endofday.close", branch.Id.Value);
         await Assert.ThrowsAsync<InvalidOperationException>(() => mediator.Send(new CloseBusinessDayCommand(
             branch.Id.Value, today, cashierUser.Id.Value, "Bilal Ahmed",
-            ApprovingUserId: managerUser.Id.Value, ApprovingUserName: "Ayesha Khan", ApprovalToken: dayCloseToken)));
+            ApprovingUserId: managerUser.Id.Value, ApprovingUserName: "Ayesha Khan", ApprovalToken: dayCloseGuardToken)));
 
         var expectedCashInDrawer =
             openingFloat
@@ -800,6 +801,7 @@ public sealed class FullBusinessDayPilotSimulationTests(ITestOutputHelper output
         Assert.Equal(expectedCashInDrawer, closedShift.ExpectedCash);
         Assert.Equal(0.00m, closedShift.Variance);
 
+        var dayCloseToken = tokenService.IssueApprovalToken(cashierUser.Id.Value, managerUser.Id.Value, "endofday.close", branch.Id.Value);
         var dayClose = await mediator.Send(new CloseBusinessDayCommand(
             branch.Id.Value, today, cashierUser.Id.Value, "Bilal Ahmed", "End of pilot day",
             ApprovingUserId: managerUser.Id.Value, ApprovingUserName: "Ayesha Khan", ApprovalToken: dayCloseToken));
