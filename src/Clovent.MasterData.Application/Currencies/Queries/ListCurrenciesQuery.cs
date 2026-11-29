@@ -1,11 +1,12 @@
 using Clovent.MasterData.Application.Currencies.Dtos;
 using Clovent.MasterData.Currencies;
+using Clovent.Platform.Execution;
 using MediatR;
 
 namespace Clovent.MasterData.Application.Currencies.Queries;
 
 /// <summary>Retrieves every currency in the catalog.</summary>
-public sealed record ListCurrenciesQuery : IRequest<IReadOnlyCollection<CurrencyDto>>;
+public sealed record ListCurrenciesQuery : IRequest<IReadOnlyCollection<CurrencyDto>>, IStartupOrCommissioningScope;
 
 /// <summary>Handles <see cref="ListCurrenciesQuery"/>.</summary>
 public sealed class ListCurrenciesQueryHandler(ICurrencyRepository currencyRepository)

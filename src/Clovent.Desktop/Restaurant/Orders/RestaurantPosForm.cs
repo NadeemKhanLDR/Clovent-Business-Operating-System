@@ -9195,6 +9195,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             grandTotal,
             "Cash");
 
+        var signingKey = new Clovent.Platform.Security.DpapiHmacKeyProvider().GetSigningKey("continuity-journal");
         var hmac = EmergencyTransaction.ComputeHmacSignature(
             txId,
             nextSeq,
@@ -9205,7 +9206,8 @@ public sealed partial class RestaurantPosForm : XtraForm
             warehouseId,
             cashierName,
             grandTotal,
-            "Cash");
+            "Cash",
+            signingKey.KeyBytes);
 
         var emergencyTx = new EmergencyTransaction
         {
@@ -9225,6 +9227,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             AmountTendered = tendered,
             ChangeGiven = change,
             Checksum = checksum,
+            KeyId = signingKey.KeyId,
             HmacSignature = hmac
         };
 

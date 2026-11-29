@@ -1,11 +1,12 @@
 using Clovent.MasterData.Application.TimeZones.Dtos;
 using Clovent.MasterData.TimeZones;
+using Clovent.Platform.Execution;
 using MediatR;
 
 namespace Clovent.MasterData.Application.TimeZones.Queries;
 
 /// <summary>Retrieves a single time zone entry by identity.</summary>
-public sealed record GetTimeZoneEntryByIdQuery(Guid TimeZoneEntryId) : IRequest<TimeZoneEntryDto>;
+public sealed record GetTimeZoneEntryByIdQuery(Guid TimeZoneEntryId) : IRequest<TimeZoneEntryDto>, IStartupOrCommissioningScope;
 
 /// <summary>Handles <see cref="GetTimeZoneEntryByIdQuery"/>.</summary>
 public sealed class GetTimeZoneEntryByIdQueryHandler(ITimeZoneRepository timeZoneRepository)
