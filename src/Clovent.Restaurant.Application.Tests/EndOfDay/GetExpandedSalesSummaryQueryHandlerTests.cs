@@ -112,7 +112,8 @@ public class GetExpandedSalesSummaryQueryHandlerTests
             serviceChargeRepository,
             shiftRepository,
             tableRepository,
-            fakeMediator);
+            fakeMediator,
+            businessDateProvider: new Clovent.Restaurant.Application.Shifts.Services.BusinessDateProvider(TimeZoneInfo.Utc));
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -191,7 +192,8 @@ public class GetExpandedSalesSummaryQueryHandlerTests
             serviceChargeRepository,
             shiftRepository,
             tableRepository,
-            fakeMediator);
+            fakeMediator,
+            businessDateProvider: new Clovent.Restaurant.Application.Shifts.Services.BusinessDateProvider(TimeZoneInfo.Utc));
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -255,7 +257,8 @@ public class GetExpandedSalesSummaryQueryHandlerTests
         var handler = new GetExpandedSalesSummaryQueryHandler(
             orderRepository, orderLineRepository, paymentRepository, paymentMethodRepository,
             customerRepository, customerLedgerRepository, discountRepository, serviceChargeRepository,
-            shiftRepository, tableRepository, fakeMediator);
+            shiftRepository, tableRepository, fakeMediator,
+            businessDateProvider: new Clovent.Restaurant.Application.Shifts.Services.BusinessDateProvider(TimeZoneInfo.Utc));
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -336,7 +339,8 @@ public class GetExpandedSalesSummaryQueryHandlerTests
         var handler = new GetExpandedSalesSummaryQueryHandler(
             orderRepository, orderLineRepository, paymentRepository, paymentMethodRepository,
             customerRepository, customerLedgerRepository, discountRepository, serviceChargeRepository,
-            shiftRepository, tableRepository, fakeMediator);
+            shiftRepository, tableRepository, fakeMediator,
+            businessDateProvider: new Clovent.Restaurant.Application.Shifts.Services.BusinessDateProvider(TimeZoneInfo.Utc));
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -413,7 +417,8 @@ public class GetExpandedSalesSummaryQueryHandlerTests
         var handler = new GetExpandedSalesSummaryQueryHandler(
             orderRepository, orderLineRepository, paymentRepository, paymentMethodRepository,
             customerRepository, customerLedgerRepository, discountRepository, serviceChargeRepository,
-            shiftRepository, tableRepository, fakeMediator);
+            shiftRepository, tableRepository, fakeMediator,
+            businessDateProvider: new Clovent.Restaurant.Application.Shifts.Services.BusinessDateProvider(TimeZoneInfo.Utc));
 
         // Act
         var result = await handler.Handle(new GetExpandedSalesSummaryQuery(warehouseId.Value, today, today), CancellationToken.None);
@@ -491,7 +496,8 @@ public class GetExpandedSalesSummaryQueryHandlerTests
         var handler = new GetExpandedSalesSummaryQueryHandler(
             orderRepository, orderLineRepository, paymentRepository, paymentMethodRepository,
             customerRepository, customerLedgerRepository, discountRepository, serviceChargeRepository,
-            shiftRepository, tableRepository, fakeMediator);
+            shiftRepository, tableRepository, fakeMediator,
+            businessDateProvider: new Clovent.Restaurant.Application.Shifts.Services.BusinessDateProvider(TimeZoneInfo.Utc));
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -581,7 +587,8 @@ public class GetExpandedSalesSummaryQueryHandlerTests
         var handler = new GetExpandedSalesSummaryQueryHandler(
             orderRepository, orderLineRepository, paymentRepository, paymentMethodRepository,
             customerRepository, customerLedgerRepository, discountRepository, serviceChargeRepository,
-            shiftRepository, tableRepository, fakeMediator);
+            shiftRepository, tableRepository, fakeMediator,
+            businessDateProvider: new Clovent.Restaurant.Application.Shifts.Services.BusinessDateProvider(TimeZoneInfo.Utc));
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -692,7 +699,8 @@ public class GetExpandedSalesSummaryQueryHandlerTests
         var handler = new GetExpandedSalesSummaryQueryHandler(
             orderRepository, orderLineRepository, paymentRepository, paymentMethodRepository,
             customerRepository, customerLedgerRepository, discountRepository, serviceChargeRepository,
-            shiftRepository, tableRepository, fakeMediator);
+            shiftRepository, tableRepository, fakeMediator,
+            businessDateProvider: new Clovent.Restaurant.Application.Shifts.Services.BusinessDateProvider(TimeZoneInfo.Utc));
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -751,7 +759,8 @@ public class GetExpandedSalesSummaryQueryHandlerTests
         var handler = new GetExpandedSalesSummaryQueryHandler(
             orderRepository, orderLineRepository, paymentRepository, paymentMethodRepository,
             customerRepository, customerLedgerRepository, discountRepository, serviceChargeRepository,
-            shiftRepository, tableRepository, fakeMediator);
+            shiftRepository, tableRepository, fakeMediator,
+            businessDateProvider: new Clovent.Restaurant.Application.Shifts.Services.BusinessDateProvider(TimeZoneInfo.Utc));
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -767,6 +776,72 @@ public class GetExpandedSalesSummaryQueryHandlerTests
         Assert.Equal(4000m, drawer.OpeningFloat);
         Assert.Null(drawer.CountedCash);
         Assert.Null(drawer.Variance);
+    }
+
+    [Fact]
+    public async Task Handle_PktUtcPlus5_MidnightBoundary_AttributesToConfiguredBusinessDate()
+    {
+        var pktZone = TimeZoneInfo.CreateCustomTimeZone("PKT", TimeSpan.FromHours(5), "Pakistan Standard Time", "Pakistan Standard Time");
+        var pktProvider = new Clovent.Restaurant.Application.Shifts.Services.BusinessDateProvider(pktZone);
+
+        var orderRepository = new FakeOrderRepository();
+        var orderLineRepository = new FakeOrderLineRepository();
+        var paymentRepository = new FakePaymentRepository();
+        var paymentMethodRepository = new FakePaymentMethodRepository();
+        var customerRepository = new FakeCustomerRepository();
+        var customerLedgerRepository = new FakeCustomerLedgerEntryRepository();
+        var discountRepository = new FakeDiscountRepository();
+        var serviceChargeRepository = new FakeServiceChargeRepository();
+        var shiftRepository = new FakeShiftRepository();
+        var tableRepository = new FakeTableRepository();
+        var fakeMediator = new FakeMediator(_ => Task.FromResult<object?>(null));
+
+        var warehouseId = WarehouseId.New();
+        var cashMethod = PaymentMethod.Create(PaymentMethodName.Create("Cash"));
+        await paymentMethodRepository.AddAsync(cashMethod);
+
+        // Order 1 completed at 2026-11-28 18:59:59 UTC (23:59:59 PKT -> business date 2026-11-28)
+        var orderBeforePktMidnight = Order.Create(OrderType.TakeAway, warehouseId);
+        var line1 = OrderLine.Create(orderBeforePktMidnight.Id, ProductVariantId.New(), 1m, 100m, 0m, true);
+        orderBeforePktMidnight.AddOrderLine(line1.Id);
+        var pay1 = Payment.Create(orderBeforePktMidnight.Id, cashMethod.Id, 100m);
+        orderBeforePktMidnight.RecordPayment(pay1.Id);
+        orderBeforePktMidnight.SetReceiptSnapshot(System.Text.Json.JsonSerializer.Serialize(new ReceiptSnapshot(
+            orderBeforePktMidnight.Id.Value, orderBeforePktMidnight.OrderNumber.Value, 1, "TakeAway",
+            new DateTimeOffset(2026, 11, 28, 18, 59, 59, TimeSpan.Zero),
+            [], 100m, 0m, 0m, 0m, 100m, 0m, [], "Cashier", "T1", null)));
+        orderBeforePktMidnight.Complete();
+        await orderRepository.AddAsync(orderBeforePktMidnight);
+        await orderLineRepository.AddAsync(line1);
+        await paymentRepository.AddAsync(pay1);
+
+        // Order 2 completed at 2026-11-28 19:00:00 UTC (00:00:00 PKT -> business date 2026-11-29)
+        var orderAtPktMidnight = Order.Create(OrderType.TakeAway, warehouseId);
+        var line2 = OrderLine.Create(orderAtPktMidnight.Id, ProductVariantId.New(), 1m, 250m, 0m, true);
+        orderAtPktMidnight.AddOrderLine(line2.Id);
+        var pay2 = Payment.Create(orderAtPktMidnight.Id, cashMethod.Id, 250m);
+        orderAtPktMidnight.RecordPayment(pay2.Id);
+        orderAtPktMidnight.SetReceiptSnapshot(System.Text.Json.JsonSerializer.Serialize(new ReceiptSnapshot(
+            orderAtPktMidnight.Id.Value, orderAtPktMidnight.OrderNumber.Value, 2, "TakeAway",
+            new DateTimeOffset(2026, 11, 28, 19, 0, 0, TimeSpan.Zero),
+            [], 250m, 0m, 0m, 0m, 250m, 0m, [], "Cashier", "T1", null)));
+        orderAtPktMidnight.Complete();
+        await orderRepository.AddAsync(orderAtPktMidnight);
+        await orderLineRepository.AddAsync(line2);
+        await paymentRepository.AddAsync(pay2);
+
+        var handler = new GetExpandedSalesSummaryQueryHandler(
+            orderRepository, orderLineRepository, paymentRepository, paymentMethodRepository,
+            customerRepository, customerLedgerRepository, discountRepository, serviceChargeRepository,
+            shiftRepository, tableRepository, fakeMediator, businessDateProvider: pktProvider);
+
+        var nov28Pkt = await handler.Handle(new GetExpandedSalesSummaryQuery(warehouseId.Value, new DateOnly(2026, 11, 28), new DateOnly(2026, 11, 28)), CancellationToken.None);
+        var nov29Pkt = await handler.Handle(new GetExpandedSalesSummaryQuery(warehouseId.Value, new DateOnly(2026, 11, 29), new DateOnly(2026, 11, 29)), CancellationToken.None);
+
+        Assert.Equal(1, nov28Pkt.Kpis.TotalOrders);
+        Assert.Equal(100m, nov28Pkt.Kpis.GrossSales);
+        Assert.Equal(1, nov29Pkt.Kpis.TotalOrders);
+        Assert.Equal(250m, nov29Pkt.Kpis.GrossSales);
     }
 }
 

@@ -34,13 +34,18 @@ public class BusinessDayCloseTaxRefundIntegrationTests
     private readonly FakeRefundRepository _refundRepo = new();
     private readonly FakeActivityLogEntryRepository _activityLogRepo = new();
     private readonly FakeMediator _mediator = new();
-    private readonly BusinessDateProvider _dateProvider = new();
+    private readonly BusinessDateProvider _dateProvider = new(TimeZoneInfo.Utc);
 
     private readonly Guid _branchId = Guid.NewGuid();
     private readonly Guid _warehouseId = Guid.NewGuid();
     private readonly Guid _terminalId = Guid.NewGuid();
     private readonly Guid _cashierId = Guid.NewGuid();
-    private readonly DateOnly _businessDate = DateOnly.FromDateTime(DateTime.UtcNow);
+    private readonly DateOnly _businessDate;
+
+    public BusinessDayCloseTaxRefundIntegrationTests()
+    {
+        _businessDate = _dateProvider.GetCurrentBusinessDate();
+    }
 
     [Fact]
     public async Task GetBusinessDaySummary_WithSalesAndRefunds_PopulatesTaxDiscountsAndRefunds()
@@ -159,5 +164,28 @@ public class BusinessDayCloseTaxRefundIntegrationTests
         var orderTypeSales = Assert.Single(summary.OrderTypeBreakdown!);
         Assert.Equal("TakeAway", orderTypeSales.OrderType);
         Assert.Equal(1044.00m, orderTypeSales.TotalSales);
+    }
+
+    [Fact]
+    public void BusinessDateProvider_PktUtcPlus5_DistinguishesLocalAndUtcMidnightBoundaries()
+    {
+        var pktZone = TimeZoneInfo.CreateCustomTimeZone("PKT", TimeSpan.FromHours(5), "Pakistan Standard Time", "Pakistan Standard Time");
+
+        var beforePktMidnight = new FixedTimeProvider(new DateTimeOffset(2026, 11, 28, 18, 59, 59, TimeSpan.Zero));
+        var atPktMidnight = new FixedTimeProvider(new DateTimeOffset(2026, 11, 28, 19, 0, 0, TimeSpan.Zero));
+        var beforeUtcMidnight = new FixedTimeProvider(new DateTimeOffset(2026, 11, 28, 23, 59, 59, TimeSpan.Zero));
+        var atUtcMidnight = new FixedTimeProvider(new DateTimeOffset(2026, 11, 29, 0, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal(new DateOnly(2026, 11, 28), new BusinessDateProvider(pktZone, beforePktMidnight).GetCurrentBusinessDate());
+        Assert.Equal(new DateOnly(2026, 11, 29), new BusinessDateProvider(pktZone, atPktMidnight).GetCurrentBusinessDate());
+        Assert.Equal(new DateOnly(2026, 11, 29), new BusinessDateProvider(pktZone, beforeUtcMidnight).GetCurrentBusinessDate());
+        Assert.Equal(new DateOnly(2026, 11, 28), new BusinessDateProvider(TimeZoneInfo.Utc, beforeUtcMidnight).GetCurrentBusinessDate());
+        Assert.Equal(new DateOnly(2026, 11, 29), new BusinessDateProvider(pktZone, atUtcMidnight).GetCurrentBusinessDate());
+        Assert.Equal(new DateOnly(2026, 11, 29), new BusinessDateProvider(TimeZoneInfo.Utc, atUtcMidnight).GetCurrentBusinessDate());
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
     }
 }

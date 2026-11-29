@@ -272,7 +272,8 @@ public sealed class DevelopmentRestaurantReportingSeedExecutionTests : IDisposab
             new FakeServiceChargeRepository(),
             new FakeShiftRepository(),
             tableRepo,
-            mediator);
+            mediator,
+            businessDateProvider: new Clovent.Restaurant.Application.Shifts.Services.BusinessDateProvider(BusinessDateTimeService.Instance.BusinessTimeZone));
 
         var summary = await queryHandler.Handle(new GetExpandedSalesSummaryQuery(warehouse.Id.Value, today, today), CancellationToken.None);
 

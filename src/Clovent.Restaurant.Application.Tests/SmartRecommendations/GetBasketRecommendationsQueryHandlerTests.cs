@@ -146,7 +146,7 @@ public class GetBasketRecommendationsQueryHandlerTests
         await AddCompletedOrderTodayAsync((_colaVariantId, 2m), (_friesVariantId, 1m));
 
         var results = await CreateHandler().Handle(
-            new GetBasketRecommendationsQuery(null, [_burgerVariantId], DateTime.Now, 2),
+            new GetBasketRecommendationsQuery(null, [_burgerVariantId], DateTime.UtcNow, 2),
             CancellationToken.None);
 
         Assert.Equal([_colaVariantId, _friesVariantId], [.. results.Select(r => r.VariantId)]);
@@ -160,13 +160,32 @@ public class GetBasketRecommendationsQueryHandlerTests
         await AddCompletedOrderTodayAsync((_colaVariantId, 2m));
 
         var results = await CreateHandler().Handle(
-            new GetBasketRecommendationsQuery(null, [_burgerVariantId], DateTime.Now, 2),
+            new GetBasketRecommendationsQuery(null, [_burgerVariantId], DateTime.UtcNow, 2),
             CancellationToken.None);
 
         Assert.Equal(RecommendationReason.ConfiguredRule, results.ToList()[0].Reason);
         Assert.Equal(_shakeVariantId, results.ToList()[0].VariantId);
         Assert.Equal(RecommendationReason.PopularToday, results.ToList()[1].Reason);
         Assert.Equal(_colaVariantId, results.ToList()[1].VariantId);
+    }
+
+    [Fact]
+    public async Task PopularToday_UtcMidnightBoundary_DistinguishesUtcDate()
+    {
+        await AddCompletedOrderTodayAsync((_colaVariantId, 3m));
+        var utcToday = DateTime.UtcNow.Date;
+        var beforeUtcMidnightToday = utcToday.AddHours(23).AddMinutes(59).AddSeconds(59);
+        var nextUtcDay = utcToday.AddDays(1);
+
+        var sameDay = await CreateHandler().Handle(
+            new GetBasketRecommendationsQuery(null, [_burgerVariantId], beforeUtcMidnightToday, 2),
+            CancellationToken.None);
+        var nextDay = await CreateHandler().Handle(
+            new GetBasketRecommendationsQuery(null, [_burgerVariantId], nextUtcDay, 2),
+            CancellationToken.None);
+
+        Assert.Equal([_colaVariantId], [.. sameDay.Select(r => r.VariantId)]);
+        Assert.Empty(nextDay);
     }
 
     [Fact]

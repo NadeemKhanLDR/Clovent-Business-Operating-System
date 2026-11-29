@@ -9,11 +9,13 @@ namespace Clovent.Restaurant.Application.Shifts.Services;
 public sealed class BusinessDateProvider : IBusinessDateProvider
 {
     private TimeZoneInfo _businessTimeZone;
+    private readonly TimeProvider _timeProvider;
 
-    /// <summary>Initializes a new instance using the system local timezone or a specified timezone.</summary>
-    public BusinessDateProvider(TimeZoneInfo? timeZone = null)
+    /// <summary>Initializes a new instance using the system local timezone (or specified timezone) and optional <see cref="TimeProvider"/>.</summary>
+    public BusinessDateProvider(TimeZoneInfo? timeZone = null, TimeProvider? timeProvider = null)
     {
         _businessTimeZone = timeZone ?? TimeZoneInfo.Local;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <summary>Updates the business timezone used for business date calculations.</summary>
@@ -26,7 +28,7 @@ public sealed class BusinessDateProvider : IBusinessDateProvider
     public TimeZoneInfo GetBusinessTimeZone() => _businessTimeZone;
 
     /// <inheritdoc/>
-    public DateOnly GetCurrentBusinessDate() => GetBusinessDateForUtc(DateTimeOffset.UtcNow);
+    public DateOnly GetCurrentBusinessDate() => GetBusinessDateForUtc(_timeProvider.GetUtcNow());
 
     /// <inheritdoc/>
     public DateOnly GetBusinessDateForUtc(DateTimeOffset utcInstant)

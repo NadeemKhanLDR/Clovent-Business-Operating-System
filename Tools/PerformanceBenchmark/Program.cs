@@ -1,6 +1,7 @@
 using System.Data;
 using System.Diagnostics;
 using System.Text.Json;
+using System.Xml.Linq;
 using Clovent.Authentication.Infrastructure.Persistence;
 using Clovent.Catalog.Application.Barcodes.Queries;
 using Clovent.Catalog.Infrastructure.Persistence;
@@ -482,115 +483,119 @@ static async Task RunBenchmarksAsync(string connStr, ServiceProvider provider, s
     });
 
     Console.WriteLine();
-    Console.WriteLine($"--- Running Benchmarks [{label}] ---");
+    Console.WriteLine($"--- Running Controlled Benchmarks [{label}] (1 Cold + 5 Warm Runs) ---");
+    Console.WriteLine($"  {"Scenario",-52} | {"Cold",7} | {"Median",7} | {"Min",6} | {"Max",6} | {"EF Trips",8} | {"SQL Exec",8} | {"LogReads",10} | {"PhyReads",8} | {"Top Plan Op"}");
+    Console.WriteLine($"  {new string('-', 145)}");
 
-    // Warm up EF Core DbContext models so first-query model compilation doesn't skew steady-state latency.
+    // Warm up EF Core DbContext model compilation across all contexts before timing scenarios.
     using (var warmScope = provider.CreateScope())
     {
         var warmMediator = warmScope.ServiceProvider.GetRequiredService<IMediator>();
         await warmMediator.Send(new GetBarcodeByValueQuery("8901000000001"));
         await warmMediator.Send(new ListOpenOrdersQuery());
+        await warmMediator.Send(new ListActiveKitchenTicketsQuery());
+        await warmMediator.Send(new ListInventoryTransactionsByWarehouseQuery(wh1));
     }
 
-    await MeasureAsync("1. Barcode Lookup (GetBarcodeByValueQuery)", async () =>
+    await MeasureControlledAsync(connStr, "1. Barcode Lookup (GetBarcodeByValueQuery)", async () =>
     {
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         await mediator.Send(new GetBarcodeByValueQuery("8901000005000"));
     });
 
-    await MeasureAsync("2. Universal POS Search (UniversalPosSearchQuery 'Item 10')", async () =>
+    await MeasureControlledAsync(connStr, "2. Universal POS Search ('Item 10')", async () =>
     {
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         await mediator.Send(new UniversalPosSearchQuery("Item 10", 5));
     });
 
-    await MeasureAsync("3. Basket Recommendations w/ PopularToday Fallback", async () =>
+    await MeasureControlledAsync(connStr, "3. Basket Recommendations (PopularToday)", async () =>
     {
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         await mediator.Send(new GetBasketRecommendationsQuery(null, [DeterministicGuid(21, 1)], new DateTime(2026, 11, 28, 12, 0, 0), 3));
     });
 
-    await MeasureAsync("4. Active Kitchen Tickets (ListActiveKitchenTicketsQuery)", async () =>
+    await MeasureControlledAsync(connStr, "4. Active Kitchen Tickets", async () =>
     {
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         await mediator.Send(new ListActiveKitchenTicketsQuery());
     });
 
-    await MeasureAsync("5. Open Orders (ListOpenOrdersQuery)", async () =>
+    await MeasureControlledAsync(connStr, "5. Open Orders (ListOpenOrdersQuery)", async () =>
     {
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         await mediator.Send(new ListOpenOrdersQuery());
     });
 
-    await MeasureAsync("6. Active Table IDs (GetActiveTableIdsAsync)", async () =>
+    await MeasureControlledAsync(connStr, "6. Active Table IDs (GetActiveTableIdsAsync)", async () =>
     {
         using var scope = provider.CreateScope();
         var repo = scope.ServiceProvider.GetRequiredService<IOrderRepository>();
         await repo.GetActiveTableIdsAsync();
     });
 
-    await MeasureAsync("7. Restaurant Pulse (GetRestaurantPulseQuery)", async () =>
+    await MeasureControlledAsync(connStr, "7. Restaurant Pulse (GetRestaurantPulseQuery)", async () =>
     {
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         await mediator.Send(new GetRestaurantPulseQuery(targetDay));
     });
 
-    await MeasureAsync("8. EndOfDay Report (1 day, Warehouse 1)", async () =>
+    await MeasureControlledAsync(connStr, "8. EndOfDay Report (1 day, WH 1)", async () =>
     {
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         await mediator.Send(new GetEndOfDayReportQuery(wh1, targetDay, targetDay));
     });
 
-    await MeasureAsync("9. EndOfDay Report (30 days, Warehouse 1)", async () =>
+    await MeasureControlledAsync(connStr, "9. EndOfDay Report (30 days, WH 1)", async () =>
     {
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         await mediator.Send(new GetEndOfDayReportQuery(wh1, from30, targetDay));
     });
 
-    await MeasureAsync("10. Tax Summary Report (30 days, Warehouse 1)", async () =>
+    await MeasureControlledAsync(connStr, "10. Tax Summary Report (30 days, WH 1)", async () =>
     {
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         await mediator.Send(new GetTaxSummaryReportQuery(wh1, from30, targetDay));
     });
 
-    await MeasureAsync("11. Refund Report (30 days, Warehouse 1)", async () =>
+    await MeasureControlledAsync(connStr, "11. Refund Report (30 days, WH 1)", async () =>
     {
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         await mediator.Send(new GetRefundReportQuery(wh1, from30, targetDay));
     });
 
-    await MeasureAsync("12. Expanded Sales Summary (1 day, Warehouse 1)", async () =>
+    await MeasureControlledAsync(connStr, "12. Expanded Sales Summary (1 day, WH 1)", async () =>
     {
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         await mediator.Send(new GetExpandedSalesSummaryQuery(wh1, targetDay, targetDay));
     });
 
-    await MeasureAsync("13. Business Day Summary (GetBusinessDaySummaryQuery)", async () =>
+    await MeasureControlledAsync(connStr, "13. Business Day Summary", async () =>
     {
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         await mediator.Send(new GetBusinessDaySummaryQuery(br1, targetDay));
     });
 
-    await MeasureAsync("14. Inventory Valuation Report (Warehouse 1, 1,000 SKUs)", async () =>
+    await MeasureControlledAsync(connStr, "14. Inventory Valuation (1,000 SKUs)", async () =>
     {
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         await mediator.Send(new GetInventoryValuationReportQuery(wh1));
     });
 
-    await MeasureAsync("15. Inventory Transactions by Warehouse (10,000 rows)", async () =>
+    await MeasureControlledAsync(connStr, "15. Inventory Transactions (10,000 rows)", async () =>
     {
         using var scope = provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
@@ -600,20 +605,116 @@ static async Task RunBenchmarksAsync(string connStr, ServiceProvider provider, s
     await PrintSqlDiagnosticsAsync(connStr);
 }
 
-static async Task MeasureAsync(string name, Func<Task> action)
+static async Task MeasureControlledAsync(string connStr, string name, Func<Task> action)
 {
-    GC.Collect();
-    var sw = Stopwatch.StartNew();
+    await using (var clearConn = new SqlConnection(connStr))
+    {
+        await clearConn.OpenAsync();
+        await using var clearCmd = clearConn.CreateCommand();
+        clearCmd.CommandText = "ALTER DATABASE SCOPED CONFIGURATION CLEAR PROCEDURE_CACHE;";
+        await clearCmd.ExecuteNonQueryAsync();
+    }
+
+    using var listener = new EfCommandCounter();
+    var warmTimes = new List<long>(5);
+    long coldMs = 0;
+    int roundTrips = 0;
+
     try
     {
+        // Cold (first run after procedure cache clear)
+        listener.Reset();
+        var sw = Stopwatch.StartNew();
         await action();
         sw.Stop();
-        Console.WriteLine($"  [OK] {name,-58} : {sw.ElapsedMilliseconds,7} ms");
+        coldMs = sw.ElapsedMilliseconds;
+        roundTrips = listener.Count;
+
+        // 5 Warm runs
+        for (int i = 0; i < 5; i++)
+        {
+            listener.Reset();
+            sw.Restart();
+            await action();
+            sw.Stop();
+            warmTimes.Add(sw.ElapsedMilliseconds);
+            roundTrips = listener.Count;
+        }
+
+        warmTimes.Sort();
+        var median = warmTimes[warmTimes.Count / 2];
+        var min = warmTimes[0];
+        var max = warmTimes[^1];
+
+        var (execCount, logicalReads, physicalReads, topOp) = await ReadScenarioSqlStatsAsync(connStr);
+        Console.WriteLine($"  {name,-52} | {coldMs,5}ms | {median,5}ms | {min,4}ms | {max,4}ms | {roundTrips,8} | {execCount,8} | {logicalReads,10:N0} | {physicalReads,8:N0} | {topOp}");
     }
     catch (Exception ex)
     {
-        sw.Stop();
-        Console.WriteLine($"  [ERR] {name,-57} : {sw.ElapsedMilliseconds,7} ms ({ex.GetType().Name}: {ex.Message})");
+        Console.WriteLine($"  [ERR] {name,-46} : {ex.GetType().Name}: {ex.Message}");
+    }
+}
+
+static async Task<(long ExecCount, long LogicalReads, long PhysicalReads, string TopOp)> ReadScenarioSqlStatsAsync(string connStr)
+{
+    await using var conn = new SqlConnection(connStr);
+    await conn.OpenAsync();
+    await using var cmd = conn.CreateCommand();
+    cmd.CommandText = @"
+SELECT
+    ISNULL(SUM(qs.execution_count), 0) AS TotalExecs,
+    ISNULL(SUM(qs.total_logical_reads), 0) AS TotalLogicalReads,
+    ISNULL(SUM(qs.total_physical_reads), 0) AS TotalPhysicalReads,
+    (SELECT TOP 1 CAST(qp.query_plan AS NVARCHAR(MAX))
+     FROM sys.dm_exec_query_stats qs2
+     CROSS APPLY sys.dm_exec_sql_text(qs2.sql_handle) st2
+     CROSS APPLY sys.dm_exec_query_plan(qs2.plan_handle) qp
+     WHERE st2.text NOT LIKE '%dm_exec_%'
+       AND st2.text NOT LIKE '%SCOPED CONFIGURATION%'
+       AND (st2.text LIKE '%[Restaurant]%' OR st2.text LIKE '%[Catalog]%' OR st2.text LIKE '%[Inventory]%' OR st2.text LIKE '%[MasterData]%' OR st2.text LIKE '%[Identity]%')
+     ORDER BY qs2.total_logical_reads DESC) AS TopPlanXml
+FROM sys.dm_exec_query_stats qs
+CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) st
+WHERE st.text NOT LIKE '%dm_exec_%'
+  AND st.text NOT LIKE '%SCOPED CONFIGURATION%'
+  AND (st.text LIKE '%[Restaurant]%' OR st.text LIKE '%[Catalog]%' OR st.text LIKE '%[Inventory]%' OR st.text LIKE '%[MasterData]%' OR st.text LIKE '%[Identity]%');";
+
+    await using var reader = await cmd.ExecuteReaderAsync();
+    if (await reader.ReadAsync())
+    {
+        var execs = Convert.ToInt64(reader["TotalExecs"]);
+        var lReads = Convert.ToInt64(reader["TotalLogicalReads"]);
+        var pReads = Convert.ToInt64(reader["TotalPhysicalReads"]);
+        var planXml = reader["TopPlanXml"] as string;
+        var topOp = SummarizeTopPlanOp(planXml);
+        return (execs, lReads, pReads, topOp);
+    }
+    return (0, 0, 0, "N/A");
+}
+
+static string SummarizeTopPlanOp(string? planXml)
+{
+    if (string.IsNullOrWhiteSpace(planXml)) return "N/A";
+    try
+    {
+        var doc = XDocument.Parse(planXml);
+        XNamespace ns = "http://schemas.microsoft.com/sqlserver/2004/07/showplan";
+        var ops = doc.Descendants(ns + "RelOp")
+            .Select(el =>
+            {
+                var phys = el.Attribute("PhysicalOp")?.Value ?? "";
+                var obj = el.Descendants(ns + "Object").FirstOrDefault()?.Attribute("Table")?.Value ?? "";
+                return string.IsNullOrEmpty(obj) ? phys : $"{phys}({obj})";
+            })
+            .Where(s => s.Contains("Scan", StringComparison.OrdinalIgnoreCase) || s.Contains("Seek", StringComparison.OrdinalIgnoreCase))
+            .Distinct()
+            .Take(2);
+        var joined = string.Join(", ", ops);
+        return string.IsNullOrEmpty(joined) ? "PlanOK" : joined;
+    }
+    catch
+    {
+        return "PlanParseErr";
     }
 }
 
@@ -673,4 +774,36 @@ static Guid DeterministicGuid(int kind, int index)
     BitConverter.TryWriteBytes(bytes, kind);
     BitConverter.TryWriteBytes(bytes[4..], index);
     return new Guid(bytes);
+}
+
+sealed class EfCommandCounter : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
+{
+    private readonly IDisposable _subscription;
+    private readonly List<IDisposable> _inner = [];
+    private int _count;
+
+    public EfCommandCounter() => _subscription = DiagnosticListener.AllListeners.Subscribe(this);
+    public int Count => Volatile.Read(ref _count);
+    public void Reset() => Interlocked.Exchange(ref _count, 0);
+
+    public void OnNext(DiagnosticListener value)
+    {
+        if (value.Name == "Microsoft.EntityFrameworkCore")
+            _inner.Add(value.Subscribe(this));
+    }
+
+    public void OnNext(KeyValuePair<string, object?> value)
+    {
+        if (value.Key == "Microsoft.EntityFrameworkCore.Database.Command.CommandExecuting")
+            Interlocked.Increment(ref _count);
+    }
+
+    public void OnCompleted() { }
+    public void OnError(Exception error) { }
+
+    public void Dispose()
+    {
+        foreach (var d in _inner) d.Dispose();
+        _subscription.Dispose();
+    }
 }
