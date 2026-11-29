@@ -201,7 +201,9 @@ public sealed class DatabaseCommissioningTests
 
         try
         {
-            var asm = System.Reflection.Assembly.LoadFrom(targetDll);
+            var asm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a =>
+                string.Equals(a.GetName().Name, "Clovent.Installer.Provisioner", StringComparison.OrdinalIgnoreCase))
+                ?? System.Reflection.Assembly.LoadFrom(targetDll);
             var programType = asm.GetType("Clovent.Installer.Provisioner.Program", throwOnError: true)!;
             var mainMethod = programType.GetMethod("Main", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!;
 
