@@ -90,6 +90,94 @@ public sealed class ProductionCompositionGuaranteeTests
     }
 
     [Fact]
+    public async Task PreLoginStartupQueries_SucceedWithoutSession_WhileBusinessRequestsFailClosed()
+    {
+        var orgId = Clovent.Identity.Organizations.OrganizationId.New();
+        var tzId = Clovent.MasterData.TimeZones.TimeZoneEntryId.New();
+
+        var services = new ServiceCollection();
+        var config = new ConfigurationBuilder().Build();
+        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+        services.AddSingleton<IExecutionContextAccessor, ExecutionContextAccessor>();
+        services.AddScopeEnforcement();
+        Clovent.Identity.Application.DependencyInjection.ApplicationServiceCollectionExtensions.AddApplication(services, config);
+        Clovent.MasterData.Application.DependencyInjection.ApplicationServiceCollectionExtensions.AddApplication(services, config);
+        services.AddApplication(config);
+
+        services.AddSingleton<Clovent.MasterData.Currencies.ICurrencyRepository>(new StubCurrencyRepo());
+        services.AddSingleton<Clovent.Identity.Organizations.IOrganizationRepository>(new StubOrganizationRepo());
+        services.AddSingleton<Clovent.MasterData.Settings.IBusinessSettingsRepository>(new StubBusinessSettingsRepo(orgId, tzId));
+        services.AddSingleton<Clovent.MasterData.TimeZones.ITimeZoneRepository>(new StubTimeZoneRepo());
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+        var accessor = scope.ServiceProvider.GetRequiredService<IExecutionContextAccessor>();
+
+        Assert.Null(accessor.Current);
+
+        // 1. All 4 startup/display-loader queries succeed before login
+        var currencies = await mediator.Send(new Clovent.MasterData.Application.Currencies.Queries.ListCurrenciesQuery());
+        var orgs = await mediator.Send(new Clovent.Identity.Application.Organizations.Queries.ListOrganizationsQuery());
+        var settings = await mediator.Send(new Clovent.MasterData.Application.Settings.Queries.GetBusinessSettingsByOrganizationQuery(orgId.Value));
+        var tz = await mediator.Send(new Clovent.MasterData.Application.TimeZones.Queries.GetTimeZoneEntryByIdQuery(tzId.Value));
+
+        Assert.NotNull(currencies);
+        Assert.Single(orgs);
+        Assert.NotNull(settings);
+        Assert.NotNull(tz);
+
+        // 2. Normal business operations fail closed without authenticated scope
+        await Assert.ThrowsAsync<ScopeUnresolvedException>(() =>
+            mediator.Send(new VoidOrderCommand(Guid.NewGuid(), "Unauthenticated attempt")));
+        await Assert.ThrowsAsync<ScopeUnresolvedException>(() =>
+            mediator.Send(new Clovent.Restaurant.Application.DayClose.Commands.CloseBusinessDayCommand(
+                Guid.NewGuid(), DateOnly.FromDateTime(DateTime.UtcNow), Guid.NewGuid(), "Attacker")));
+    }
+
+    private sealed class StubCurrencyRepo : Clovent.MasterData.Currencies.ICurrencyRepository
+    {
+        public Task<Clovent.MasterData.Currencies.Currency?> GetByIdAsync(Clovent.MasterData.Currencies.CurrencyId id, CancellationToken ct = default) => Task.FromResult<Clovent.MasterData.Currencies.Currency?>(null);
+        public Task<Clovent.MasterData.Currencies.Currency?> GetByCodeAsync(Clovent.MasterData.Currencies.CurrencyCode code, CancellationToken ct = default) => Task.FromResult<Clovent.MasterData.Currencies.Currency?>(null);
+        public Task<IReadOnlyCollection<Clovent.MasterData.Currencies.Currency>> GetAllAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyCollection<Clovent.MasterData.Currencies.Currency>>([]);
+        public Task AddAsync(Clovent.MasterData.Currencies.Currency currency, CancellationToken ct = default) => Task.CompletedTask;
+    }
+
+    private sealed class StubOrganizationRepo : Clovent.Identity.Organizations.IOrganizationRepository
+    {
+        private readonly Clovent.Identity.Organizations.Organization _org = Clovent.Identity.Organizations.Organization.Create(
+            Clovent.Identity.Organizations.ValueObjects.OrganizationName.Create("Startup Test Org"));
+        public Task<Clovent.Identity.Organizations.Organization?> GetByIdAsync(Clovent.Identity.Organizations.OrganizationId id, CancellationToken ct = default) => Task.FromResult<Clovent.Identity.Organizations.Organization?>(_org);
+        public Task<IReadOnlyCollection<Clovent.Identity.Organizations.Organization>> GetAllAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyCollection<Clovent.Identity.Organizations.Organization>>([_org]);
+        public Task AddAsync(Clovent.Identity.Organizations.Organization org, CancellationToken ct = default) => Task.CompletedTask;
+    }
+
+    private sealed class StubBusinessSettingsRepo(Clovent.Identity.Organizations.OrganizationId orgId, Clovent.MasterData.TimeZones.TimeZoneEntryId tzId) : Clovent.MasterData.Settings.IBusinessSettingsRepository
+    {
+        private readonly Clovent.MasterData.Settings.BusinessSettings _settings = Clovent.MasterData.Settings.BusinessSettings.Create(
+            orgId,
+            Clovent.MasterData.Currencies.CurrencyId.New(),
+            Clovent.MasterData.Languages.LanguageId.New(),
+            tzId,
+            "yyyy-MM-dd");
+        public Task<Clovent.MasterData.Settings.BusinessSettings?> GetByIdAsync(Clovent.MasterData.Settings.BusinessSettingsId id, CancellationToken ct = default) => Task.FromResult<Clovent.MasterData.Settings.BusinessSettings?>(_settings);
+        public Task<Clovent.MasterData.Settings.BusinessSettings?> GetByOrganizationIdAsync(Clovent.Identity.Organizations.OrganizationId id, CancellationToken ct = default) => Task.FromResult<Clovent.MasterData.Settings.BusinessSettings?>(_settings);
+        public Task AddAsync(Clovent.MasterData.Settings.BusinessSettings settings, CancellationToken ct = default) => Task.CompletedTask;
+    }
+
+    private sealed class StubTimeZoneRepo : Clovent.MasterData.TimeZones.ITimeZoneRepository
+    {
+        private readonly Clovent.MasterData.TimeZones.TimeZoneEntry _tz = Clovent.MasterData.TimeZones.TimeZoneEntry.Create(
+            Clovent.MasterData.TimeZones.IanaId.Create("Asia/Karachi"),
+            "Pakistan Standard Time",
+            300);
+        public Task<Clovent.MasterData.TimeZones.TimeZoneEntry?> GetByIdAsync(Clovent.MasterData.TimeZones.TimeZoneEntryId id, CancellationToken ct = default) => Task.FromResult<Clovent.MasterData.TimeZones.TimeZoneEntry?>(_tz);
+        public Task<Clovent.MasterData.TimeZones.TimeZoneEntry?> GetByIanaIdAsync(Clovent.MasterData.TimeZones.IanaId ianaId, CancellationToken ct = default) => Task.FromResult<Clovent.MasterData.TimeZones.TimeZoneEntry?>(_tz);
+        public Task<IReadOnlyCollection<Clovent.MasterData.TimeZones.TimeZoneEntry>> GetAllAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyCollection<Clovent.MasterData.TimeZones.TimeZoneEntry>>([_tz]);
+        public Task AddAsync(Clovent.MasterData.TimeZones.TimeZoneEntry entry, CancellationToken ct = default) => Task.CompletedTask;
+    }
+
+    [Fact]
     public async Task CompleteOrderCommandHandler_OutboxProcessorWithoutOutboxRepository_FailsClosed()
     {
         var handler = new CompleteOrderCommandHandler(
