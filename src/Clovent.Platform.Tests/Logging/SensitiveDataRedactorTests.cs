@@ -53,4 +53,27 @@ public sealed class SensitiveDataRedactorTests
         Assert.Contains("ClientSecret=******", redacted);
         Assert.Contains("Normal operational context OrderNumber=ORD-1001 Total=42.50", redacted);
     }
+
+    [Fact]
+    public void Redact_MasksEncodedUrlCredentialsPaymentPinsCvvAndMalformedInputs()
+    {
+        var encodedUrl = "POST https://gw_svc:P%40ss%3A123%21@gateway.example/pay cashier_pin=4321 cvv=987 card_number=4111111111111111";
+        var redactedUrl = SensitiveDataRedactor.Redact(encodedUrl);
+
+        Assert.DoesNotContain("P%40ss%3A123%21", redactedUrl);
+        Assert.DoesNotContain("4321", redactedUrl);
+        Assert.DoesNotContain("987", redactedUrl);
+        Assert.DoesNotContain("4111111111111111", redactedUrl);
+        Assert.Contains("https://gw_svc:******@gateway.example/pay", redactedUrl);
+        Assert.Contains("cashier_pin=******", redactedUrl);
+        Assert.Contains("cvv=******", redactedUrl);
+        Assert.Contains("card_number=******", redactedUrl);
+
+        // Malformed inputs must never throw and must safely redact unterminated quotes
+        Assert.Equal(string.Empty, SensitiveDataRedactor.Redact(null));
+        Assert.Equal(string.Empty, SensitiveDataRedactor.Redact("   "));
+        var unterminated = SensitiveDataRedactor.Redact("Error Password=\"unclosedSecret Bearer ");
+        Assert.DoesNotContain("unclosedSecret", unterminated);
+        Assert.Contains("Password=******", unterminated);
+    }
 }

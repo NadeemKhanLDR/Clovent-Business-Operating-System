@@ -149,4 +149,27 @@ public sealed class FileLoggerProviderTests
         var ex = Record.Exception(() => provider.CreateLogger("Pos.Checkout").LogInformation("Order completed"));
         Assert.Null(ex);
     }
+
+    [Fact]
+    public void Write_NestedMultilineException_LogsAllInnerExceptionsRedacted()
+    {
+        using var temp = new TempDirectory();
+        string fileName;
+        using (var provider = new FileLoggerProvider(
+            new FileLoggerOptions { Directory = temp.Path }, TimeProvider.System))
+        {
+            var inner = new InvalidOperationException("Inner failure\nPassword=InnerSecret99!");
+            var outer = new Exception("Outer failure\nApiKey=OuterKey88!", inner);
+            provider.CreateLogger("Clovent.Test.Nested").LogError(outer, "Multiline\nBearer tok_multiline_123");
+            fileName = "clovent-" + DateTime.Now.ToString("yyyy-MM-dd") + ".log";
+        }
+
+        var content = File.ReadAllText(Path.Combine(temp.Path, fileName));
+        Assert.DoesNotContain("InnerSecret99!", content);
+        Assert.DoesNotContain("OuterKey88!", content);
+        Assert.DoesNotContain("tok_multiline_123", content);
+        Assert.Contains("Password=******", content);
+        Assert.Contains("ApiKey=******", content);
+        Assert.Contains("Bearer ******", content);
+    }
 }
