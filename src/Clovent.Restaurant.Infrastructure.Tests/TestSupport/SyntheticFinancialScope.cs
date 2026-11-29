@@ -1,3 +1,4 @@
+using Clovent.Platform.Execution;
 using Clovent.Restaurant.Application.Security;
 
 namespace Clovent.Restaurant.Infrastructure.Tests.TestSupport;
@@ -9,4 +10,19 @@ internal sealed class SyntheticFinancialScope : IFinancialCompanyScope
     public Task<Guid> AuthorizeOrderAsync(Guid order, Guid? branch, CancellationToken ct, Guid? shiftId = null, Guid? organizationId = null) => Task.FromResult(branch ?? Guid.Empty);
     public Task AuthorizeCollectionAsync(Guid customer, Guid? shift, CancellationToken ct) => Task.CompletedTask;
     public Task AuthorizeWarehouseAsync(Guid warehouse, CancellationToken ct) => Task.CompletedTask;
+}
+
+internal sealed class SyntheticInteractiveScopeProvider(Guid? branchId = null) : IInteractiveScopeProvider
+{
+    private IExecutionContext? _context = new PlatformExecutionContext
+    {
+        OrganizationId = Guid.NewGuid(),
+        CompanyId = Guid.NewGuid(),
+        BranchId = branchId ?? Guid.NewGuid(),
+        UserId = Guid.NewGuid()
+    };
+
+    public IExecutionContext? GetCurrentContext() => _context;
+    public void SetCurrentContext(IExecutionContext context) => _context = context;
+    public void Clear() => _context = null;
 }

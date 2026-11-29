@@ -141,6 +141,7 @@ public sealed class TransactionSerializationPipelineTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddSingleton<Clovent.Restaurant.Application.Security.IFinancialCompanyScope, Clovent.Restaurant.Infrastructure.Tests.TestSupport.SyntheticFinancialScope>();
+        services.AddSingleton<IInteractiveScopeProvider>(new Clovent.Restaurant.Infrastructure.Tests.TestSupport.SyntheticInteractiveScopeProvider());
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
