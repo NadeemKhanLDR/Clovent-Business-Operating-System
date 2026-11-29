@@ -361,7 +361,8 @@ public sealed class UpgradeAndMigrationRegressionTests
             var validator = new DatabaseSchemaCompatibilityValidator();
             var preCompat = await validator.ValidateCompatibilityAsync(cs);
             Assert.Equal(SchemaCompatibilityStatus.DatabaseTooOld, preCompat.Status);
-            Assert.Equal(9, preCompat.PendingMigrations.Count);
+            Assert.Equal(10, preCompat.PendingMigrations.Count);
+            Assert.Contains("20261128180000_AddRecipesTable", preCompat.PendingMigrations);
 
             var preSnapshot = await CaptureSnapshotAsync(cs);
             Assert.Equal(27, preSnapshot.TotalMigrations);
@@ -388,10 +389,10 @@ public sealed class UpgradeAndMigrationRegressionTests
             Assert.Empty(postCompat.UnknownMigrations);
 
             var postSnapshot = await CaptureSnapshotAsync(cs);
-            Assert.Equal(36, postSnapshot.TotalMigrations);
+            Assert.Equal(37, postSnapshot.TotalMigrations);
             Assert.True(postSnapshot.Customers >= preSnapshot.Customers, "All pre-upgrade customers must be preserved.");
             Assert.Equal(
-                preSnapshot with { TotalMigrations = 36, Customers = postSnapshot.Customers },
+                preSnapshot with { TotalMigrations = 37, Customers = postSnapshot.Customers },
                 postSnapshot);
 
             // Verify new 1.3.0 tables exist, seeded customers are intact, and legacy customer ownership was NOT invented
