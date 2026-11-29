@@ -128,6 +128,8 @@ partial class PaymentHistoryDialog
         root.Controls.Add(_paymentsGrid, 0, 1);
         root.Controls.Add(actionPanel, 0, 2);
 
+        AcceptButton = _closeButton;
+        CancelButton = _closeButton;
         Controls.Add(root);
     }
 

@@ -163,7 +163,22 @@ public partial class BaseForm : XtraUserControl
     {
         var hasContent = ToolbarFlow.Controls.Count > 0;
         ToolbarPanel.Visible = hasContent;
-        ToolbarPanel.Height = hasContent ? ToolbarFlow.Height + ToolbarFlow.Padding.Vertical : 0;
+        if (!hasContent)
+        {
+            if (ToolbarPanel.Height != 0)
+            {
+                ToolbarPanel.Height = 0;
+            }
+            return;
+        }
+
+        var availableWidth = Math.Max(1, ToolbarPanel.ClientSize.Width);
+        var preferredHeight = ToolbarFlow.GetPreferredSize(new Size(availableWidth, 0)).Height;
+        var targetHeight = preferredHeight + ToolbarPanel.Padding.Vertical;
+        if (ToolbarPanel.Height != targetHeight)
+        {
+            ToolbarPanel.Height = targetHeight;
+        }
     }
 
     /// <summary>Recenters the busy overlay's spinner/label whenever the overlay resizes - <c>Anchor=None</c> alone does not keep a control centered, it only means the control never tracks an edge.</summary>
