@@ -18,6 +18,7 @@ using Xunit.Abstractions;
 
 namespace Clovent.Restaurant.Application.Tests.Performance;
 
+[Trait("Category", "Performance")]
 public sealed class PosPerformanceBenchmarkTests(ITestOutputHelper output)
 {
     private static (double Avg, double P50, double P95, double P99, double Max, double Total) CalculatePercentiles(List<double> latenciesMs)

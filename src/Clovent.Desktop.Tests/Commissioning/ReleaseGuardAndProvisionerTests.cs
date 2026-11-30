@@ -12,14 +12,13 @@ public sealed class ReleaseGuardAndProvisionerTests
     [Fact]
     public void ProvisionerCli_UpgradeFlag_ParsesAndRejectsVerifyOnlyCombination()
     {
-        var repoRoot = GetRepoRoot();
-        var debugDll = Path.Combine(repoRoot, "tools", "Clovent.Installer.Provisioner", "bin", "Debug", "net10.0-windows", "win-x64", "Clovent.Installer.Provisioner.dll");
-        var releaseDll = Path.Combine(repoRoot, "tools", "Clovent.Installer.Provisioner", "bin", "Release", "net10.0-windows", "win-x64", "Clovent.Installer.Provisioner.dll");
-        var targetDll = File.Exists(debugDll) ? debugDll : releaseDll;
-        Assert.True(File.Exists(targetDll), $"Expected compiled provisioner assembly at '{debugDll}' or '{releaseDll}'.");
+        var targetDll = Clovent.Desktop.Tests.TestSupport.RepositoryPaths.ResolveProvisionerAssembly();
+        Assert.True(File.Exists(targetDll), $"Expected compiled provisioner assembly at '{targetDll}'.");
 
-        var asm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a =>
-            string.Equals(a.GetName().Name, "Clovent.Installer.Provisioner", StringComparison.OrdinalIgnoreCase))
+        var asm = System.Runtime.Loader.AssemblyLoadContext.Default.Assemblies
+            .Concat(AppDomain.CurrentDomain.GetAssemblies())
+            .FirstOrDefault(a =>
+                string.Equals(a.GetName().Name, "Clovent.Installer.Provisioner", StringComparison.OrdinalIgnoreCase))
             ?? Assembly.LoadFrom(targetDll);
         var programType = asm.GetType("Clovent.Installer.Provisioner.Program", throwOnError: true)!;
         var tryParse = programType.GetMethod("TryParseArguments", BindingFlags.Public | BindingFlags.Static)!;
@@ -109,7 +108,7 @@ public sealed class ReleaseGuardAndProvisionerTests
             psi.Environment["CBOS_SIGN_THUMBPRINT"] = string.Empty;
 
             using var proc = Process.Start(psi)!;
-            proc.WaitForExit(15000);
+            Assert.True(proc.WaitForExit(60000), "SignReleaseArtifacts.ps1 timed out after 60s.");
             Assert.Equal(1, proc.ExitCode);
         }
         finally
@@ -131,7 +130,7 @@ public sealed class ReleaseGuardAndProvisionerTests
         };
 
         using var proc = Process.Start(psi)!;
-        proc.WaitForExit(15000);
+        Assert.True(proc.WaitForExit(60000), "ScanReleasePackage.ps1 timed out after 60s.");
         return proc.ExitCode;
     }
 }

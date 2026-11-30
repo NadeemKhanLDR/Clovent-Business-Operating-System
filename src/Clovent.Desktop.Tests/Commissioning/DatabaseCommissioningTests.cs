@@ -201,14 +201,30 @@ public sealed class DatabaseCommissioningTests
 
         try
         {
-            var asm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a =>
-                string.Equals(a.GetName().Name, "Clovent.Installer.Provisioner", StringComparison.OrdinalIgnoreCase))
-                ?? System.Reflection.Assembly.LoadFrom(targetDll);
-            var programType = asm.GetType("Clovent.Installer.Provisioner.Program", throwOnError: true)!;
-            var mainMethod = programType.GetMethod("Main", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!;
+            var targetExe = Path.ChangeExtension(targetDll, ".exe");
+            var psi = File.Exists(targetExe)
+                ? new System.Diagnostics.ProcessStartInfo(targetExe)
+                : new System.Diagnostics.ProcessStartInfo("dotnet");
+            if (!File.Exists(targetExe))
+            {
+                psi.ArgumentList.Add(targetDll);
+            }
 
-            var exitCode = await (Task<int>)mainMethod.Invoke(null, [argsWithLog])!;
-            Assert.Equal(64, exitCode);
+            foreach (var arg in argsWithLog)
+            {
+                psi.ArgumentList.Add(arg);
+            }
+
+            psi.UseShellExecute = false;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            psi.CreateNoWindow = true;
+
+            using var process = System.Diagnostics.Process.Start(psi)
+                ?? throw new InvalidOperationException($"Failed to start Provisioner CLI process for '{targetDll}'.");
+            await process.WaitForExitAsync();
+
+            Assert.Equal(64, process.ExitCode);
             Assert.False(File.Exists(tempLogPath), "Provisioner must fail before creating log files or touching disk when arguments are invalid.");
         }
         finally
@@ -218,6 +234,19 @@ public sealed class DatabaseCommissioningTests
                 File.Delete(tempLogPath);
             }
         }
+    }
+
+    [Fact]
+    public async Task ProvisionerCli_InvalidArguments_SucceedsEvenWhenProvisionerAlreadyLoadedInProcess()
+    {
+        var targetDll = Clovent.Desktop.Tests.TestSupport.RepositoryPaths.ResolveProvisionerAssembly();
+        var loaded = System.Runtime.Loader.AssemblyLoadContext.Default.Assemblies
+            .Concat(AppDomain.CurrentDomain.GetAssemblies())
+            .FirstOrDefault(a => string.Equals(a.GetName().Name, "Clovent.Installer.Provisioner", StringComparison.OrdinalIgnoreCase))
+            ?? System.Reflection.Assembly.LoadFrom(targetDll);
+        Assert.NotNull(loaded);
+
+        await ProvisionerCli_InvalidArguments_FailsBeforeSideEffectsWithExitCode64("--unknown-flag");
     }
 
     [Fact]
