@@ -22,7 +22,8 @@ public interface IApprovalSigningKeyProvider
 
 /// <summary>
 /// Default CSPRNG-backed in-memory signing key provider with key rotation support.
-/// Never hardcodes key material.
+/// Never hardcodes key material. Intentionally scoped to the current process:
+/// tokens issued with this provider fail closed after a process restart or on another terminal.
 /// </summary>
 public sealed class EphemeralApprovalSigningKeyProvider : IApprovalSigningKeyProvider
 {
@@ -43,7 +44,13 @@ public sealed class EphemeralApprovalSigningKeyProvider : IApprovalSigningKeyPro
     public EphemeralApprovalSigningKeyProvider(string keyId, byte[]? keyBytes)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(keyId);
-        _currentKeyId = keyId.Trim();
+        var trimmedKeyId = keyId.Trim();
+        if (trimmedKeyId.Contains('|'))
+        {
+            throw new ArgumentException("KeyId cannot contain '|'.", nameof(keyId));
+        }
+
+        _currentKeyId = trimmedKeyId;
         _currentKey = keyBytes is { Length: > 0 } ? (byte[])keyBytes.Clone() : [];
         if (_currentKey.Length > 0)
         {
@@ -92,6 +99,12 @@ public sealed class EphemeralApprovalSigningKeyProvider : IApprovalSigningKeyPro
     public void RotateKey(string newKeyId, byte[]? newKeyBytes = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(newKeyId);
+        var trimmed = newKeyId.Trim();
+        if (trimmed.Contains('|'))
+        {
+            throw new ArgumentException("KeyId cannot contain '|'.", nameof(newKeyId));
+        }
+
         var keyBytes = newKeyBytes is not null ? (byte[])newKeyBytes.Clone() : RandomNumberGenerator.GetBytes(32);
         if (keyBytes.Length < 32)
         {
@@ -100,7 +113,6 @@ public sealed class EphemeralApprovalSigningKeyProvider : IApprovalSigningKeyPro
 
         lock (_gate)
         {
-            var trimmed = newKeyId.Trim();
             _keys[trimmed] = keyBytes;
             _currentKeyId = trimmed;
             _currentKey = keyBytes;
@@ -144,9 +156,13 @@ public interface IManagerApprovalTokenService
 public sealed class ManagerApprovalTokenService : IManagerApprovalTokenService
 {
     private static readonly TimeSpan DefaultLifetime = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan MaxLifetime = TimeSpan.FromHours(1);
+    private const int PruneThreshold = 256;
+
     private readonly IApprovalSigningKeyProvider _keyProvider;
     private readonly TimeProvider _timeProvider;
     private readonly ConcurrentDictionary<string, long> _consumedNonces = new(StringComparer.Ordinal);
+    private int _pruning;
 
     /// <summary>Initializes the service with a CSPRNG signing key provider and system time.</summary>
     public ManagerApprovalTokenService()
@@ -185,17 +201,27 @@ public sealed class ManagerApprovalTokenService : IManagerApprovalTokenService
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(featureCode);
+        if (featureCode.Contains('|'))
+        {
+            throw new ArgumentException("FeatureCode cannot contain '|'.", nameof(featureCode));
+        }
+
+        var effectiveLifetime = lifetime ?? DefaultLifetime;
+        if (effectiveLifetime <= TimeSpan.Zero || effectiveLifetime > MaxLifetime)
+        {
+            throw new ArgumentOutOfRangeException(nameof(lifetime), "Approval token lifetime must be positive and at most 1 hour.");
+        }
 
         var keyId = _keyProvider.CurrentKeyId;
         var key = _keyProvider.GetCurrentSigningKey();
-        if (string.IsNullOrWhiteSpace(keyId) || key.Length < 32)
+        if (string.IsNullOrWhiteSpace(keyId) || keyId.Contains('|') || key.Length < 32)
         {
             throw new InvalidOperationException("Approval token signing key is not configured or insufficient.");
         }
 
         var now = _timeProvider.GetUtcNow();
         var issuedTicks = now.UtcTicks;
-        var expiresTicks = now.Add(lifetime ?? DefaultLifetime).UtcTicks;
+        var expiresTicks = now.Add(effectiveLifetime).UtcTicks;
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
         var payload = $"{keyId}|{requestingUserId:N}|{managerUserId:N}|{featureCode.Trim().ToLowerInvariant()}|{targetEntityId:N}|{issuedTicks}|{expiresTicks}|{nonce}";
         var sig = ComputeSignature(key.Span, payload);
@@ -286,17 +312,29 @@ public sealed class ManagerApprovalTokenService : IManagerApprovalTokenService
 
     private void PruneExpiredNonces(long nowTicks)
     {
-        if (_consumedNonces.Count < 256)
+        if (_consumedNonces.Count < PruneThreshold)
         {
             return;
         }
 
-        foreach (var kvp in _consumedNonces)
+        if (Interlocked.CompareExchange(ref _pruning, 1, 0) != 0)
         {
-            if (kvp.Value < nowTicks)
+            return;
+        }
+
+        try
+        {
+            foreach (var kvp in _consumedNonces)
             {
-                _consumedNonces.TryRemove(kvp.Key, out _);
+                if (kvp.Value < nowTicks)
+                {
+                    _consumedNonces.TryRemove(new KeyValuePair<string, long>(kvp.Key, kvp.Value));
+                }
             }
+        }
+        finally
+        {
+            Volatile.Write(ref _pruning, 0);
         }
     }
 

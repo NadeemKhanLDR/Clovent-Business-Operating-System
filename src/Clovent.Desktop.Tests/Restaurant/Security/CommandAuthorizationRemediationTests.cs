@@ -351,4 +351,201 @@ public sealed class CommandAuthorizationRemediationTests
             Assert.Equal(branch1.Id.Value, dayClose.BranchId);
         }
     }
+
+    [Fact]
+    public async Task ApprovalToken_HandlerLevel_TargetOperationReuseAndPermissionInvariants_Enforced()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+
+        var services = new ServiceCollection();
+        services.AddDbContext<IdentityDbContext>(o => o.UseSqlite(connection));
+        services.AddDbContext<MasterDataDbContext>(o => o.UseSqlite(connection));
+        services.AddDbContext<CatalogDbContext>(o => o.UseSqlite(connection));
+        services.AddDbContext<InventoryDbContext>(o => o.UseSqlite(connection));
+        services.AddDbContext<RestaurantDbContext>(o => o.UseSqlite(connection).ReplaceService<IModelCustomizer, SqliteDateTimeOffsetCustomizer>());
+
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IRoleRepository, RoleRepository>();
+        services.AddScoped<IPermissionRepository, PermissionRepository>();
+        services.AddScoped<IOrganizationRepository, OrganizationRepository>();
+        services.AddScoped<ICompanyRepository, CompanyRepository>();
+        services.AddScoped<IBranchRepository, BranchRepository>();
+        services.AddMemoryCache();
+        services.AddSingleton<IPermissionCache, MemoryPermissionCache>();
+        services.AddSingleton<IAuthorizationPolicyProvider, AuthorizationPolicyProvider>();
+        services.AddScoped<IAuthorizationService, AuthorizationService>();
+        services.AddScoped<IFeatureAuthorizationPolicy, FeatureAuthorizationPolicy>();
+
+        services.AddScoped<ICurrencyRepository, CurrencyRepository>();
+        services.AddScoped<IWarehouseRepository, WarehouseRepository>();
+        services.AddScoped<IProductCategoryRepository, ProductCategoryRepository>();
+        services.AddScoped<IUnitOfMeasureRepository, UnitOfMeasureRepository>();
+        services.AddScoped<ITaxProfileRepository, TaxProfileRepository>();
+        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IProductVariantRepository, ProductVariantRepository>();
+        services.AddScoped<IProductPriceRepository, ProductPriceRepository>();
+        services.AddScoped<Clovent.Catalog.Application.TaxProfiles.Services.ITaxProfileResolver, Clovent.Catalog.Application.TaxProfiles.Services.TaxProfileResolver>();
+
+        services.AddScoped<IWarehouseStockRepository, WarehouseStockRepository>();
+        services.AddScoped<IInventoryTransactionRepository, InventoryTransactionRepository>();
+        services.AddScoped<IStockAdjustmentRepository, StockAdjustmentRepository>();
+
+        services.AddScoped<IDiningAreaRepository, DiningAreaRepository>();
+        services.AddScoped<ITableRepository, TableRepository>();
+        services.AddScoped<IOrderRepository, OrderRepository>();
+        services.AddScoped<IOrderLineRepository, OrderLineRepository>();
+        services.AddScoped<IPaymentRepository, PaymentRepository>();
+        services.AddScoped<IPaymentMethodRepository, PaymentMethodRepository>();
+        services.AddScoped<IDiscountRepository, DiscountRepository>();
+        services.AddScoped<IServiceChargeRepository, ServiceChargeRepository>();
+        services.AddScoped<IKitchenTicketRepository, KitchenTicketRepository>();
+        services.AddScoped<IDailySalesSequenceRepository, DailySalesSequenceRepository>();
+        services.AddScoped<IOrderNumberSequenceRepository, OrderNumberSequenceRepository>();
+        services.AddScoped<ICustomerRepository, CustomerRepository>();
+        services.AddScoped<ICustomerLedgerEntryRepository, CustomerLedgerEntryRepository>();
+        services.AddScoped<ICustomerPaymentAllocationRepository, CustomerPaymentAllocationRepository>();
+        services.AddScoped<IShiftRepository, ShiftRepository>();
+        services.AddScoped<IRefundRepository, RefundRepository>();
+        services.AddScoped<IBusinessDayCloseRepository, BusinessDayCloseRepository>();
+        services.AddScoped<IActivityLogEntryRepository, ActivityLogEntryRepository>();
+
+        services.AddSingleton<Clovent.Restaurant.Application.Shifts.Services.IBusinessDateProvider, Clovent.Restaurant.Application.Shifts.Services.BusinessDateProvider>();
+        services.AddSingleton<IExecutionContextAccessor, ExecutionContextAccessor>();
+        services.AddSingleton<IApprovalSigningKeyProvider, EphemeralApprovalSigningKeyProvider>();
+        services.AddSingleton<IManagerApprovalTokenService, ManagerApprovalTokenService>();
+        services.AddScoped<IOrderScopeValidator, OrderScopeValidator>();
+        services.AddScoped<IFinancialCompanyScope, FinancialCompanyScope>();
+
+        services.AddScoped<Clovent.Identity.Application.IUnitOfWork, Clovent.Identity.Infrastructure.Persistence.UnitOfWork>();
+        services.AddScoped<Clovent.MasterData.Application.IUnitOfWork, Clovent.MasterData.Infrastructure.Persistence.UnitOfWork>();
+        services.AddScoped<Clovent.Catalog.Application.IUnitOfWork, Clovent.Catalog.Infrastructure.Persistence.UnitOfWork>();
+        services.AddScoped<Clovent.Inventory.Application.IUnitOfWork, Clovent.Inventory.Infrastructure.Persistence.UnitOfWork>();
+        services.AddScoped<Clovent.Restaurant.Application.IUnitOfWork, Clovent.Restaurant.Infrastructure.Persistence.UnitOfWork>();
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(Clovent.Identity.Infrastructure.Persistence.UnitOfWorkBehavior<,>));
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(Clovent.MasterData.Infrastructure.Persistence.UnitOfWorkBehavior<,>));
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(Clovent.Catalog.Infrastructure.Persistence.UnitOfWorkBehavior<,>));
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(Clovent.Inventory.Infrastructure.Persistence.UnitOfWorkBehavior<,>));
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(Clovent.Restaurant.Infrastructure.Persistence.UnitOfWorkBehavior<,>));
+
+        services.AddMediatR(cfg => cfg.RegisterServicesFromAssemblies(
+            typeof(AuthorizationService).Assembly,
+            typeof(Clovent.MasterData.Application.DependencyInjection.ApplicationServiceCollectionExtensions).Assembly,
+            typeof(Clovent.Catalog.Application.DependencyInjection.ApplicationServiceCollectionExtensions).Assembly,
+            typeof(Clovent.Inventory.Application.DependencyInjection.ApplicationServiceCollectionExtensions).Assembly,
+            typeof(Clovent.Restaurant.Application.DependencyInjection.ApplicationServiceCollectionExtensions).Assembly));
+
+        await using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var sp = scope.ServiceProvider;
+
+        var restDb = sp.GetRequiredService<RestaurantDbContext>();
+        var idDb = sp.GetRequiredService<IdentityDbContext>();
+        var mdDb = sp.GetRequiredService<MasterDataDbContext>();
+        var catDb = sp.GetRequiredService<CatalogDbContext>();
+        var invDb = sp.GetRequiredService<InventoryDbContext>();
+
+        await restDb.Database.EnsureCreatedAsync();
+        await idDb.Database.ExecuteSqlRawAsync(idDb.Database.GenerateCreateScript());
+        await mdDb.Database.ExecuteSqlRawAsync(mdDb.Database.GenerateCreateScript());
+        await catDb.Database.ExecuteSqlRawAsync(catDb.Database.GenerateCreateScript());
+        await invDb.Database.ExecuteSqlRawAsync(invDb.Database.GenerateCreateScript());
+
+        var org = Organization.Create(OrganizationName.Create("Org2"));
+        var company = Company.Create(org.Id, CompanyName.Create("Co2"));
+        var branch1 = Branch.Create(company.Id, BranchName.Create("Branch 1"));
+        await idDb.Organizations.AddAsync(org);
+        await idDb.Companies.AddAsync(company);
+        await idDb.Branches.AddAsync(branch1);
+
+        var posOnlyRole = Role.Create(RoleName.Create("FloorManager"));
+        foreach (var code in new[] { "feature.pos.discount", "feature.pos.void" })
+        {
+            var perm = Permission.Create(PermissionCode.Create(code), code);
+            await idDb.Permissions.AddAsync(perm);
+            posOnlyRole.AddPermission(perm.Id);
+        }
+        var cashierRole = Role.Create(RoleName.Create("Cashier"));
+        await idDb.Roles.AddRangeAsync(posOnlyRole, cashierRole);
+
+        var floorManager = User.Create(Email.Create("fm@co.pk"), UserName.Create("floormgr"), DisplayName.Create("Floor Manager"));
+        floorManager.Activate();
+        floorManager.AssignRole(posOnlyRole.Id);
+
+        var cashier1 = User.Create(Email.Create("c1@co.pk"), UserName.Create("cashier1"), DisplayName.Create("Cashier 1"));
+        cashier1.Activate();
+        cashier1.AssignRole(cashierRole.Id);
+
+        var cashier2 = User.Create(Email.Create("c2@co.pk"), UserName.Create("cashier2"), DisplayName.Create("Cashier 2"));
+        cashier2.Activate();
+        cashier2.AssignRole(cashierRole.Id);
+        await idDb.Users.AddRangeAsync(floorManager, cashier1, cashier2);
+        await idDb.SaveChangesAsync();
+
+        var currency = Currency.Create(CurrencyCode.Create("PKR"), "PKR", "Rs", 2);
+        var warehouse1 = Warehouse.Create(branch1.Id, WarehouseName.Create("WH1"), EntityCode.Create("WH-1"));
+        await mdDb.Currencies.AddAsync(currency);
+        await mdDb.Warehouses.AddAsync(warehouse1);
+        await mdDb.SaveChangesAsync();
+
+        var uom = UnitOfMeasure.Create(UnitOfMeasureCode.Create("PCS"), "Piece");
+        var prod = Product.Create(ProductName.Create("Burger"), Sku.Create("BRG"), uom.Id, TaxConfiguration.None);
+        var variant = ProductVariant.Create(prod.Id, VariantName.Create("Reg"), Sku.Create("BRG-REG"), uom.Id);
+        var price = ProductPrice.Create(variant.Id, PriceType.Selling, 500m, currency.Id);
+        await catDb.UnitsOfMeasure.AddAsync(uom);
+        await catDb.Products.AddAsync(prod);
+        await catDb.ProductVariants.AddAsync(variant);
+        await catDb.ProductPrices.AddAsync(price);
+        await catDb.SaveChangesAsync();
+
+        var mediator = sp.GetRequiredService<IMediator>();
+        var accessor = sp.GetRequiredService<IExecutionContextAccessor>();
+        var tokenService = sp.GetRequiredService<IManagerApprovalTokenService>();
+
+        using var c1Scope = accessor.BeginScope(new TestExecutionContext(cashier1.Id.Value, org.Id.Value, company.Id.Value, branch1.Id.Value));
+        await mediator.Send(new OpenOrReceiveStockCommand(warehouse1.Id.Value, variant.Id.Value, 10m, "Init"));
+        var order1 = await mediator.Send(new CreateOrderCommand(OrderType.TakeAway, warehouse1.Id.Value));
+        await mediator.Send(new AddOrderLineCommand(order1.OrderId, variant.Id.Value, 2m));
+        var order2 = await mediator.Send(new CreateOrderCommand(OrderType.TakeAway, warehouse1.Id.Value));
+        await mediator.Send(new AddOrderLineCommand(order2.OrderId, variant.Id.Value, 2m));
+        var adj = await mediator.Send(new CreateStockAdjustmentCommand(warehouse1.Id.Value, variant.Id.Value, StockAdjustmentType.Decrease, 1m, "Waste"));
+
+        // 1. Token bound to order1 cannot authorize order2; token for pos.discount cannot authorize pos.void
+        var discTokenOrder1 = tokenService.IssueApprovalToken(cashier1.Id.Value, floorManager.Id.Value, "pos.discount", order1.OrderId);
+        await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+            mediator.Send(new ApplyDiscountToOrderCommand(
+                order2.OrderId, DiscountType.Percentage, 10m, "CrossOrder",
+                ApprovingUserId: floorManager.Id.Value, UserId: cashier1.Id.Value, ApprovalToken: discTokenOrder1)));
+        await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+            mediator.Send(new VoidOrderCommand(
+                order1.OrderId, "CrossOp",
+                ApprovingUserId: floorManager.Id.Value, UserId: cashier1.Id.Value, ApprovalToken: discTokenOrder1)));
+
+        // 2. Token issued for cashier1 cannot be transferred to cashier2
+        using (accessor.BeginScope(new TestExecutionContext(cashier2.Id.Value, org.Id.Value, company.Id.Value, branch1.Id.Value)))
+        {
+            await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+                mediator.Send(new ApplyDiscountToOrderCommand(
+                    order1.OrderId, DiscountType.Percentage, 10m, "WrongCashier",
+                    ApprovingUserId: floorManager.Id.Value, UserId: cashier2.Id.Value, ApprovalToken: discTokenOrder1)));
+        }
+
+        // 3. Legitimate consumption succeeds once, then replay is rejected
+        var appliedDisc = await mediator.Send(new ApplyDiscountToOrderCommand(
+            order1.OrderId, DiscountType.Percentage, 10m, "ValidOnce",
+            ApprovingUserId: floorManager.Id.Value, UserId: cashier1.Id.Value, ApprovalToken: discTokenOrder1));
+        Assert.Equal(10m, appliedDisc.Value);
+
+        await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+            mediator.Send(new ApplyDiscountToOrderCommand(
+                order1.OrderId, DiscountType.Percentage, 5m, "Replay",
+                ApprovingUserId: floorManager.Id.Value, UserId: cashier1.Id.Value, ApprovalToken: discTokenOrder1)));
+
+        // 4. Manager without stockadjustments.apply permission cannot approve ApplyStockAdjustmentCommand even with a token
+        var adjTokenWithoutPerm = tokenService.IssueApprovalToken(cashier1.Id.Value, floorManager.Id.Value, "stockadjustments.apply", adj.StockAdjustmentId);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            mediator.Send(new ApplyStockAdjustmentCommand(
+                adj.StockAdjustmentId, UserId: cashier1.Id.Value,
+                ApprovingUserId: floorManager.Id.Value, ApprovalToken: adjTokenWithoutPerm)));
+    }
 }
