@@ -587,6 +587,84 @@ public sealed class CriticalScreenRegressionAndAccessibilityTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SupportDiagnosticsForm_RefreshCompletesOnUiThreadOrSkipsDisposedControls(bool disposeWhileRefreshing)
+    {
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? failure = null;
+        var sta = new Thread(() =>
+        {
+            try
+            {
+                ExerciseDiagnosticsRefresh(disposeWhileRefreshing);
+            }
+            catch (Exception ex)
+            {
+                failure = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex);
+            }
+        }) { IsBackground = true };
+
+        sta.SetApartmentState(ApartmentState.STA);
+        sta.Start();
+        Assert.True(sta.Join(TimeSpan.FromSeconds(15)), "Diagnostics refresh test timed out.");
+        failure?.Throw();
+    }
+
+    private static void ExerciseDiagnosticsRefresh(bool disposeWhileRefreshing)
+    {
+        var report = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ownerThread = Environment.CurrentManagedThreadId;
+        var collectionThread = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var form = new SupportDiagnosticsForm((_, _) =>
+        {
+            collectionThread.SetResult(Environment.CurrentManagedThreadId);
+            return report.Task;
+        });
+        var memo = GetField<MemoEdit>(form, "memoDiagnostics");
+        var refreshButton = GetField<SimpleButton>(form, "btnRefresh");
+        _ = form.Handle;
+        _ = memo.Handle;
+        var updateThread = (int?)null;
+        memo.TextChanged += (_, _) => updateThread = Environment.CurrentManagedThreadId;
+
+        var refresh = Task.Run(form.RefreshDiagnosticsAsync);
+        PumpMessagesUntilCompleted(collectionThread.Task);
+        Assert.Equal(ownerThread, collectionThread.Task.GetAwaiter().GetResult());
+        Assert.False(refreshButton.Enabled);
+
+        if (disposeWhileRefreshing)
+        {
+            form.Dispose();
+        }
+
+        report.SetResult("Synthetic diagnostics report");
+        PumpMessagesUntilCompleted(refresh);
+        refresh.GetAwaiter().GetResult();
+
+        if (disposeWhileRefreshing)
+        {
+            Assert.Null(updateThread);
+            return;
+        }
+
+        Assert.Equal(ownerThread, updateThread);
+        Assert.Equal("Synthetic diagnostics report", memo.Text);
+        Assert.True(refreshButton.Enabled);
+    }
+
+    private static void PumpMessagesUntilCompleted(Task task)
+    {
+        var timeout = System.Diagnostics.Stopwatch.StartNew();
+        while (!task.IsCompleted && timeout.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            Application.DoEvents();
+            Thread.Sleep(10);
+        }
+
+        Assert.True(task.IsCompleted, "Timed out while waiting for the diagnostics refresh.");
+    }
+
     [Fact]
     public async Task HoldOrdersView_PermissionGating_DisablesActionsWhenUnauthorized()
     {

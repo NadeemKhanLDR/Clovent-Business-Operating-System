@@ -14,11 +14,21 @@ public partial class SupportDiagnosticsForm : XtraForm
         circuitBreakerRegistry: Clovent.Desktop.Program.Services?.GetService(typeof(Clovent.Platform.CircuitBreakers.ICircuitBreakerRegistry)) as Clovent.Platform.CircuitBreakers.ICircuitBreakerRegistry,
         printQuarantineStore: Clovent.Desktop.Program.Services?.GetService(typeof(Clovent.Platform.Printing.IPrintJobQuarantineStore)) as Clovent.Platform.Printing.IPrintJobQuarantineStore);
 
+    private readonly Func<int, CancellationToken, Task<string>> _buildDiagnosticsReportAsync;
+    private readonly CancellationTokenSource _refreshLifetime = new();
+    private readonly CancellationToken _refreshCancellation;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="SupportDiagnosticsForm"/> class.
     /// </summary>
-    public SupportDiagnosticsForm()
+    public SupportDiagnosticsForm() : this(null)
     {
+    }
+
+    internal SupportDiagnosticsForm(Func<int, CancellationToken, Task<string>>? buildDiagnosticsReportAsync)
+    {
+        _refreshCancellation = _refreshLifetime.Token;
+        _buildDiagnosticsReportAsync = buildDiagnosticsReportAsync ?? _diagnosticsService.BuildDiagnosticsReportAsync;
         InitializeComponent();
 
         if (DesignMode || System.ComponentModel.LicenseManager.UsageMode == System.ComponentModel.LicenseUsageMode.Designtime)
@@ -132,21 +142,57 @@ public partial class SupportDiagnosticsForm : XtraForm
     /// </summary>
     public async Task RefreshDiagnosticsAsync()
     {
+        if (!CanUpdateDiagnostics)
+        {
+            return;
+        }
+
+        try
+        {
+            if (InvokeRequired)
+            {
+                await InvokeAsync(RefreshDiagnosticsOnUiThreadAsync, _refreshCancellation);
+                return;
+            }
+
+            await RefreshDiagnosticsOnUiThreadAsync(_refreshCancellation);
+        }
+        catch (OperationCanceledException) when (_refreshCancellation.IsCancellationRequested)
+        {
+            // The form closed while the refresh was pending.
+        }
+        catch (InvalidOperationException) when (!CanUpdateDiagnostics)
+        {
+            // The handle was destroyed before the refresh could be marshaled.
+        }
+    }
+
+    private bool CanUpdateDiagnostics =>
+        !IsDisposed && !Disposing && IsHandleCreated && !_refreshCancellation.IsCancellationRequested;
+
+    private async ValueTask RefreshDiagnosticsOnUiThreadAsync(CancellationToken cancellationToken)
+    {
+        if (!CanUpdateDiagnostics || btnRefresh.IsDisposed)
+        {
+            return;
+        }
+
         btnRefresh.Enabled = false;
         try
         {
-            var report = await _diagnosticsService.BuildDiagnosticsReportAsync(DeviceDpi);
-            if (IsDisposed || Disposing || memoDiagnostics.IsDisposed)
+            var report = await _buildDiagnosticsReportAsync(DeviceDpi, cancellationToken);
+            if (!CanUpdateDiagnostics || memoDiagnostics.IsDisposed || !memoDiagnostics.IsHandleCreated)
             {
                 return;
             }
+
             memoDiagnostics.Text = report;
             memoDiagnostics.SelectionStart = 0;
             memoDiagnostics.SelectionLength = 0;
         }
         finally
         {
-            if (!IsDisposed && !Disposing && !btnRefresh.IsDisposed)
+            if (CanUpdateDiagnostics && !btnRefresh.IsDisposed)
             {
                 btnRefresh.Enabled = true;
             }

@@ -7,9 +7,11 @@ partial class SupportDiagnosticsForm
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
-        if (disposing && (components != null))
+        if (disposing && !_refreshCancellation.IsCancellationRequested)
         {
-            components.Dispose();
+            _refreshLifetime.Cancel();
+            _refreshLifetime.Dispose();
+            components?.Dispose();
         }
         base.Dispose(disposing);
     }
