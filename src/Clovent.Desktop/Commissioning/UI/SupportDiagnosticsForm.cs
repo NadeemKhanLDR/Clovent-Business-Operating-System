@@ -136,13 +136,20 @@ public partial class SupportDiagnosticsForm : XtraForm
         try
         {
             var report = await _diagnosticsService.BuildDiagnosticsReportAsync(DeviceDpi);
+            if (IsDisposed || Disposing || memoDiagnostics.IsDisposed)
+            {
+                return;
+            }
             memoDiagnostics.Text = report;
             memoDiagnostics.SelectionStart = 0;
             memoDiagnostics.SelectionLength = 0;
         }
         finally
         {
-            btnRefresh.Enabled = true;
+            if (!IsDisposed && !Disposing && !btnRefresh.IsDisposed)
+            {
+                btnRefresh.Enabled = true;
+            }
         }
     }
 }

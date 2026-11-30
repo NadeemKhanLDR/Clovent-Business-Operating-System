@@ -371,8 +371,8 @@ public sealed class CriticalScreenRegressionAndAccessibilityTests
 
         Assert.NotNull(dialog.AcceptButton);
         Assert.NotNull(dialog.CancelButton);
-        Assert.True(dialog.MinimumSize.Width >= 460, $"Expected MinimumSize.Width >= 460, got {dialog.MinimumSize.Width}");
-        Assert.True(dialog.MinimumSize.Height >= 400, $"Expected MinimumSize.Height >= 400, got {dialog.MinimumSize.Height}");
+        Assert.True(dialog.MinimumSize.Width >= 540, $"Expected MinimumSize.Width >= 540, got {dialog.MinimumSize.Width}");
+        Assert.True(dialog.MinimumSize.Height >= 480, $"Expected MinimumSize.Height >= 480, got {dialog.MinimumSize.Height}");
 
         var txtServer = GetField<TextEdit>(dialog, "txtServer");
         var btnCancel = GetField<SimpleButton>(dialog, "btnCancel");
