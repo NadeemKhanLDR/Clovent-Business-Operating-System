@@ -1,3 +1,7 @@
+using Clovent.Identity.Application.Authorization;
+using Clovent.Platform.Execution;
+using Clovent.Restaurant.Payments;
+using Clovent.Restaurant.PaymentMethods;
 using Clovent.Catalog.Application.Prices.Dtos;
 using Clovent.Catalog.Application.Prices.Queries;
 using Clovent.Catalog.Application.Products.Dtos;
@@ -78,22 +82,85 @@ public class OrderLineHandlerTests
         Assert.False(unvoided.IsVoided);
     }
 
-    [Fact]
-    public async Task RemoveOrderLineCommandHandler_DetachesFromOrderAndVoids()
+    [Theory]
+    [InlineData("direct")]
+    [InlineData("manager")]
+    [InlineData("forged")]
+    [InlineData("void token")]
+    [InlineData("no actor")]
+    [InlineData("no policy")]
+    [InlineData("foreign order")]
+    [InlineData("overpaid")]
+    public async Task RemoveOrderLineCommandHandler_VerifiesAuthorizationAndPreservesFinancialState(string mode)
     {
-        var orderRepository = new FakeOrderRepository();
-        var orderLineRepository = new FakeOrderLineRepository();
+        var orders = new FakeOrderRepository();
+        var lines = new FakeOrderLineRepository();
+        var payments = new FakePaymentRepository();
+        var audit = new FakeActivityLogEntryRepository();
+        var feature = VoidOrderLineCommand.Feature;
+        var manager = Guid.NewGuid();
+        var actor = mode == "direct" ? manager : Guid.NewGuid();
+        var context = new ExecutionContextAccessor();
+        using var session = mode == "no actor" ? null : context.BeginScope(new PlatformExecutionContext { UserId = actor });
+        var tokens = new ManagerApprovalTokenService();
+        var policy = mode == "no policy" ? null : new RemoveLineFeaturePolicy(manager);
         var order = Order.Create(OrderType.TakeAway, MasterData.Warehouses.WarehouseId.New());
         var line = OrderLine.Create(order.Id, Clovent.Catalog.Variants.ProductVariantId.New(), 1, 5m, 0, false);
         order.AddOrderLine(line.Id);
-        orderRepository.Add(order);
-        orderLineRepository.Add(line);
+        orders.Add(order);
+        lines.Add(line);
+        if (mode == "overpaid")
+        {
+            var payment = Payment.Create(order.Id, PaymentMethodId.New(), 5m);
+            order.RecordPayment(payment.Id);
+            await payments.AddAsync(payment);
+        }
 
-        var result = await new RemoveOrderLineCommandHandler(orderRepository, orderLineRepository)
-            .Handle(new RemoveOrderLineCommand(order.Id.Value, line.Id.Value), CancellationToken.None);
+        var handler = new RemoveOrderLineCommandHandler(
+            orders, lines, payments, new FakeDiscountRepository(), new FakeServiceChargeRepository(), audit,
+            featureAuthorizationPolicy: policy, executionContextAccessor: context, approvalTokenService: tokens);
+        var requestedOrder = mode == "foreign order" ? Guid.NewGuid() : order.Id.Value;
+        var target = mode == "void token" ? line.Id.Value : RemoveOrderLineCommand.GetApprovalTarget(requestedOrder, line.Id.Value);
+        RemoveOrderLineCommand Command() => new(requestedOrder, line.Id.Value,
+            mode == "direct" ? null : manager,
+            mode is "direct" or "forged" ? null : tokens.IssueApprovalToken(actor, manager, feature, target));
 
-        Assert.True(result.IsVoided);
-        Assert.DoesNotContain(line.Id, order.OrderLineIds);
+        if (mode is "direct" or "manager")
+        {
+            var first = Command();
+            var result = await handler.Handle(first, CancellationToken.None);
+            if (mode == "manager")
+                await Assert.ThrowsAsync<RestaurantDomainException>(() => handler.Handle(first, CancellationToken.None));
+            Assert.True(result.IsVoided);
+            Assert.DoesNotContain(line.Id, order.OrderLineIds);
+            Assert.True((await handler.Handle(Command(), CancellationToken.None)).IsVoided);
+            var entry = Assert.Single(audit.GetAll());
+            Assert.Equal("OrderLineVoided", entry.Action);
+            Assert.Equal(actor.ToString(), entry.PerformedBy);
+            if (mode == "manager")
+                Assert.Contains($"Approved by user {manager}", entry.Details);
+
+            await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+                new UnvoidOrderLineCommandHandler(lines, orders).Handle(new UnvoidOrderLineCommand(line.Id.Value), CancellationToken.None));
+        }
+        else
+        {
+            if (mode == "overpaid")
+                await Assert.ThrowsAsync<InvalidOperationException>(() => handler.Handle(Command(), CancellationToken.None));
+            else
+                await Assert.ThrowsAsync<RestaurantDomainException>(() => handler.Handle(Command(), CancellationToken.None));
+            Assert.False(line.IsVoided);
+            Assert.Contains(line.Id, order.OrderLineIds);
+            Assert.Empty(audit.GetAll());
+            if (mode == "overpaid")
+                Assert.Equal(5m, Assert.Single(await payments.GetByOrderIdAsync(order.Id)).Amount);
+        }
+    }
+
+    private sealed class RemoveLineFeaturePolicy(Guid manager) : IFeatureAuthorizationPolicy
+    {
+        public Task<bool> CanUseFeatureAsync(Guid userId, string featureCode, CancellationToken cancellationToken) =>
+            Task.FromResult(userId == manager && featureCode == VoidOrderLineCommand.Feature);
     }
 
     [Fact]

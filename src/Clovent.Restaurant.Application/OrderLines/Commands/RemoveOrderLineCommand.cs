@@ -1,60 +1,75 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Clovent.Identity.Application.Authorization;
+using Clovent.Platform.Execution;
+using Clovent.Restaurant.ActivityLogs;
+using Clovent.Restaurant.Application.Discounts.Dtos;
 using Clovent.Restaurant.Application.OrderLines.Dtos;
+using Clovent.Restaurant.Application.Orders;
+using Clovent.Restaurant.Application.Payments.Dtos;
+using Clovent.Restaurant.Application.Security;
+using Clovent.Restaurant.Application.ServiceCharges.Dtos;
+using Clovent.Restaurant.Discounts;
 using Clovent.Restaurant.KitchenTickets;
 using Clovent.Restaurant.OrderLines;
 using Clovent.Restaurant.Orders;
+using Clovent.Restaurant.Payments;
+using Clovent.Restaurant.ServiceCharges;
 using MediatR;
 
 namespace Clovent.Restaurant.Application.OrderLines.Commands;
 
-/// <summary>
-/// Removes a mistakenly-added line from an order: detaches it from the
-/// order's tracked line list (<see cref="Order.RemoveOrderLine"/>) and
-/// voids it (<see cref="OrderLine.Void"/>) so it is excluded
-/// from totals - the line record itself is kept, never deleted, for audit
-/// history.
-/// </summary>
-public sealed record RemoveOrderLineCommand(Guid OrderId, Guid OrderLineId) : IRequest<OrderLineDto>;
+/// <summary>Removes a persisted line from an open order using the privileged void workflow.</summary>
+public sealed record RemoveOrderLineCommand(
+    Guid OrderId, Guid OrderLineId, Guid? ApprovingUserId = null, string? ApprovalToken = null)
+    : IRequest<OrderLineDto>, IRequireBranchScope
+{
+    /// <summary>Builds an approval target for detaching this specific line from its order.</summary>
+    public static Guid GetApprovalTarget(Guid orderId, Guid orderLineId)
+    {
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new { Action = "remove-order-line", orderId, orderLineId });
+        return new Guid(SHA256.HashData(payload).AsSpan(0, 16));
+    }
+}
 
 /// <summary>Handles <see cref="RemoveOrderLineCommand"/>.</summary>
 public sealed class RemoveOrderLineCommandHandler(
     IOrderRepository orderRepository,
     IOrderLineRepository orderLineRepository,
-    IKitchenTicketRepository? kitchenTicketRepository = null)
-    : IRequestHandler<RemoveOrderLineCommand, OrderLineDto>
+    IPaymentRepository paymentRepository,
+    IDiscountRepository discountRepository,
+    IServiceChargeRepository serviceChargeRepository,
+    IActivityLogEntryRepository activityLogRepository,
+    IKitchenTicketRepository? kitchenTicketRepository = null,
+    IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null,
+    IExecutionContextAccessor? executionContextAccessor = null,
+    IOrderScopeValidator? orderScopeValidator = null,
+    IManagerApprovalTokenService? approvalTokenService = null) : IRequestHandler<RemoveOrderLineCommand, OrderLineDto>
 {
+    private readonly VoidOrderLineCommandHandler _voidHandler = new(
+        orderLineRepository, orderRepository, kitchenTicketRepository, featureAuthorizationPolicy,
+        executionContextAccessor, orderScopeValidator, activityLogRepository, approvalTokenService);
+
     /// <inheritdoc/>
-    public async Task<OrderLineDto> Handle(RemoveOrderLineCommand request, CancellationToken cancellationToken)
+    public Task<OrderLineDto> Handle(RemoveOrderLineCommand request, CancellationToken cancellationToken) =>
+        _voidHandler.VoidOrRemoveAsync(
+            new VoidOrderLineCommand(request.OrderLineId, request.ApprovingUserId, request.ApprovalToken),
+            RemoveOrderLineCommand.GetApprovalTarget(request.OrderId, request.OrderLineId),
+            request.OrderId, ValidateRemovalAsync, cancellationToken);
+
+    private async Task ValidateRemovalAsync(Order order, OrderLine line, CancellationToken cancellationToken)
     {
-        var order = await orderRepository.GetByIdAsync(new OrderId(request.OrderId), cancellationToken)
-            ?? throw new NotFoundException(nameof(Order), request.OrderId);
+        var lines = await orderLineRepository.GetByOrderIdAsync(order.Id, cancellationToken);
+        var discounts = await discountRepository.GetByOrderIdAsync(order.Id, cancellationToken);
+        var charges = await serviceChargeRepository.GetByOrderIdAsync(order.Id, cancellationToken);
+        var payments = await paymentRepository.GetByOrderIdAsync(order.Id, cancellationToken);
+        var totals = OrderTotalsCalculator.Calculate(
+            lines.Where(other => other.Id != line.Id).Select(OrderLineDto.FromDomain).ToList(),
+            discounts.Select(DiscountDto.FromDomain).ToList(),
+            charges.Select(ServiceChargeDto.FromDomain).ToList(),
+            payments.Select(PaymentDto.FromDomain).ToList());
 
-        var lineId = new OrderLineId(request.OrderLineId);
-        var line = await orderLineRepository.GetByIdAsync(lineId, cancellationToken)
-            ?? throw new NotFoundException(nameof(OrderLine), request.OrderLineId);
-
-        order.RemoveOrderLine(lineId);
-        if (!line.IsVoided)
-        {
-            line.Void();
-        }
-
-        if (kitchenTicketRepository is not null)
-        {
-            var tickets = await kitchenTicketRepository.GetByOrderIdAsync(order.Id, cancellationToken);
-            var activeLineIds = (await orderLineRepository.GetByOrderIdAsync(order.Id, cancellationToken))
-                .Where(l => !l.IsVoided && l.Id != line.Id)
-                .Select(l => l.Id)
-                .ToHashSet();
-
-            foreach (var ticket in tickets.Where(t =>
-                         t.Status is not (KitchenTicketStatus.Served or KitchenTicketStatus.Cancelled) &&
-                         t.OrderLineIds.Contains(line.Id) &&
-                         !t.OrderLineIds.Any(activeLineIds.Contains)))
-            {
-                ticket.Cancel();
-            }
-        }
-
-        return OrderLineDto.FromDomain(line);
+        if (totals.Balance < 0m)
+            throw new InvalidOperationException("Removing this item would leave the order overpaid. Review its payments before removing the item.");
     }
 }

@@ -22,8 +22,13 @@ public sealed class UnvoidOrderLineCommandHandler(
         if (orderRepository is not null)
         {
             var order = await orderRepository.GetByIdAsync(line.OrderId, cancellationToken);
-            if (order is not null && order.Status != OrderStatus.Open)
-                throw RestaurantDomainException.OrderNotOpen(order.Id, order.Status);
+            if (order is not null)
+            {
+                if (order.Status != OrderStatus.Open)
+                    throw RestaurantDomainException.OrderNotOpen(order.Id, order.Status);
+                if (!order.OrderLineIds.Contains(line.Id))
+                    throw RestaurantDomainException.OrderLineNotOnOrder(order.Id, line.Id);
+            }
         }
 
         line.Unvoid();

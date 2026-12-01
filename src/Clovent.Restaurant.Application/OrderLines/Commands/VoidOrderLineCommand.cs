@@ -11,7 +11,11 @@ using MediatR;
 namespace Clovent.Restaurant.Application.OrderLines.Commands;
 
 /// <summary>Voids an order line - excludes it from totals and future kitchen tickets without removing it from the order.</summary>
-public sealed record VoidOrderLineCommand(Guid OrderLineId, Guid? ApprovingUserId = null, string? ApprovalToken = null) : IRequest<OrderLineDto>, IRequireBranchScope;
+public sealed record VoidOrderLineCommand(Guid OrderLineId, Guid? ApprovingUserId = null, string? ApprovalToken = null) : IRequest<OrderLineDto>, IRequireBranchScope
+{
+    /// <summary>Feature required for privileged line void and removal.</summary>
+    public const string Feature = "pos.void";
+}
 
 /// <summary>Handles <see cref="VoidOrderLineCommand"/>.</summary>
 public sealed class VoidOrderLineCommandHandler(
@@ -25,11 +29,17 @@ public sealed class VoidOrderLineCommandHandler(
     IManagerApprovalTokenService? approvalTokenService = null) : IRequestHandler<VoidOrderLineCommand, OrderLineDto>
 {
     /// <inheritdoc/>
-    public async Task<OrderLineDto> Handle(VoidOrderLineCommand request, CancellationToken cancellationToken)
+    public Task<OrderLineDto> Handle(VoidOrderLineCommand request, CancellationToken cancellationToken) =>
+        VoidOrRemoveAsync(request, request.OrderLineId, expectedOrderId: null, validateRemoval: null, cancellationToken);
+
+    internal async Task<OrderLineDto> VoidOrRemoveAsync(
+        VoidOrderLineCommand request, Guid approvalTarget, Guid? expectedOrderId,
+        Func<Order, OrderLine, CancellationToken, Task>? validateRemoval,
+        CancellationToken cancellationToken)
     {
         var authorization = await CommandIdentityAuthorizationGuard.AuthorizeAsync(
-            "pos.void",
-            request.OrderLineId,
+            VoidOrderLineCommand.Feature,
+            approvalTarget,
             callerUserId: null,
             request.ApprovingUserId,
             request.ApprovalToken,
@@ -43,22 +53,35 @@ public sealed class VoidOrderLineCommandHandler(
         var line = await repository.GetByIdAsync(new OrderLineId(request.OrderLineId), cancellationToken)
             ?? throw new NotFoundException(nameof(OrderLine), request.OrderLineId);
 
-        if (orderRepository is not null)
+        var order = orderRepository is null
+            ? null
+            : await orderRepository.GetByIdAsync(line.OrderId, cancellationToken);
+        if (expectedOrderId is { } removalOrderId && (order is null || line.OrderId.Value != removalOrderId))
         {
-            var order = await orderRepository.GetByIdAsync(line.OrderId, cancellationToken);
-            if (order is not null)
-            {
-                if (orderScopeValidator is not null)
-                {
-                    await orderScopeValidator.ValidateOrderAccessAsync(order, cancellationToken).ConfigureAwait(false);
-                }
+            throw RestaurantDomainException.OrderLineNotOnOrder(new OrderId(removalOrderId), line.Id);
+        }
 
-                if (order.Status != OrderStatus.Open)
-                    throw RestaurantDomainException.OrderNotOpen(order.Id, order.Status);
+        if (order is not null)
+        {
+            if (orderScopeValidator is not null)
+                await orderScopeValidator.ValidateOrderAccessAsync(order, cancellationToken).ConfigureAwait(false);
+
+            if (order.Status != OrderStatus.Open)
+                throw RestaurantDomainException.OrderNotOpen(order.Id, order.Status);
+
+            if (expectedOrderId.HasValue)
+            {
+                if (line.IsVoided && !order.OrderLineIds.Contains(line.Id))
+                    return OrderLineDto.FromDomain(line);
+
+                await validateRemoval!(order, line, cancellationToken);
+                order.RemoveOrderLine(line.Id);
             }
         }
 
-        line.Void();
+        var alreadyVoided = expectedOrderId.HasValue && line.IsVoided;
+        if (!alreadyVoided)
+            line.Void();
 
         if (kitchenTicketRepository is not null)
         {
@@ -84,8 +107,8 @@ public sealed class VoidOrderLineCommandHandler(
                 : string.Empty;
             await activityLogRepository.AddAsync(
                 ActivityLogEntry.Record(
-                    "OrderLineVoided",
-                    $"Voided order line {line.Id.Value} on order {line.OrderId.Value}.{approval}",
+                    alreadyVoided ? "OrderLineRemoved" : "OrderLineVoided",
+                    $"{(expectedOrderId.HasValue ? "Removed" : "Voided")} order line {line.Id.Value} on order {line.OrderId.Value}.{approval}",
                     authorization.EffectiveActorId.ToString(),
                     Environment.MachineName),
                 cancellationToken);

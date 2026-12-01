@@ -191,6 +191,38 @@ public sealed class OrderLifecycleIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task DeleteItem_PersistsOneVoidAndIssuesStockOnlyForRetainedLines()
+    {
+        using var session = new ExecutionContextAccessor().BeginScope(new PlatformExecutionContext { UserId = _actor });
+        var (table, warehouse, variant, method) = await SeedReferenceDataAsync(initialStockOnHand: 20);
+        var order = await _mediator.Send(new CreateOrderCommand(OrderType.DineIn, warehouse, table));
+        var removed = await _mediator.Send(new AddOrderLineCommand(order.OrderId, variant, Quantity: 2));
+        await _mediator.Send(new AddOrderLineCommand(order.OrderId, variant, Quantity: 1, Notes: "Keep"));
+        var before = await _mediator.Send(new GetOrderSummaryQuery(order.OrderId));
+
+        RemoveOrderLineCommand ApprovedRemoval() => new(order.OrderId, removed.OrderLineId, _manager,
+            _approvalTokens.IssueApprovalToken(_actor, _manager, VoidOrderLineCommand.Feature,
+                RemoveOrderLineCommand.GetApprovalTarget(order.OrderId, removed.OrderLineId)));
+        await _mediator.Send(ApprovedRemoval());
+        await _mediator.Send(ApprovedRemoval());
+        var after = await _mediator.Send(new GetOrderSummaryQuery(order.OrderId));
+        Assert.Equal(29.97m, before.Subtotal);
+        Assert.Equal(9.99m, after.Subtotal);
+        Assert.Equal(10.99m, after.GrandTotal);
+        Assert.Empty(await _inventoryDb.Set<InventoryTransaction>().Where(x => x.ReferenceId == order.OrderId).ToListAsync());
+
+        await _mediator.Send(new RecordPaymentCommand(order.OrderId, method, after.GrandTotal));
+        await _mediator.Send(new CompleteOrderCommand(order.OrderId));
+        var stock = await _inventoryDb.WarehouseStocks.AsNoTracking().SingleAsync(s => s.ProductVariantId == new ProductVariantId(variant));
+        Assert.Equal(19m, stock.QuantityOnHand);
+        await using var verify = new RestaurantDbContext(new DbContextOptionsBuilder<RestaurantDbContext>().UseSqlite(_connection).Options);
+        var audit = await verify.Set<ActivityLogEntry>().SingleAsync(x => x.Action == "OrderLineVoided");
+        Assert.Equal(_actor.ToString(), audit.PerformedBy);
+        Assert.Contains($"Approved by user {_manager}", audit.Details);
+        Assert.True((await verify.OrderLines.SingleAsync(x => x.Id == new OrderLineId(removed.OrderLineId))).IsVoided);
+    }
+
+    [Fact]
     public async Task PriceOverrideAndVoids_PersistVerifiedActorAndManager()
     {
         using var session = new ExecutionContextAccessor().BeginScope(new PlatformExecutionContext { UserId = _actor });

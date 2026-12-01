@@ -6869,10 +6869,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             return;
         }
 
-        await EnsureOrderResumedIfHeldAsync();
-        _hasUnsavedEdits = true;
-        await _mediator.Send(new VoidOrderLineCommand(row.OrderLineId));
-        await RefreshOrderAsync();
+        await VoidOrRemovePersistedLineAsync(row, remove: false);
     }
 
     private async Task RemoveLineAsync()
@@ -6884,21 +6881,59 @@ public sealed partial class RestaurantPosForm : XtraForm
 
         if (_continuityCoordinator?.IsContinuityModeActive == true)
         {
-            _hasUnsavedEdits = true;
-            var line = _offlineOrderLines.FirstOrDefault(l => l.OrderLineId == row.OrderLineId);
-            if (line != null)
+            if (RemoveOfflineDraftLine(_offlineOrderLines, row.OrderLineId))
             {
-                _offlineOrderLines.Remove(line);
+                _hasUnsavedEdits = true;
+                await RefreshOrderAsync();
             }
-            await RefreshOrderAsync();
             return;
         }
 
+        await VoidOrRemovePersistedLineAsync(row, remove: true);
+    }
+
+    internal static bool RemoveOfflineDraftLine(List<OrderLineDto> lines, Guid lineId)
+    {
+        var line = lines.FindIndex(item => item.OrderLineId == lineId);
+        if (line < 0)
+            return false;
+
+        lines.RemoveAt(line);
+        return true;
+    }
+
+    private async Task VoidOrRemovePersistedLineAsync(OrderLineRow row, bool remove)
+    {
+        if (_currentOrder is not { } order || _currentSession.UserId is not { } actor)
+            return;
+
+        Guid? manager = null;
+        string? token = null;
+        if (!await _featurePolicy.CanUseFeatureAsync(actor, VoidOrderLineCommand.Feature))
+        {
+            var action = remove ? "Remove" : "Void";
+            var approval = await RequestManagerAuthorizationAsync(
+                $"Manager Authorization - {action} Item",
+                $"{action} {row.Name} from order {order.OrderNumber}?",
+                VoidOrderLineCommand.Feature,
+                targetEntityId: remove
+                    ? RemoveOrderLineCommand.GetApprovalTarget(order.OrderId, row.OrderLineId)
+                    : row.OrderLineId);
+            if (approval is not { Succeeded: true, ManagerUserId: { } approver, ApprovalToken: { Length: > 0 } verifiedToken })
+                return;
+
+            manager = approver;
+            token = verifiedToken;
+        }
+
         await EnsureOrderResumedIfHeldAsync();
+        if (remove)
+            await _mediator.Send(new RemoveOrderLineCommand(order.OrderId, row.OrderLineId, manager, token));
+        else
+            await _mediator.Send(new VoidOrderLineCommand(row.OrderLineId, manager, token));
+
         _hasUnsavedEdits = true;
-        await _mediator.Send(new RemoveOrderLineCommand(_currentOrder!.OrderId, row.OrderLineId));
         await RefreshOrderAsync();
-        await LogActivityAsync("Remove Line", $"{_currentOrder.OrderNumber}: {row.Name}");
     }
 
     private void RefreshOfflineOrder(Guid? focusedLineId)
