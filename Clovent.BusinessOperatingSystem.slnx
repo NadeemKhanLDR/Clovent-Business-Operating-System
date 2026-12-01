@@ -43,4 +43,7 @@
     <Project Path="src/Clovent.Restaurant.Tests/Clovent.Restaurant.Tests.csproj" />
     <Project Path="src/Clovent.Restaurant/Clovent.Restaurant.csproj" />
   </Folder>
+  <Folder Name="/Tools/">
+    <Project Path="Tools/Clovent.Transaction.TestWorker/Clovent.Transaction.TestWorker.csproj" />
+  </Folder>
 </Solution>
