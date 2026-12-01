@@ -1,30 +1,13 @@
 using System;
 using System.IO;
+using Clovent.Desktop.Tests.TestSupport;
 using Xunit;
 
 namespace Clovent.Desktop.Tests.Packaging;
 
 public sealed class ProductionInstallerPackagingTests
 {
-    private static string FindRepoRoot()
-    {
-        var current = AppContext.BaseDirectory;
-        while (!string.IsNullOrEmpty(current))
-        {
-            if (File.Exists(Path.Combine(current, "Clovent.sln")) ||
-                File.Exists(Path.Combine(current, "Clovent.BusinessOperatingSystem.slnx")) ||
-                Directory.Exists(Path.Combine(current, ".git")))
-            {
-                return current;
-            }
-
-            var parent = Directory.GetParent(current);
-            if (parent == null) break;
-            current = parent.FullName;
-        }
-
-        return @"D:\CBOS\Worktrees\cbos-transaction-integration-review";
-    }
+    private static string FindRepoRoot() => RepositoryPaths.FindRepositoryRoot();
 
     [Fact]
     public void ProductionSetupScript_HasStandardProductionIdentity_AndNoQaLabels()
