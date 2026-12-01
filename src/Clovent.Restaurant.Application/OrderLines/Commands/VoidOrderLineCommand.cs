@@ -11,7 +11,7 @@ using MediatR;
 namespace Clovent.Restaurant.Application.OrderLines.Commands;
 
 /// <summary>Voids an order line - excludes it from totals and future kitchen tickets without removing it from the order.</summary>
-public sealed record VoidOrderLineCommand(Guid OrderLineId, Guid? ApprovingUserId = null) : IRequest<OrderLineDto>, IRequireBranchScope;
+public sealed record VoidOrderLineCommand(Guid OrderLineId, Guid? ApprovingUserId = null, string? ApprovalToken = null) : IRequest<OrderLineDto>, IRequireBranchScope;
 
 /// <summary>Handles <see cref="VoidOrderLineCommand"/>.</summary>
 public sealed class VoidOrderLineCommandHandler(
@@ -21,25 +21,24 @@ public sealed class VoidOrderLineCommandHandler(
     IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null,
     IExecutionContextAccessor? executionContextAccessor = null,
     IOrderScopeValidator? orderScopeValidator = null,
-    IActivityLogEntryRepository? activityLogRepository = null) : IRequestHandler<VoidOrderLineCommand, OrderLineDto>
+    IActivityLogEntryRepository? activityLogRepository = null,
+    IManagerApprovalTokenService? approvalTokenService = null) : IRequestHandler<VoidOrderLineCommand, OrderLineDto>
 {
     /// <inheritdoc/>
     public async Task<OrderLineDto> Handle(VoidOrderLineCommand request, CancellationToken cancellationToken)
     {
-        if (featureAuthorizationPolicy is not null)
-        {
-            var actorId = executionContextAccessor?.Current?.UserId;
-            if (!actorId.HasValue || actorId.Value == Guid.Empty)
-            {
-                throw RestaurantDomainException.ManagerAuthorizationRequired("void order line");
-            }
-
-            var authorizingUserId = request.ApprovingUserId ?? actorId.Value;
-            if (!await featureAuthorizationPolicy.CanUseFeatureAsync(authorizingUserId, "pos.void", cancellationToken))
-            {
-                throw RestaurantDomainException.ManagerAuthorizationRequired("void order line");
-            }
-        }
+        var authorization = await CommandIdentityAuthorizationGuard.AuthorizeAsync(
+            "pos.void",
+            request.OrderLineId,
+            callerUserId: null,
+            request.ApprovingUserId,
+            request.ApprovalToken,
+            featureAuthorizationPolicy,
+            executionContextAccessor is not null,
+            executionContextAccessor?.Current?.UserId,
+            approvalTokenService,
+            _ => RestaurantDomainException.ManagerAuthorizationRequired("void order line"),
+            cancellationToken).ConfigureAwait(false);
 
         var line = await repository.GetByIdAsync(new OrderLineId(request.OrderLineId), cancellationToken)
             ?? throw new NotFoundException(nameof(OrderLine), request.OrderLineId);
@@ -80,12 +79,14 @@ public sealed class VoidOrderLineCommandHandler(
 
         if (activityLogRepository is not null)
         {
-            var actor = (request.ApprovingUserId ?? executionContextAccessor?.Current?.UserId)?.ToString() ?? "System";
+            var approval = authorization.HasVerifiedApproval
+                ? $" Approved by user {authorization.AuthorizingUserId}."
+                : string.Empty;
             await activityLogRepository.AddAsync(
                 ActivityLogEntry.Record(
                     "OrderLineVoided",
-                    $"Voided order line {line.Id.Value} on order {line.OrderId.Value}.",
-                    actor,
+                    $"Voided order line {line.Id.Value} on order {line.OrderId.Value}.{approval}",
+                    authorization.EffectiveActorId.ToString(),
                     Environment.MachineName),
                 cancellationToken);
         }

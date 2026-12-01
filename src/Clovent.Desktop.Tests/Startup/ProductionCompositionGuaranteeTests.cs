@@ -211,30 +211,38 @@ public sealed class ProductionCompositionGuaranteeTests
     [Fact]
     public async Task ProcessRefundCommandHandler_OutboxProcessorWithoutOutboxRepository_FailsClosed()
     {
+        var actor = Guid.NewGuid();
+        var manager = Guid.NewGuid();
+        var context = new ExecutionContextAccessor();
+        using var session = context.BeginScope(new PlatformExecutionContext { UserId = actor });
+        var tokens = new ManagerApprovalTokenService();
         var handler = new ProcessRefundCommandHandler(
-            null!,
-            new DummyOrderRepo(),
-            null!,
-            null!,
-            null!,
-            null!,
-            null!,
-            null!,
-            null!,
+            null!, new DummyOrderRepo(), null!, null!, null!, null!, null!, null!, null!,
+            featureAuthorizationPolicy: new RefundApprovalPolicy(manager),
             outboxRepository: null,
-            outboxProcessor: new DummyOutboxProcessor());
+            outboxProcessor: new DummyOutboxProcessor(),
+            executionContextAccessor: context,
+            approvalTokens: tokens);
+        var command = new ProcessRefundCommand(
+            Guid.NewGuid(),
+            [new RefundItemRequest(Guid.NewGuid(), 1m, InventoryDisposition.Restock)],
+            "Defective",
+            RefundSettlementMethod.CashPayout,
+            "IDEM-FAIL-CLOSED-1",
+            actor,
+            "Cashier",
+            ApprovingUserId: manager);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            handler.Handle(
-                new ProcessRefundCommand(
-                    Guid.NewGuid(),
-                    [new RefundItemRequest(Guid.NewGuid(), 1m, InventoryDisposition.Restock)],
-                    "Defective",
-                    RefundSettlementMethod.CashPayout,
-                    "IDEM-FAIL-CLOSED-1",
-                    Guid.NewGuid(),
-                    "Cashier"),
-                CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => handler.Handle(command with
+        {
+            ApprovalToken = tokens.IssueApprovalToken(actor, manager, ProcessRefundCommand.ApprovalFeature, command.GetApprovalTarget())
+        }, CancellationToken.None));
+    }
+
+    private sealed class RefundApprovalPolicy(Guid manager) : IFeatureAuthorizationPolicy
+    {
+        public Task<bool> CanUseFeatureAsync(Guid userId, string featureCode, CancellationToken cancellationToken) =>
+            Task.FromResult(userId == manager && featureCode == ProcessRefundCommand.ApprovalFeature);
     }
 
     [Fact]

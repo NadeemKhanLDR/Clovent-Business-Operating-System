@@ -20,7 +20,7 @@ namespace Clovent.Restaurant.Application.Payments.Commands;
 /// (Completed Financial Transaction Immutability): completed orders must use the
 /// compensating refund workflow (<c>ProcessRefundCommand</c>).
 /// </summary>
-public sealed record VoidPaymentCommand(Guid PaymentId, Guid? ApprovingUserId = null) : IRequest<PaymentDto>, IRequireBranchScope;
+public sealed record VoidPaymentCommand(Guid PaymentId, Guid? ApprovingUserId = null, string? ApprovalToken = null) : IRequest<PaymentDto>, IRequireBranchScope;
 
 /// <summary>Handles <see cref="VoidPaymentCommand"/>.</summary>
 public sealed class VoidPaymentCommandHandler(
@@ -33,27 +33,26 @@ public sealed class VoidPaymentCommandHandler(
     IServiceProvider? companyServices = null,
     IActivityLogEntryRepository? activityLogRepository = null,
     IExecutionContextAccessor? executionContextAccessor = null,
-    IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null) : IRequestHandler<VoidPaymentCommand, PaymentDto>
+    IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null,
+    IManagerApprovalTokenService? approvalTokenService = null) : IRequestHandler<VoidPaymentCommand, PaymentDto>
 {
     /// <inheritdoc/>
     public async Task<PaymentDto> Handle(VoidPaymentCommand request, CancellationToken cancellationToken)
     {
-        if (featureAuthorizationPolicy is not null)
-        {
-            var actorId = executionContextAccessor?.Current?.UserId;
-            if (!actorId.HasValue || actorId.Value == Guid.Empty)
-            {
-                throw RestaurantDomainException.ManagerAuthorizationRequired("void payment");
-            }
-
-            var authorizingUserId = request.ApprovingUserId ?? actorId.Value;
-            if (!await featureAuthorizationPolicy.CanUseFeatureAsync(authorizingUserId, "pos.void", cancellationToken))
-            {
-                throw RestaurantDomainException.ManagerAuthorizationRequired("void payment");
-            }
-        }
+        var authorization = await CommandIdentityAuthorizationGuard.AuthorizeAsync(
+            "pos.void",
+            request.PaymentId,
+            callerUserId: null,
+            request.ApprovingUserId,
+            request.ApprovalToken,
+            featureAuthorizationPolicy,
+            executionContextAccessor is not null,
+            executionContextAccessor?.Current?.UserId,
+            approvalTokenService,
+            _ => RestaurantDomainException.ManagerAuthorizationRequired("void payment"),
+            cancellationToken).ConfigureAwait(false);
         var (claimed, leasedResult) = await TransactionLockManager
-            .TryRunUnderPipelineLeaseAsync(request, () => HandleCoreAsync(new PaymentId(request.PaymentId), cancellationToken))
+            .TryRunUnderPipelineLeaseAsync(request, () => HandleCoreAsync(new PaymentId(request.PaymentId), authorization, cancellationToken))
             .ConfigureAwait(false);
         if (claimed)
         {
@@ -72,10 +71,13 @@ public sealed class VoidPaymentCommandHandler(
             request,
             keys,
             cancellationToken,
-            () => HandleCoreAsync(payment.Id, cancellationToken)).ConfigureAwait(false);
+            () => HandleCoreAsync(payment.Id, authorization, cancellationToken)).ConfigureAwait(false);
     }
 
-    private async Task<PaymentDto> HandleCoreAsync(PaymentId paymentId, CancellationToken cancellationToken)
+    private async Task<PaymentDto> HandleCoreAsync(
+        PaymentId paymentId,
+        CommandIdentityAuthorizationGuard.VerifiedAuthorization authorization,
+        CancellationToken cancellationToken)
     {
         if (companyServices is not null)
         {
@@ -136,12 +138,14 @@ public sealed class VoidPaymentCommandHandler(
 
         if (activityLogRepository is not null)
         {
-            var actor = executionContextAccessor?.Current?.UserId?.ToString() ?? "System";
+            var approval = authorization.HasVerifiedApproval
+                ? $" Approved by user {authorization.AuthorizingUserId}."
+                : string.Empty;
             await activityLogRepository.AddAsync(
                 ActivityLogEntry.Record(
                     "PaymentVoided",
-                    $"Voided payment {payment.Id.Value} ({payment.Amount:N2}) on order {order?.OrderNumber.Value ?? payment.OrderId.Value.ToString()}.",
-                    actor,
+                    $"Voided payment {payment.Id.Value} ({payment.Amount:N2}) on order {order?.OrderNumber.Value ?? payment.OrderId.Value.ToString()}.{approval}",
+                    authorization.EffectiveActorId.ToString(),
                     Environment.MachineName),
                 cancellationToken);
         }

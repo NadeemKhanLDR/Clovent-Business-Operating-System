@@ -160,7 +160,7 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
         Clovent.Platform.Sync.SyncServiceCollectionExtensions.AddTestPlatformSync(services);
 
         services.AddScoped<Clovent.Restaurant.Application.Security.IFinancialCompanyScope, Clovent.Restaurant.Infrastructure.Tests.TestSupport.SyntheticFinancialScope>();
-        services.AddSingleton<Clovent.Platform.Execution.IInteractiveScopeProvider>(new Clovent.Restaurant.Infrastructure.Tests.TestSupport.SyntheticInteractiveScopeProvider(_branchId.Value));
+        services.AddSingleton<Clovent.Platform.Execution.IInteractiveScopeProvider>(new Clovent.Restaurant.Infrastructure.Tests.TestSupport.SyntheticInteractiveScopeProvider(_branchId.Value, _cashierId.Value));
 
         Clovent.Restaurant.Application.DependencyInjection.ApplicationServiceCollectionExtensions.AddApplication(services, configuration);
 
@@ -174,6 +174,7 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
 
         Clovent.Inventory.Infrastructure.DependencyInjection.PersistenceServiceCollectionExtensions.AddPersistence(services, configuration);
 
+        RefundTestAuthorization.Register(services);
         _serviceProvider = services.BuildServiceProvider();
 
     }
@@ -432,7 +433,6 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
 
         {
 
-            var mediator = refundScope.ServiceProvider.GetRequiredService<IMediator>();
 
             var refundCmd = new ProcessRefundCommand(
 
@@ -456,7 +456,7 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
 
                 TerminalId: _terminalId.Value);
 
-            var refundDto = await mediator.Send(refundCmd);
+            var refundDto = await RefundTestAuthorization.SendRefundAsync(refundScope.ServiceProvider, refundCmd);
 
             Assert.NotNull(refundDto);
 
@@ -578,7 +578,6 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
 
         {
 
-            var mediator = refundScope.ServiceProvider.GetRequiredService<IMediator>();
 
             var refundCmd = new ProcessRefundCommand(
 
@@ -602,7 +601,7 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
 
                 TerminalId: _terminalId.Value);
 
-            var refundDto = await mediator.Send(refundCmd);
+            var refundDto = await RefundTestAuthorization.SendRefundAsync(refundScope.ServiceProvider, refundCmd);
 
             Assert.NotNull(refundDto);
 
@@ -714,7 +713,6 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
 
         {
 
-            var mediator = refundScope.ServiceProvider.GetRequiredService<IMediator>();
 
             var refundCmd = new ProcessRefundCommand(
 
@@ -738,7 +736,7 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
 
                 TerminalId: _terminalId.Value);
 
-            var refundDto = await mediator.Send(refundCmd);
+            var refundDto = await RefundTestAuthorization.SendRefundAsync(refundScope.ServiceProvider, refundCmd);
 
             Assert.NotNull(refundDto);
 
@@ -808,7 +806,6 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
 
         {
 
-            var mediator = refundScope.ServiceProvider.GetRequiredService<IMediator>();
 
             var refundCmd = new ProcessRefundCommand(
 
@@ -832,7 +829,7 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
 
                 TerminalId: _terminalId.Value);
 
-            var refundDto = await mediator.Send(refundCmd);
+            var refundDto = await RefundTestAuthorization.SendRefundAsync(refundScope.ServiceProvider, refundCmd);
 
             Assert.NotNull(refundDto);
 
@@ -1044,7 +1041,6 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
 
         {
 
-            var mediator = refundScope.ServiceProvider.GetRequiredService<IMediator>();
 
             var refundCmd = new ProcessRefundCommand(
 
@@ -1068,7 +1064,7 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
 
                 TerminalId: _terminalId.Value);
 
-            var refundDto = await mediator.Send(refundCmd);
+            var refundDto = await RefundTestAuthorization.SendRefundAsync(refundScope.ServiceProvider, refundCmd);
 
             Assert.NotNull(refundDto);
 
@@ -1152,7 +1148,6 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
 
         {
 
-            var mediator = refundScope.ServiceProvider.GetRequiredService<IMediator>();
 
             var refundCmd = new ProcessRefundCommand(
 
@@ -1176,7 +1171,7 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
 
                 TerminalId: _terminalId.Value);
 
-            var refundDto = await mediator.Send(refundCmd);
+            var refundDto = await RefundTestAuthorization.SendRefundAsync(refundScope.ServiceProvider, refundCmd);
 
             refundId = refundDto.RefundId;
 
@@ -1500,7 +1495,6 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
 
         {
 
-            var mediator = refundScope.ServiceProvider.GetRequiredService<IMediator>();
 
             var refundCmd = new ProcessRefundCommand(
 
@@ -1524,7 +1518,7 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
 
                 TerminalId: _terminalId.Value);
 
-            var refundDto = await mediator.Send(refundCmd);
+            var refundDto = await RefundTestAuthorization.SendRefundAsync(refundScope.ServiceProvider, refundCmd);
 
             refundId = refundDto.RefundId;
 
@@ -1609,7 +1603,6 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
         async Task<Guid> CreateRefundAsync(decimal qty, string idemp)
         {
             using var scope = _serviceProvider.CreateScope();
-            var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
             var refundCmd = new ProcessRefundCommand(
                 OrderId: orderId,
                 Items: [new RefundItemRequest(orderLineId, qty, InventoryDisposition.Restock)],
@@ -1622,7 +1615,7 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
                 ShiftId: _shiftId,
                 TerminalId: _terminalId.Value);
 
-            var dto = await mediator.Send(refundCmd);
+            var dto = await RefundTestAuthorization.SendRefundAsync(scope.ServiceProvider, refundCmd);
             return dto.RefundId;
         }
 
@@ -1744,7 +1737,6 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
 
         {
 
-            var mediator = refundScope.ServiceProvider.GetRequiredService<IMediator>();
 
             var refundCmd = new ProcessRefundCommand(
 
@@ -1768,7 +1760,7 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
 
                 TerminalId: _terminalId.Value);
 
-            var dto = await mediator.Send(refundCmd);
+            var dto = await RefundTestAuthorization.SendRefundAsync(refundScope.ServiceProvider, refundCmd);
 
             refundId = dto.RefundId;
 
@@ -2101,7 +2093,6 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
         async Task<(Guid RefundId, OutboxMessage RestockMsg)> CreateRefundAsync(string idemp)
         {
             using var scope = _serviceProvider.CreateScope();
-            var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
             var refundCmd = new ProcessRefundCommand(
                 OrderId: orderId,
                 Items: [new RefundItemRequest(orderLineId, 2m, InventoryDisposition.Restock)],
@@ -2114,7 +2105,7 @@ public sealed class InventorySaleRefundConsistencyIntegrationTests : IAsyncLifet
                 ShiftId: _shiftId,
                 TerminalId: _terminalId.Value);
 
-            var dto = await mediator.Send(refundCmd);
+            var dto = await RefundTestAuthorization.SendRefundAsync(scope.ServiceProvider, refundCmd);
             var repo = scope.ServiceProvider.GetRequiredService<IOutboxRepository>();
             var msg = await repo.GetByIdempotencyKeyAsync($"RESTOCK-{dto.RefundId:N}");
             return (dto.RefundId, msg!);

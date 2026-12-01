@@ -337,6 +337,7 @@ public class OrderHandlerTests
     [Fact]
     public async Task VoidOrderCommandHandler_PaymentThenOrderVoid_AndRepeatedOrderVoid_ReversesEachPaymentOnce()
     {
+        using var paymentSession = PrivilegedOperationTestSession.Void.SignIn();
         var orderRepository = new FakeOrderRepository();
         var tableRepository = new FakeTableRepository();
         var paymentRepository = new FakePaymentRepository();
@@ -382,7 +383,9 @@ public class OrderHandlerTests
 
         // Step 1: Void On Account payment (300) -> balance reverts to 0
         var voidPayHandler = new Clovent.Restaurant.Application.Payments.Commands.VoidPaymentCommandHandler(
-            paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, allocationRepository);
+            paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, allocationRepository,
+            featureAuthorizationPolicy: PrivilegedOperationTestSession.Void,
+            executionContextAccessor: PrivilegedOperationTestSession.Void.Context);
         await voidPayHandler.Handle(new Clovent.Restaurant.Application.Payments.Commands.VoidPaymentCommand(acctPay.PaymentId), CancellationToken.None);
         Assert.Equal(0m, customerRepository.GetPersistedBalance(customer.Id));
 
@@ -404,6 +407,7 @@ public class OrderHandlerTests
     [Fact]
     public async Task VoidOrderCommandHandler_ConcurrentPaymentVoidAndOrderVoid_ReversesBalanceExactlyOnce()
     {
+        using var paymentSession = PrivilegedOperationTestSession.Void.SignIn();
         var orderRepository = new FakeOrderRepository();
         var tableRepository = new FakeTableRepository();
         var paymentRepository = new FakePaymentRepository();
@@ -442,7 +446,9 @@ public class OrderHandlerTests
         Assert.Equal(-250m, customerRepository.GetPersistedBalance(customer.Id));
 
         var voidPayHandler = new Clovent.Restaurant.Application.Payments.Commands.VoidPaymentCommandHandler(
-            paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, allocationRepository);
+            paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, allocationRepository,
+            featureAuthorizationPolicy: PrivilegedOperationTestSession.Void,
+            executionContextAccessor: PrivilegedOperationTestSession.Void.Context);
         var authorization = new CommandAuthorizationFixture("pos.void");
         var voidOrderHandler = new VoidOrderCommandHandler(
             orderRepository, tableRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, allocationRepository,

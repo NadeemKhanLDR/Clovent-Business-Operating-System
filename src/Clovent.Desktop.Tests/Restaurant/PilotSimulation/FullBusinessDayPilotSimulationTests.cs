@@ -708,8 +708,15 @@ public sealed class FullBusinessDayPilotSimulationTests(ITestOutputHelper output
             ShiftId: shift1.ShiftId,
             TerminalId: terminal1.Id.Value)));
 
+        var refundTokens = provider.GetRequiredService<IManagerApprovalTokenService>();
+        ProcessRefundCommand ApproveRefund(ProcessRefundCommand command) => command with
+        {
+            ApprovalToken = refundTokens.IssueApprovalToken(
+                cashierUser.Id.Value, managerUser.Id.Value, ProcessRefundCommand.ApprovalFeature, command.GetApprovalTarget())
+        };
+
         // Authorized partial refund on Order 1 (1x Biryani, CashPayout, manager approved)
-        var partialRefund = await mediator.Send(new ProcessRefundCommand(
+        var partialRefund = await mediator.Send(ApproveRefund(new ProcessRefundCommand(
             order1.OrderId,
             [new RefundItemRequest(order1BiryaniLine.Id.Value, 1m, InventoryDisposition.Restock)],
             "Customer returned extra biryani",
@@ -719,12 +726,19 @@ public sealed class FullBusinessDayPilotSimulationTests(ITestOutputHelper output
             "Bilal Ahmed",
             BranchId: branch.Id.Value,
             ApprovingUserId: managerUser.Id.Value,
+            ApprovingUserName: "Unverified approval label",
             ShiftId: shift1.ShiftId,
-            TerminalId: terminal1.Id.Value));
+            TerminalId: terminal1.Id.Value)));
+
+        var savedRefund = await restaurantDb.Refunds.AsNoTracking().SingleAsync(r => r.Id == new RefundId(partialRefund.RefundId));
+        Assert.Equal(cashierUser.Id.Value, savedRefund.CashierId);
+        Assert.Equal(cashierUser.DisplayName.Value, savedRefund.CashierName);
+        Assert.Equal(managerUser.Id.Value, savedRefund.ApprovedByUserId);
+        Assert.Equal(managerUser.DisplayName.Value, savedRefund.ApprovedByUserName);
 
         // Guard: CashPayout on a Card-paid order MUST fail closed (tender-matching rule)
         var order3Lines = await restaurantDb.OrderLines.AsNoTracking().Where(l => l.OrderId == new OrderId(order3.OrderId)).ToListAsync();
-        await Assert.ThrowsAsync<RestaurantDomainException>(() => mediator.Send(new ProcessRefundCommand(
+        await Assert.ThrowsAsync<RestaurantDomainException>(() => mediator.Send(ApproveRefund(new ProcessRefundCommand(
             order3.OrderId,
             order3Lines.Select(l => new RefundItemRequest(l.Id.Value, l.Quantity, InventoryDisposition.Restock)).ToList(),
             "Invalid cash refund on card sale",
@@ -735,10 +749,10 @@ public sealed class FullBusinessDayPilotSimulationTests(ITestOutputHelper output
             BranchId: branch.Id.Value,
             ApprovingUserId: managerUser.Id.Value,
             ShiftId: shift1.ShiftId,
-            TerminalId: terminal1.Id.Value)));
+            TerminalId: terminal1.Id.Value))));
 
         // Authorized full refund on Order 3 (Takeaway paid by Card -> ExternalCardRefund, manager approved)
-        var fullRefund = await mediator.Send(new ProcessRefundCommand(
+        var fullRefund = await mediator.Send(ApproveRefund(new ProcessRefundCommand(
             order3.OrderId,
             order3Lines.Select(l => new RefundItemRequest(l.Id.Value, l.Quantity, InventoryDisposition.Restock)).ToList(),
             "Takeaway order cancelled at pickup",
@@ -750,7 +764,7 @@ public sealed class FullBusinessDayPilotSimulationTests(ITestOutputHelper output
             ApprovingUserId: managerUser.Id.Value,
             ShiftId: shift1.ShiftId,
             TerminalId: terminal1.Id.Value,
-            SettlementReference: "CARD-REF-9921"));
+            SettlementReference: "CARD-REF-9921")));
 
         // Process outbox for refund restocks
         await ProcessOutboxAsync(provider, outboxProcessor, useSequentialOutbox);

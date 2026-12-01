@@ -73,6 +73,7 @@ public class PaymentHandlerTests
     [Fact]
     public async Task VoidPaymentCommandHandler_Valid_Voids()
     {
+        using var voidSession = PrivilegedOperationTestSession.Void.SignIn();
         var paymentMethod = PaymentMethod.Create(PaymentMethodName.Create("Cash"));
         
         var repository = new FakePaymentRepository();
@@ -85,7 +86,7 @@ public class PaymentHandlerTests
         var paymentMethodRepository = new FakePaymentMethodRepository();
         paymentMethodRepository.Add(paymentMethod);
 
-        var result = await new VoidPaymentCommandHandler(repository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository()).Handle(new VoidPaymentCommand(payment.Id.Value), CancellationToken.None);
+        var result = await new VoidPaymentCommandHandler(repository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository(), featureAuthorizationPolicy: PrivilegedOperationTestSession.Void, executionContextAccessor: PrivilegedOperationTestSession.Void.Context).Handle(new VoidPaymentCommand(payment.Id.Value), CancellationToken.None);
 
         Assert.True(result.IsVoided);
     }
@@ -347,6 +348,7 @@ public class PaymentHandlerTests
     [Fact]
     public async Task VoidPaymentCommandHandler_CreditSale_AdjustsBalanceAndLedger()
     {
+        using var voidSession = PrivilegedOperationTestSession.Void.SignIn();
         var orderRepository = new FakeOrderRepository();
         var paymentRepository = new FakePaymentRepository();
         var customerRepository = new FakeCustomerRepository();
@@ -378,7 +380,7 @@ public class PaymentHandlerTests
         Assert.Equal(150m, customer.OutstandingBalance);
 
         // Now void the payment
-        var voidHandler = new VoidPaymentCommandHandler(paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository());
+        var voidHandler = new VoidPaymentCommandHandler(paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository(), featureAuthorizationPolicy: PrivilegedOperationTestSession.Void, executionContextAccessor: PrivilegedOperationTestSession.Void.Context);
         var voidResult = await voidHandler.Handle(new VoidPaymentCommand(recordResult.PaymentId), CancellationToken.None);
 
         Assert.True(voidResult.IsVoided);
@@ -403,6 +405,7 @@ public class PaymentHandlerTests
     [Fact]
     public async Task VoidPaymentCommandHandler_OnAccountPayment_AdjustsBalanceAndLedger()
     {
+        using var voidSession = PrivilegedOperationTestSession.Void.SignIn();
         var orderRepository = new FakeOrderRepository();
         var paymentRepository = new FakePaymentRepository();
         var customerRepository = new FakeCustomerRepository();
@@ -434,7 +437,7 @@ public class PaymentHandlerTests
         Assert.Equal(200m, customer.OutstandingBalance);
 
         // Now void the On Account payment
-        var voidHandler = new VoidPaymentCommandHandler(paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository());
+        var voidHandler = new VoidPaymentCommandHandler(paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository(), featureAuthorizationPolicy: PrivilegedOperationTestSession.Void, executionContextAccessor: PrivilegedOperationTestSession.Void.Context);
         var voidResult = await voidHandler.Handle(new VoidPaymentCommand(recordResult.PaymentId), CancellationToken.None);
 
         Assert.True(voidResult.IsVoided);
@@ -456,6 +459,7 @@ public class PaymentHandlerTests
     [Fact]
     public async Task VoidPaymentCommandHandler_CustomerAdvancePayment_AdjustsBalanceAndLedger()
     {
+        using var voidSession = PrivilegedOperationTestSession.Void.SignIn();
         var orderRepository = new FakeOrderRepository();
         var paymentRepository = new FakePaymentRepository();
         var customerRepository = new FakeCustomerRepository();
@@ -490,7 +494,7 @@ public class PaymentHandlerTests
         Assert.Equal(-300m, customer.OutstandingBalance);
 
         // Now void the Customer Advance payment
-        var voidHandler = new VoidPaymentCommandHandler(paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository());
+        var voidHandler = new VoidPaymentCommandHandler(paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository(), featureAuthorizationPolicy: PrivilegedOperationTestSession.Void, executionContextAccessor: PrivilegedOperationTestSession.Void.Context);
         var voidResult = await voidHandler.Handle(new VoidPaymentCommand(recordResult.PaymentId), CancellationToken.None);
 
         Assert.True(voidResult.IsVoided);
@@ -512,6 +516,7 @@ public class PaymentHandlerTests
     [Fact]
     public async Task VoidPaymentCommandHandler_OnAccountWithAdvanceApplied_CleansUpAdvanceAllocation()
     {
+        using var voidSession = PrivilegedOperationTestSession.Void.SignIn();
         var orderRepository = new FakeOrderRepository();
         var paymentRepository = new FakePaymentRepository();
         var customerRepository = new FakeCustomerRepository();
@@ -565,7 +570,7 @@ public class PaymentHandlerTests
             customerRepository,
             ledgerRepository,
             paymentMethodRepository,
-            allocationRepository);
+            allocationRepository, featureAuthorizationPolicy: PrivilegedOperationTestSession.Void, executionContextAccessor: PrivilegedOperationTestSession.Void.Context);
 
         await voidHandler.Handle(new VoidPaymentCommand(recResult.PaymentId), CancellationToken.None);
 
@@ -631,6 +636,7 @@ public class PaymentHandlerTests
     [Fact]
     public async Task VoidPaymentCommandHandler_RepeatedAndConcurrentVoid_ReversesBalanceExactlyOnce()
     {
+        using var voidSession = PrivilegedOperationTestSession.Void.SignIn();
         var orderRepository = new FakeOrderRepository();
         var paymentRepository = new FakePaymentRepository();
         var customerRepository = new FakeCustomerRepository();
@@ -660,7 +666,7 @@ public class PaymentHandlerTests
         var recResult = await recordHandler.Handle(new RecordPaymentCommand(order.Id.Value, onAccountMethod.Id.Value, 350m), CancellationToken.None);
         Assert.Equal(350m, customer.OutstandingBalance);
 
-        var voidHandler = new VoidPaymentCommandHandler(paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, allocationRepository);
+        var voidHandler = new VoidPaymentCommandHandler(paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, allocationRepository, featureAuthorizationPolicy: PrivilegedOperationTestSession.Void, executionContextAccessor: PrivilegedOperationTestSession.Void.Context);
 
         // Concurrent submission of VoidPaymentCommand on the same payment
         var tasks = new[]
@@ -1024,6 +1030,7 @@ public class PaymentHandlerTests
     [Fact]
     public async Task VoidPaymentCommandHandler_OnCompletedOrder_ThrowsAndPreservesImmutability()
     {
+        using var voidSession = PrivilegedOperationTestSession.Void.SignIn();
         var orderRepository = new FakeOrderRepository();
         var paymentRepository = new FakePaymentRepository();
         var customerRepository = new FakeCustomerRepository();
@@ -1045,7 +1052,7 @@ public class PaymentHandlerTests
         order.Complete();
         orderRepository.Add(order);
 
-        var handler = new VoidPaymentCommandHandler(paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, allocationRepository);
+        var handler = new VoidPaymentCommandHandler(paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, allocationRepository, featureAuthorizationPolicy: PrivilegedOperationTestSession.Void, executionContextAccessor: PrivilegedOperationTestSession.Void.Context);
 
         var ex = await Assert.ThrowsAsync<RestaurantDomainException>(() =>
             handler.Handle(new VoidPaymentCommand(payment.Id.Value), CancellationToken.None));
@@ -1063,6 +1070,7 @@ public class PaymentHandlerTests
     [Fact]
     public async Task VoidPaymentCommandHandler_OnCancelledOrder_VoidsPaymentAndOrderStaysCancelled()
     {
+        using var voidSession = PrivilegedOperationTestSession.Void.SignIn();
         var orderRepository = new FakeOrderRepository();
         var paymentRepository = new FakePaymentRepository();
         var customerRepository = new FakeCustomerRepository();
@@ -1081,7 +1089,7 @@ public class PaymentHandlerTests
         var payment = Payment.Create(order.Id, method.Id, 57.50m);
         paymentRepository.Add(payment);
 
-        var handler = new VoidPaymentCommandHandler(paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository());
+        var handler = new VoidPaymentCommandHandler(paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository(), featureAuthorizationPolicy: PrivilegedOperationTestSession.Void, executionContextAccessor: PrivilegedOperationTestSession.Void.Context);
 
         var result = await handler.Handle(new VoidPaymentCommand(payment.Id.Value), CancellationToken.None);
 
@@ -1096,6 +1104,7 @@ public class PaymentHandlerTests
     [Fact]
     public async Task VoidPaymentCommandHandler_NonCreditMethod_LeavesCustomerLedgerAlone()
     {
+        using var voidSession = PrivilegedOperationTestSession.Void.SignIn();
         var orderRepository = new FakeOrderRepository();
         var paymentRepository = new FakePaymentRepository();
         var customerRepository = new FakeCustomerRepository();
@@ -1117,7 +1126,7 @@ public class PaymentHandlerTests
         var payment = Payment.Create(order.Id, method.Id, 100m);
         paymentRepository.Add(payment);
 
-        var handler = new VoidPaymentCommandHandler(paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository());
+        var handler = new VoidPaymentCommandHandler(paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository(), featureAuthorizationPolicy: PrivilegedOperationTestSession.Void, executionContextAccessor: PrivilegedOperationTestSession.Void.Context);
         await handler.Handle(new VoidPaymentCommand(payment.Id.Value), CancellationToken.None);
 
         Assert.Equal(0m, customer.OutstandingBalance);
@@ -1417,6 +1426,7 @@ public class PaymentHandlerTests
     [Fact]
     public async Task VoidPaymentCommandHandler_AllocationRepositoryFailure_DoesNotMutateBalanceOrPaymentStatus()
     {
+        using var voidSession = PrivilegedOperationTestSession.Void.SignIn();
         var orderRepository = new FakeOrderRepository();
         var paymentRepository = new FakePaymentRepository();
         var customerRepository = new FakeCustomerRepository();
@@ -1455,7 +1465,7 @@ public class PaymentHandlerTests
 
         var throwingAllocRepo = new ThrowingAllocationRepository(new IOException("Simulated allocation repository failure"));
         var voidHandler = new VoidPaymentCommandHandler(
-            paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, throwingAllocRepo);
+            paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, throwingAllocRepo, featureAuthorizationPolicy: PrivilegedOperationTestSession.Void, executionContextAccessor: PrivilegedOperationTestSession.Void.Context);
 
         await Assert.ThrowsAsync<IOException>(() =>
             voidHandler.Handle(new VoidPaymentCommand(payDto.PaymentId), CancellationToken.None));
@@ -1471,6 +1481,7 @@ public class PaymentHandlerTests
     [Fact]
     public async Task VoidPaymentCommandHandler_TrueAsyncConcurrentVoids_WithYieldingRepo_ReversesBalanceExactlyOnce()
     {
+        using var voidSession = PrivilegedOperationTestSession.Void.SignIn();
         var orderRepository = new FakeOrderRepository();
         var backingPaymentRepo = new FakePaymentRepository();
         var yieldingPaymentRepo = new YieldingPaymentRepository(backingPaymentRepo);
@@ -1502,7 +1513,7 @@ public class PaymentHandlerTests
         Assert.Equal(450m, customerRepository.GetPersistedBalance(customer.Id));
 
         var voidHandler = new VoidPaymentCommandHandler(
-            yieldingPaymentRepo, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, allocationRepository);
+            yieldingPaymentRepo, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, allocationRepository, featureAuthorizationPolicy: PrivilegedOperationTestSession.Void, executionContextAccessor: PrivilegedOperationTestSession.Void.Context);
 
         var results = await Task.WhenAll(
             AttemptVoidAsync(voidHandler, recResult.PaymentId),

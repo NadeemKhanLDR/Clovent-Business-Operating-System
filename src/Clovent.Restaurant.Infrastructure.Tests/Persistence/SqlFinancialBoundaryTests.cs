@@ -59,8 +59,9 @@ public sealed partial class SqlCompanyOwnershipTests
             seed.AddRange(a, b, foreign);
             await seed.SaveChangesAsync();
             var accessor = new ExecutionContextAccessor();
+            var actorId = Guid.NewGuid();
             using var lease = accessor.BeginScope(new PlatformExecutionContext {
-                OrganizationId = Guid.NewGuid(), CompanyId = ca, BranchId = ba });
+                OrganizationId = Guid.NewGuid(), CompanyId = ca, BranchId = ba, UserId = actorId });
             var services = new ServiceCollection();
             services.AddSingleton<IExecutionContextAccessor>(accessor);
             services.AddLogging();
@@ -75,14 +76,15 @@ public sealed partial class SqlCompanyOwnershipTests
             services.AddScopeEnforcement();
             services.AddScoped(typeof(IPipelineBehavior<,>), typeof(TransactionSerializationBehavior<,>));
             services.AddScoped(typeof(IPipelineBehavior<,>), typeof(UnitOfWorkBehavior<,>));
+            RefundTestAuthorization.Register(services);
             await using var provider = services.BuildServiceProvider();
             await using var scope = provider.CreateAsyncScope();
             var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
             await Assert.ThrowsAsync<ScopeMismatchException>(() => mediator.Send(new RecordCustomerPaymentCommand(b.Id.Value, 10m)));
             await Assert.ThrowsAsync<ScopeMismatchException>(() => mediator.Send(new RecordPaymentCommand(foreign.Id.Value, Guid.NewGuid(), 10m)));
-            await Assert.ThrowsAsync<ScopeMismatchException>(() => mediator.Send(new ProcessRefundCommand(foreign.Id.Value,
+            await Assert.ThrowsAsync<ScopeMismatchException>(() => RefundTestAuthorization.SendRefundAsync(scope.ServiceProvider, new ProcessRefundCommand(foreign.Id.Value,
                 Array.Empty<RefundItemRequest>(), "Synthetic forged target", RefundSettlementMethod.CustomerAccountCredit,
-                "forged-refund", Guid.NewGuid(), "Synthetic", BranchId: ba)));
+                "forged-refund", actorId, "Synthetic", BranchId: ba)));
             await using (var verify = new RestaurantDbContext(options))
             {
                 Assert.Equal(200m, (await verify.Customers.SingleAsync(c => c.Id == b.Id)).OutstandingBalance);

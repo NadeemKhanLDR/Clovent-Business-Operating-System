@@ -1,3 +1,6 @@
+using Clovent.Identity.Application.Authorization;
+using Clovent.Platform.Execution;
+using Clovent.Restaurant.ActivityLogs;
 using Clovent.Catalog.Infrastructure.Persistence;
 using Clovent.Catalog.Infrastructure.Repositories;
 using Clovent.Catalog.Prices;
@@ -64,6 +67,16 @@ public sealed class OrderLifecycleIntegrationTests : IDisposable
     private readonly InventoryDbContext _inventoryDb;
     private readonly IMediator _mediator;
 
+    private readonly Guid _actor = Guid.NewGuid();
+    private readonly Guid _manager = Guid.NewGuid();
+    private readonly IManagerApprovalTokenService _approvalTokens = new ManagerApprovalTokenService();
+
+    private sealed class PrivilegedOperationPolicy(Guid manager) : IFeatureAuthorizationPolicy
+    {
+        public Task<bool> CanUseFeatureAsync(Guid userId, string featureCode, CancellationToken cancellationToken) =>
+            Task.FromResult(userId == manager && featureCode is ("pos.void" or "pos.priceoverride"));
+    }
+
     public OrderLifecycleIntegrationTests()
     {
         _connection = new SqliteConnection("DataSource=:memory:");
@@ -84,6 +97,10 @@ public sealed class OrderLifecycleIntegrationTests : IDisposable
         _inventoryDb.Database.ExecuteSqlRaw(_inventoryDb.Database.GenerateCreateScript());
 
         var services = new ServiceCollection();
+        services.AddExecutionContextAccessor();
+        services.AddSingleton<IFeatureAuthorizationPolicy>(new PrivilegedOperationPolicy(_manager));
+        services.AddSingleton(_approvalTokens);
+        services.AddScoped<IActivityLogEntryRepository>(_ => new ActivityLogEntryRepository(_restaurantDb));
 
         services.AddScoped<IDiningAreaRepository>(_ => new DiningAreaRepository(_restaurantDb));
         services.AddScoped<ITableRepository>(_ => new TableRepository(_restaurantDb));
@@ -132,6 +149,38 @@ public sealed class OrderLifecycleIntegrationTests : IDisposable
 
     /// <inheritdoc/>
     public void Dispose() => _connection.Dispose();
+
+    [Fact]
+    public async Task PriceOverrideAndVoids_PersistVerifiedActorAndManager()
+    {
+        using var session = new ExecutionContextAccessor().BeginScope(new PlatformExecutionContext { UserId = _actor });
+        var (table, warehouse, variant, method) = await SeedReferenceDataAsync(initialStockOnHand: 20);
+        var order = await _mediator.Send(new CreateOrderCommand(OrderType.DineIn, warehouse, table));
+        var line = await _mediator.Send(new AddOrderLineCommand(order.OrderId, variant, Quantity: 3));
+        var payment = await _mediator.Send(new RecordPaymentCommand(order.OrderId, method, 5m));
+
+        string Approval(string feature, Guid target) => _approvalTokens.IssueApprovalToken(_actor, _manager, feature, target);
+        await _mediator.Send(new OverrideOrderLinePriceCommand(
+            line.OrderLineId, 8m, "Price correction", "Forged label", _manager, Approval("pos.priceoverride", line.OrderLineId)));
+        await _mediator.Send(new VoidPaymentCommand(payment.PaymentId, _manager, Approval("pos.void", payment.PaymentId)));
+        await _mediator.Send(new VoidOrderLineCommand(line.OrderLineId, _manager, Approval("pos.void", line.OrderLineId)));
+
+        await using var verify = new RestaurantDbContext(new DbContextOptionsBuilder<RestaurantDbContext>().UseSqlite(_connection).Options);
+        var persistedLine = await verify.OrderLines.SingleAsync(x => x.Id == new OrderLineId(line.OrderLineId));
+        Assert.True(persistedLine.IsVoided);
+        Assert.Equal(8m, persistedLine.UnitPrice);
+        Assert.Equal(_actor.ToString(), persistedLine.PriceOverriddenBy);
+        Assert.True((await verify.Payments.SingleAsync(x => x.Id == new PaymentId(payment.PaymentId))).IsVoided);
+        var audit = await verify.Set<ActivityLogEntry>()
+            .Where(x => x.Action == "PriceOverride" || x.Action == "PaymentVoided" || x.Action == "OrderLineVoided")
+            .ToListAsync();
+        Assert.Equal(3, audit.Count);
+        Assert.All(audit, entry =>
+        {
+            Assert.Equal(_actor.ToString(), entry.PerformedBy);
+            Assert.Contains($"Approved by user {_manager}", entry.Details);
+        });
+    }
 
     [Fact]
     public async Task FullLifecycle_DineInOrderPaidInFull_CompletesAndReducesWarehouseStock()

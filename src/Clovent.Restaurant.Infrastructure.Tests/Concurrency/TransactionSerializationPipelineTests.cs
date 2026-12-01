@@ -1,3 +1,4 @@
+using Clovent.Restaurant.Infrastructure.Tests.TestSupport;
 using System;
 using System.IO;
 using System.Threading;
@@ -175,6 +176,7 @@ public sealed class TransactionSerializationPipelineTests : IDisposable
         services.AddScoped<IUnitOfWork>(sp =>
             new BarrierUnitOfWork(new Clovent.Restaurant.Infrastructure.Persistence.UnitOfWork(sp.GetRequiredService<RestaurantDbContext>()), barrier));
 
+        RefundTestAuthorization.Register(services);
         var sp = services.BuildServiceProvider();
         using var initScope = sp.CreateScope();
         initScope.ServiceProvider.GetRequiredService<RestaurantDbContext>().Database.EnsureCreated();
@@ -494,7 +496,7 @@ public sealed class TransactionSerializationPipelineTests : IDisposable
         var branchId = BranchId.New();
         var warehouseId = WarehouseId.New();
         var terminalId = TerminalId.New();
-        var cashierId = Guid.NewGuid();
+        var cashierId = sp.GetRequiredService<IInteractiveScopeProvider>().GetCurrentContext()!.UserId!.Value;
         var shift = Shift.Open(3, branchId, warehouseId, terminalId, new Clovent.Identity.Users.UserId(cashierId), "Cashier", 1000m);
 
         var cashMethod = PaymentMethod.Create(PaymentMethodName.Create("Cash"));
@@ -536,8 +538,7 @@ public sealed class TransactionSerializationPipelineTests : IDisposable
         var refundTask = Task.Run(async () =>
         {
             using var s2 = sp.CreateScope();
-            return await s2.ServiceProvider.GetRequiredService<IMediator>()
-                .Send(new ProcessRefundCommand(
+            return await RefundTestAuthorization.SendRefundAsync(s2.ServiceProvider, new ProcessRefundCommand(
                     order.Id.Value,
                     [new RefundItemRequest(line.Id.Value, 1m, InventoryDisposition.DamagedDiscard)],
                     "Customer return",
@@ -555,6 +556,8 @@ public sealed class TransactionSerializationPipelineTests : IDisposable
 
         await closeTask;
 
+        if (finishedEarly)
+            await refundTask;
         Assert.False(finishedEarly, "Cash refund executed against closing shift while CloseShift was saving.");
         await Assert.ThrowsAsync<Clovent.Restaurant.RestaurantDomainException>(() => refundTask);
     }

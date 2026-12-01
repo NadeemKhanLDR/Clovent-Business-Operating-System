@@ -1,3 +1,4 @@
+using Clovent.Restaurant.Application.Refunds.Dtos;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -85,6 +86,25 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
     {
         public Task<bool> CanUseFeatureAsync(Guid userId, string featureCode, CancellationToken cancellationToken = default) =>
             Task.FromResult(userId != Guid.Empty && featureCode is "pos.discount" or "pos.void" or "pos.refund" or "endofday.close");
+    }
+
+    private static readonly IManagerApprovalTokenService RefundTokens = new ManagerApprovalTokenService();
+
+    private static ProcessRefundCommand ApproveRefund(ProcessRefundCommand command)
+    {
+        var managerId = command.ApprovingUserId ?? Guid.NewGuid();
+        return command with
+        {
+            ApprovingUserId = managerId,
+            ApprovalToken = RefundTokens.IssueApprovalToken(
+                command.CashierId, managerId, ProcessRefundCommand.ApprovalFeature, command.GetApprovalTarget())
+        };
+    }
+
+    private static async Task<RefundDto> HandleRefundAsync(ProcessRefundCommandHandler handler, ProcessRefundCommand command)
+    {
+        using var session = BeginWorkflowActor(command.CashierId);
+        return await handler.Handle(ApproveRefund(command), CancellationToken.None);
     }
 
     private static IDisposable BeginWorkflowActor(Guid userId) =>
@@ -190,6 +210,7 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
         // Services & Providers
         services.AddExecutionContextAccessor();
         services.AddSingleton<IFeatureAuthorizationPolicy, WorkflowFeaturePolicy>();
+        services.AddSingleton<IManagerApprovalTokenService>(RefundTokens);
         services.AddSingleton<IBusinessDateProvider, BusinessDateProvider>();
         services.AddScoped<Clovent.Restaurant.Application.Security.IFinancialCompanyScope, TestFinancialCompanyScope>();
 
@@ -511,18 +532,18 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
             ApprovingUserId: managerId,
             ApprovingUserName: managerName);
 
-        var creditRefundDto = await mediator.Send(creditRefundCmd);
+        var creditRefundDto = await mediator.Send(ApproveRefund(creditRefundCmd));
         Assert.NotNull(creditRefundDto);
         Assert.Equal(2_000.00m, creditRefundDto.SubtotalRefunded);
         Assert.Equal(200.00m, creditRefundDto.DiscountReversedTotal);
         Assert.Equal(288.00m, creditRefundDto.TaxReversedTotal);
         Assert.Equal(2_088.00m, creditRefundDto.GrandTotalRefunded);
         Assert.Equal(managerId, creditRefundDto.ApprovedByUserId);
-        Assert.Equal(managerName, creditRefundDto.ApprovedByUserName);
+        Assert.Equal(managerId.ToString(), creditRefundDto.ApprovedByUserName);
         Assert.False(string.IsNullOrWhiteSpace(creditRefundDto.ReceiptSnapshotJson));
 
         // Duplicate-Request Retry Check: repeating the exact command returns the original refund record without double-posting
-        var duplicateRefund = await mediator.Send(creditRefundCmd);
+        var duplicateRefund = await mediator.Send(ApproveRefund(creditRefundCmd));
         Assert.Equal(creditRefundDto.RefundId, duplicateRefund.RefundId);
         Assert.Equal(2_088.00m, duplicateRefund.GrandTotalRefunded);
 
@@ -541,7 +562,7 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
             ApprovingUserId: managerId,
             ApprovingUserName: managerName);
 
-        var cashRefundDto = await mediator.Send(cashRefundCmd);
+        var cashRefundDto = await mediator.Send(ApproveRefund(cashRefundCmd));
         Assert.NotNull(cashRefundDto);
         Assert.Equal(600.00m, cashRefundDto.SubtotalRefunded);
         Assert.Equal(60.00m, cashRefundDto.DiscountReversedTotal);
@@ -647,7 +668,7 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
         // Refund 5x Roghani Naan from Shift 1's completed order during Shift 2 in Cash:
         // Independently calculated: 5 * 40.00 = 200.00 Gross - 20.00 Trade Discount Reversed + 0.00 Exempt Tax = PKR 180.00
         const decimal shift2CashRefundForShift1Order = 180.00m;
-        var shift2RefundDto = await mediator.Send(new ProcessRefundCommand(
+        var shift2RefundDto = await mediator.Send(ApproveRefund(new ProcessRefundCommand(
             order.OrderId,
             Items: [new RefundItemRequest(naanLine.Id, Quantity: 5m, InventoryDisposition.Restock)],
             Reason: "Returned unopened naan pack in subsequent shift",
@@ -657,7 +678,7 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
             CashierName: cashierName,
             BranchId: branchId,
             ApprovingUserId: managerId,
-            ApprovingUserName: managerName));
+            ApprovingUserName: managerName)));
         Assert.Equal(200.00m, shift2RefundDto.SubtotalRefunded);
         Assert.Equal(20.00m, shift2RefundDto.DiscountReversedTotal);
         Assert.Equal(0.00m, shift2RefundDto.TaxReversedTotal);
@@ -894,7 +915,7 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
         await _mediator.Send(new CompleteOrderCommand(order.OrderId));
 
         // Partial Refund: 1 of 2 Karahi refunded in Cash Payout
-        var refund = await _mediator.Send(new ProcessRefundCommand(
+        var refund = await _mediator.Send(ApproveRefund(new ProcessRefundCommand(
             order.OrderId,
             Items: [new RefundItemRequest(line.Id, Quantity: 1m, InventoryDisposition.Restock)],
             Reason: "Partial order return",
@@ -902,7 +923,7 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
             IdempotencyKey: $"REF-PARTIAL-{Guid.NewGuid():N}",
             CashierId: cashierId,
             CashierName: "Usman",
-            BranchId: branchId));
+            BranchId: branchId)));
 
         // Proportional reversal: 200 discount reversed, 288 tax reversed, 2,088 payable refund
         Assert.Equal(2_000.00m, refund.SubtotalRefunded);
@@ -911,7 +932,7 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
         Assert.Equal(2_088.00m, refund.GrandTotalRefunded);
 
         // Verification: Attempting to refund more quantity than remains eligible throws RestaurantDomainException
-        await Assert.ThrowsAsync<RestaurantDomainException>(() => _mediator.Send(new ProcessRefundCommand(
+        await Assert.ThrowsAsync<RestaurantDomainException>(() => _mediator.Send(ApproveRefund(new ProcessRefundCommand(
             order.OrderId,
             Items: [new RefundItemRequest(line.Id, Quantity: 2m, InventoryDisposition.Restock)],
             Reason: "Excessive quantity return",
@@ -919,7 +940,7 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
             IdempotencyKey: $"REF-EXCESS-{Guid.NewGuid():N}",
             CashierId: cashierId,
             CashierName: "Usman",
-            BranchId: branchId)));
+            BranchId: branchId))));
     }
 
     [Fact]
@@ -1351,7 +1372,10 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
                 new Clovent.Restaurant.Infrastructure.Persistence.UnitOfWork(upgradedRestaurantDb),
                 new ShiftRepository(upgradedRestaurantDb),
                 outboxRepository: outboxRepo,
-                paymentMethodRepository: new PaymentMethodRepository(upgradedRestaurantDb));
+                paymentMethodRepository: new PaymentMethodRepository(upgradedRestaurantDb),
+                featureAuthorizationPolicy: new WorkflowFeaturePolicy(),
+                executionContextAccessor: new ExecutionContextAccessor(),
+                approvalTokens: RefundTokens);
 
             var sqlRefundCmd = new ProcessRefundCommand(
                 sqlOrder.OrderId,
@@ -1365,7 +1389,7 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
                 ShiftId: sqlShift.ShiftId,
                 TerminalId: sqlTerminalId);
 
-            var sqlRefundDto = await refundHandlerWithOutbox.Handle(sqlRefundCmd, CancellationToken.None);
+            var sqlRefundDto = await HandleRefundAsync(refundHandlerWithOutbox, sqlRefundCmd);
             Assert.Equal(sqlShift.ShiftId, sqlRefundDto.ShiftId);
             Assert.Equal(sqlTerminalId, sqlRefundDto.TerminalId);
 
@@ -1378,7 +1402,7 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
                 sqlMediator,
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<Clovent.Restaurant.Application.Outbox.Handlers.InventoryPostingOutboxHandler>.Instance);
             await outboxHandler.HandleAsync(outboxMsg, CancellationToken.None);
-            var sqlRefundRetry = await refundHandlerWithOutbox.Handle(sqlRefundCmd, CancellationToken.None);
+            var sqlRefundRetry = await HandleRefundAsync(refundHandlerWithOutbox, sqlRefundCmd);
             Assert.Equal(sqlRefundDto.RefundId, sqlRefundRetry.RefundId);
 
             var stockAfterRestockAndRetries = await upgradedInventoryDb.WarehouseStocks.AsNoTracking()
@@ -1496,10 +1520,13 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
                     setupMediator,
                     new Clovent.Restaurant.Infrastructure.Persistence.UnitOfWork(setupRestaurantDb),
                     new ShiftRepository(setupRestaurantDb),
-                    paymentMethodRepository: null);
+                    paymentMethodRepository: null,
+                featureAuthorizationPolicy: new WorkflowFeaturePolicy(),
+                executionContextAccessor: new ExecutionContextAccessor(),
+                approvalTokens: RefundTokens);
 
                 await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-                    handlerMissingPaymentMethodRepo.Handle(new ProcessRefundCommand(
+                    HandleRefundAsync(handlerMissingPaymentMethodRepo, new ProcessRefundCommand(
                         orderId,
                         [new RefundItemRequest(biryaniLineId, 1m, InventoryDisposition.Restock)],
                         "Fail-closed payment method check on SQL Server",
@@ -1509,7 +1536,7 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
                         "Concurrent SQL Cashier",
                         BranchId: branchId,
                         ShiftId: shiftId,
-                        TerminalId: terminalId), CancellationToken.None));
+                        TerminalId: terminalId)));
             }
 
             // 3. Commit a 2-line Refund + Pending OutboxMessage where Line 1 (1x Biryani) succeeded and Line 2 (2x Naan) failed mid-loop
@@ -1560,9 +1587,12 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
                     new Clovent.Restaurant.Infrastructure.Persistence.UnitOfWork(partialRestDb),
                     new ShiftRepository(partialRestDb),
                     outboxRepository: new OutboxRepository(partialRestDb),
-                    paymentMethodRepository: new PaymentMethodRepository(partialRestDb));
+                    paymentMethodRepository: new PaymentMethodRepository(partialRestDb),
+                featureAuthorizationPolicy: new WorkflowFeaturePolicy(),
+                executionContextAccessor: new ExecutionContextAccessor(),
+                approvalTokens: RefundTokens);
 
-                var initialRefundDto = await partialRefundHandler.Handle(refundCmd, CancellationToken.None);
+                var initialRefundDto = await HandleRefundAsync(partialRefundHandler, refundCmd);
                 refundId = initialRefundDto.RefundId;
                 refundNumber = initialRefundDto.RefundNumber;
 
@@ -1613,9 +1643,12 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
                         new Clovent.Restaurant.Infrastructure.Persistence.UnitOfWork(scopeRestDb),
                         new ShiftRepository(scopeRestDb),
                         outboxRepository: new OutboxRepository(scopeRestDb),
-                        paymentMethodRepository: new PaymentMethodRepository(scopeRestDb));
+                        paymentMethodRepository: new PaymentMethodRepository(scopeRestDb),
+                featureAuthorizationPolicy: new WorkflowFeaturePolicy(),
+                executionContextAccessor: new ExecutionContextAccessor(),
+                approvalTokens: RefundTokens);
 
-                    await handler.Handle(refundCmd, CancellationToken.None);
+                    await HandleRefundAsync(handler, refundCmd);
                 }
                 else if (workerIndex is 2 or 3)
                 {

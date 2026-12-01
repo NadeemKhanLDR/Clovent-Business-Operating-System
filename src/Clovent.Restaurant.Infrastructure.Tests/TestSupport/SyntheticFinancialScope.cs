@@ -12,14 +12,14 @@ internal sealed class SyntheticFinancialScope : IFinancialCompanyScope
     public Task AuthorizeWarehouseAsync(Guid warehouse, CancellationToken ct) => Task.CompletedTask;
 }
 
-internal sealed class SyntheticInteractiveScopeProvider(Guid? branchId = null) : IInteractiveScopeProvider
+internal sealed class SyntheticInteractiveScopeProvider(Guid? branchId = null, Guid? actorId = null) : IInteractiveScopeProvider
 {
     private IExecutionContext? _context = new PlatformExecutionContext
     {
         OrganizationId = Guid.NewGuid(),
         CompanyId = Guid.NewGuid(),
         BranchId = branchId ?? Guid.NewGuid(),
-        UserId = Guid.NewGuid()
+        UserId = actorId ?? Guid.NewGuid()
     };
 
     public IExecutionContext? GetCurrentContext() => _context;

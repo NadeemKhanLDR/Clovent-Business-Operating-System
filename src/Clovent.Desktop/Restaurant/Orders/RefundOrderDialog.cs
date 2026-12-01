@@ -506,8 +506,18 @@ public sealed partial class RefundOrderDialog : XtraForm
 
         var idempotencyKey = GetOrUpdateAttemptIdempotencyKey(settlementMethod, reason, requests);
 
-        Guid? approvedByUserId = null;
-        string? approvingUserName = string.IsNullOrWhiteSpace(_approverEdit.Text) ? null : _approverEdit.Text.Trim();
+        var command = new ProcessRefundCommand(
+            _orderId,
+            requests,
+            reason,
+            settlementMethod,
+            idempotencyKey,
+            _cashierId,
+            _cashierName,
+            BranchId: _branchId,
+            SettlementReference: string.IsNullOrWhiteSpace(_settlementRefEdit.Text) ? null : _settlementRefEdit.Text.Trim(),
+            ShiftId: _shiftId,
+            TerminalId: _terminalId);
 
         if (_authorizationPrompt != null || _managerAuthService != null)
         {
@@ -522,7 +532,7 @@ public sealed partial class RefundOrderDialog : XtraForm
             ManagerAuthorizationResult? authResult;
             if (_authorizationPrompt != null)
             {
-                authResult = await _authorizationPrompt("Manager Authorization - Order Refund", actionDetail, "pos.refund");
+                authResult = await _authorizationPrompt("Manager Authorization - Order Refund", actionDetail, ProcessRefundCommand.ApprovalFeature);
             }
             else
             {
@@ -530,8 +540,10 @@ public sealed partial class RefundOrderDialog : XtraForm
                     "Manager Authorization - Order Refund",
                     actionDetail,
                     _managerAuthService,
-                    "pos.refund",
-                    _currentUserName);
+                    ProcessRefundCommand.ApprovalFeature,
+                    _currentUserName,
+                    _cashierId,
+                    command.GetApprovalTarget());
 
                 authResult = authDialog.ShowDialog(this) == DialogResult.OK
                     ? authDialog.AuthorizationResult
@@ -543,25 +555,14 @@ public sealed partial class RefundOrderDialog : XtraForm
                 return;
             }
 
-            approvedByUserId = managerId;
-            approvingUserName = authResult.ManagerDisplayName;
-            _approverEdit.Text = approvingUserName ?? string.Empty;
+            command = command with
+            {
+                ApprovingUserId = managerId,
+                ApprovingUserName = authResult.ManagerDisplayName,
+                ApprovalToken = authResult.ApprovalToken
+            };
+            _approverEdit.Text = authResult.ManagerDisplayName ?? string.Empty;
         }
-
-        var command = new ProcessRefundCommand(
-            _orderId,
-            requests,
-            reason,
-            settlementMethod,
-            idempotencyKey,
-            _cashierId,
-            _cashierName,
-            BranchId: _branchId,
-            ApprovingUserId: approvedByUserId,
-            ApprovingUserName: approvingUserName,
-            SettlementReference: string.IsNullOrWhiteSpace(_settlementRefEdit.Text) ? null : _settlementRefEdit.Text.Trim(),
-            ShiftId: _shiftId,
-            TerminalId: _terminalId);
 
         Cursor = Cursors.WaitCursor;
         _submitRefundButton.Enabled = false;

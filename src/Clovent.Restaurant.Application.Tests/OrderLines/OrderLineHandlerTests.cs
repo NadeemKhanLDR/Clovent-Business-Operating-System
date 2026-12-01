@@ -66,11 +66,12 @@ public class OrderLineHandlerTests
     [Fact]
     public async Task VoidThenUnvoid_RoundTrips()
     {
+        using var voidSession = PrivilegedOperationTestSession.Void.SignIn();
         var repository = new FakeOrderLineRepository();
         var line = OrderLine.Create(OrderId.New(), Clovent.Catalog.Variants.ProductVariantId.New(), 1, 5m, 0, false);
         repository.Add(line);
 
-        var voided = await new VoidOrderLineCommandHandler(repository).Handle(new VoidOrderLineCommand(line.Id.Value), CancellationToken.None);
+        var voided = await new VoidOrderLineCommandHandler(repository, featureAuthorizationPolicy: PrivilegedOperationTestSession.Void, executionContextAccessor: PrivilegedOperationTestSession.Void.Context).Handle(new VoidOrderLineCommand(line.Id.Value), CancellationToken.None);
         Assert.True(voided.IsVoided);
 
         var unvoided = await new UnvoidOrderLineCommandHandler(repository).Handle(new UnvoidOrderLineCommand(line.Id.Value), CancellationToken.None);
@@ -112,6 +113,8 @@ public class OrderLineHandlerTests
     [Fact]
     public async Task OrderLineMutations_WhenOrderCompleted_AreRejected()
     {
+        using var voidSession = PrivilegedOperationTestSession.Void.SignIn();
+        using var priceOverrideSession = PrivilegedOperationTestSession.PriceOverride.SignIn();
         var orderRepository = new FakeOrderRepository();
         var orderLineRepository = new FakeOrderLineRepository();
         var order = Order.Create(OrderType.TakeAway, MasterData.Warehouses.WarehouseId.New());
@@ -130,17 +133,18 @@ public class OrderLineHandlerTests
                 .Handle(new SetOrderLineNotesCommand(line.Id.Value, "Tamper"), CancellationToken.None));
 
         await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            new OverrideOrderLinePriceCommandHandler(orderLineRepository, orderRepository)
+            new OverrideOrderLinePriceCommandHandler(orderLineRepository, orderRepository, featureAuthorizationPolicy: PrivilegedOperationTestSession.PriceOverride, executionContextAccessor: PrivilegedOperationTestSession.PriceOverride.Context)
                 .Handle(new OverrideOrderLinePriceCommand(line.Id.Value, 1m, "Tamper", "cashier"), CancellationToken.None));
 
         await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            new VoidOrderLineCommandHandler(orderLineRepository, orderRepository)
+            new VoidOrderLineCommandHandler(orderLineRepository, orderRepository, featureAuthorizationPolicy: PrivilegedOperationTestSession.Void, executionContextAccessor: PrivilegedOperationTestSession.Void.Context)
                 .Handle(new VoidOrderLineCommand(line.Id.Value), CancellationToken.None));
     }
 
     [Fact]
     public async Task VoidOrderLineCommandHandler_CancelsKitchenTicketWhenAllTicketLinesVoided()
     {
+        using var voidSession = PrivilegedOperationTestSession.Void.SignIn();
         var orderRepository = new FakeOrderRepository();
         var orderLineRepository = new FakeOrderLineRepository();
         var ticketRepository = new FakeKitchenTicketRepository();
@@ -154,7 +158,7 @@ public class OrderLineHandlerTests
         var ticket = KitchenTicket.Create(order.Id, [line.Id]);
         ticketRepository.Add(ticket);
 
-        await new VoidOrderLineCommandHandler(orderLineRepository, orderRepository, ticketRepository)
+        await new VoidOrderLineCommandHandler(orderLineRepository, orderRepository, ticketRepository, featureAuthorizationPolicy: PrivilegedOperationTestSession.Void, executionContextAccessor: PrivilegedOperationTestSession.Void.Context)
             .Handle(new VoidOrderLineCommand(line.Id.Value), CancellationToken.None);
 
         Assert.Equal(KitchenTicketStatus.Cancelled, ticket.Status);

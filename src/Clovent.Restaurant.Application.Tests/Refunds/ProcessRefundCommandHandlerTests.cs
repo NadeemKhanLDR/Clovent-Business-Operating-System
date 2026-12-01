@@ -1,3 +1,4 @@
+using Clovent.Identity.Application.Authorization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -24,6 +25,7 @@ namespace Clovent.Restaurant.Application.Tests.Refunds;
 
 public class ProcessRefundCommandHandlerTests
 {
+    private readonly PrivilegedOperationTestSession _authorization = new(ProcessRefundCommand.ApprovalFeature);
     private readonly FakeRefundRepository _refundRepo = new();
     private readonly FakeOrderRepository _orderRepo = new();
     private readonly FakeOrderLineRepository _orderLineRepo = new();
@@ -52,7 +54,23 @@ public class ProcessRefundCommandHandlerTests
             _activityLogRepo,
             _mediator,
             _unitOfWork,
-            paymentMethodRepository: _paymentMethodRepo);
+            paymentMethodRepository: _paymentMethodRepo,
+            featureAuthorizationPolicy: _authorization,
+            executionContextAccessor: _authorization.Context,
+            approvalTokens: _authorization.Tokens);
+
+    private async Task<Clovent.Restaurant.Application.Refunds.Dtos.RefundDto> HandleAuthorizedAsync(
+        ProcessRefundCommandHandler handler, ProcessRefundCommand command, CancellationToken cancellationToken)
+    {
+        using var session = _authorization.SignIn(command.CashierId);
+        var managerId = command.ApprovingUserId ?? _authorization.UserId;
+        return await handler.Handle(command with
+        {
+            ApprovingUserId = managerId,
+            ApprovalToken = _authorization.Tokens.IssueApprovalToken(
+                command.CashierId, managerId, ProcessRefundCommand.ApprovalFeature, command.GetApprovalTarget())
+        }, cancellationToken);
+    }
 
     private async Task<(Order order, OrderLine line1, OrderLine line2, Payment payment)> CreateCompletedOrderWithLinesAsync()
     {
@@ -99,7 +117,7 @@ public class ProcessRefundCommandHandlerTests
             Guid.NewGuid(),
             "Cashier Alice");
 
-        var result = await handler.Handle(command, CancellationToken.None);
+        var result = await HandleAuthorizedAsync(handler, command, CancellationToken.None);
 
         Assert.NotNull(result);
         Assert.Equal(1300.00m, result.SubtotalRefunded); // 1000 + 300
@@ -130,7 +148,7 @@ public class ProcessRefundCommandHandlerTests
             Guid.NewGuid(),
             "Cashier Alice");
 
-        var result = await handler.Handle(command, CancellationToken.None);
+        var result = await HandleAuthorizedAsync(handler, command, CancellationToken.None);
 
         Assert.Equal(500.00m, result.SubtotalRefunded);
         Assert.Equal(50.00m, result.DiscountReversedTotal);
@@ -167,7 +185,7 @@ public class ProcessRefundCommandHandlerTests
             "REQ-STEP-1",
             Guid.NewGuid(),
             "Cashier");
-        var res1 = await handler.Handle(cmd1, CancellationToken.None);
+        var res1 = await HandleAuthorizedAsync(handler, cmd1, CancellationToken.None);
 
         // 2nd partial refund: 1 unit
         var cmd2 = new ProcessRefundCommand(
@@ -178,7 +196,7 @@ public class ProcessRefundCommandHandlerTests
             "REQ-STEP-2",
             Guid.NewGuid(),
             "Cashier");
-        var res2 = await handler.Handle(cmd2, CancellationToken.None);
+        var res2 = await HandleAuthorizedAsync(handler, cmd2, CancellationToken.None);
 
         // 3rd and final partial refund: 1 unit (consumes exact remaining residual)
         var cmd3 = new ProcessRefundCommand(
@@ -189,7 +207,7 @@ public class ProcessRefundCommandHandlerTests
             "REQ-STEP-3",
             Guid.NewGuid(),
             "Cashier");
-        var res3 = await handler.Handle(cmd3, CancellationToken.None);
+        var res3 = await HandleAuthorizedAsync(handler, cmd3, CancellationToken.None);
 
         decimal totalGrossRefunded = res1.SubtotalRefunded + res2.SubtotalRefunded + res3.SubtotalRefunded;
         decimal totalDiscReversed = res1.DiscountReversedTotal + res2.DiscountReversedTotal + res3.DiscountReversedTotal;
@@ -209,7 +227,7 @@ public class ProcessRefundCommandHandlerTests
         var handler = CreateHandler();
 
         // First refund takes 1 unit of line1 (leaving 1 unit remaining)
-        await handler.Handle(new ProcessRefundCommand(
+        await HandleAuthorizedAsync(handler, new ProcessRefundCommand(
             order.Id.Value,
             [new RefundItemRequest(line1.Id.Value, 1m)],
             "First",
@@ -220,7 +238,7 @@ public class ProcessRefundCommandHandlerTests
 
         // Second refund attempts to take 2 units (only 1 remaining)
         var ex = await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            handler.Handle(new ProcessRefundCommand(
+            HandleAuthorizedAsync(handler, new ProcessRefundCommand(
                 order.Id.Value,
                 [new RefundItemRequest(line1.Id.Value, 2m)],
                 "Second",
@@ -247,8 +265,8 @@ public class ProcessRefundCommandHandlerTests
             Guid.NewGuid(),
             "Cashier");
 
-        var firstResult = await handler.Handle(command, CancellationToken.None);
-        var secondResult = await handler.Handle(command, CancellationToken.None);
+        var firstResult = await HandleAuthorizedAsync(handler, command, CancellationToken.None);
+        var secondResult = await HandleAuthorizedAsync(handler, command, CancellationToken.None);
 
         Assert.Equal(firstResult.RefundId, secondResult.RefundId);
         Assert.Equal(firstResult.RefundNumber, secondResult.RefundNumber);
@@ -269,7 +287,7 @@ public class ProcessRefundCommandHandlerTests
             "SHARED-KEY",
             Guid.NewGuid(),
             "Cashier");
-        await handler.Handle(command1, CancellationToken.None);
+        await HandleAuthorizedAsync(handler, command1, CancellationToken.None);
 
         // Command 2 attempts to use same key for line 2
         var command2 = new ProcessRefundCommand(
@@ -282,7 +300,7 @@ public class ProcessRefundCommandHandlerTests
             "Cashier");
 
         var ex = await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            handler.Handle(command2, CancellationToken.None));
+            HandleAuthorizedAsync(handler, command2, CancellationToken.None));
 
         Assert.Contains("conflicting refund parameters", ex.Message);
     }
@@ -326,7 +344,7 @@ public class ProcessRefundCommandHandlerTests
             _mediator,
             _unitOfWork,
             shiftRepo,
-            paymentMethodRepository: _paymentMethodRepo);
+            paymentMethodRepository: _paymentMethodRepo, featureAuthorizationPolicy: _authorization, executionContextAccessor: _authorization.Context, approvalTokens: _authorization.Tokens);
 
         var command = new ProcessRefundCommand(
             order.Id.Value,
@@ -340,7 +358,7 @@ public class ProcessRefundCommandHandlerTests
             ApprovingUserId: managerMId.Value,
             ApprovingUserName: "Manager M");
 
-        var result = await handler.Handle(command, CancellationToken.None);
+        var result = await HandleAuthorizedAsync(handler, command, CancellationToken.None);
 
         Assert.Equal(shift2.Id.Value, result.ShiftId);
         Assert.Equal(terminal2Id.Value, result.TerminalId);
@@ -374,7 +392,7 @@ public class ProcessRefundCommandHandlerTests
             _mediator,
             _unitOfWork,
             shiftRepo,
-            paymentMethodRepository: _paymentMethodRepo);
+            paymentMethodRepository: _paymentMethodRepo, featureAuthorizationPolicy: _authorization, executionContextAccessor: _authorization.Context, approvalTokens: _authorization.Tokens);
 
         var command = new ProcessRefundCommand(
             order.Id.Value,
@@ -387,61 +405,79 @@ public class ProcessRefundCommandHandlerTests
             ShiftId: closedShift.Id.Value);
 
         var ex = await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            handler.Handle(command, CancellationToken.None));
+            HandleAuthorizedAsync(handler, command, CancellationToken.None));
 
         Assert.Contains("Cash refund payout", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public async Task ProcessRefund_BackendAuthorization_EnforcesPosRefundAndActionBoundManagerApproval()
+    [Theory]
+    [InlineData("policy")]
+    [InlineData("context")]
+    [InlineData("missing")]
+    [InlineData("actor")]
+    [InlineData("empty actor")]
+    [InlineData("approver")]
+    [InlineData("ungranted approver")]
+    [InlineData("feature")]
+    [InlineData("order")]
+    [InlineData("attempt")]
+    [InlineData("quantity")]
+    [InlineData("settlement")]
+    [InlineData("expired")]
+    [InlineData("invalid")]
+    [InlineData("replayed")]
+    public async Task ProcessRefund_RejectsUnverifiedApprovalWithoutWriting(string failure)
     {
-        var (order, line1, _, _) = await CreateCompletedOrderWithLinesAsync();
+        var (order, line, _, _) = await CreateCompletedOrderWithLinesAsync();
         var cashierId = Guid.NewGuid();
         var managerId = Guid.NewGuid();
-
-        var policy = new StubFeatureAuthorizationPolicy(new HashSet<(Guid UserId, string Code)>
-        {
-            (managerId, "pos.refund")
-        });
-
+        var accessor = new Clovent.Platform.Execution.ExecutionContextAccessor();
+        using var session = _authorization.SignIn(failure == "actor" ? Guid.NewGuid() : cashierId);
+        var clock = new ApprovalClock();
+        var tokens = new ManagerApprovalTokenService(new EphemeralApprovalSigningKeyProvider(), clock);
+        var policy = failure == "policy" ? null : new StubFeatureAuthorizationPolicy(
+            failure == "ungranted approver" ? [] : [(managerId, ProcessRefundCommand.ApprovalFeature)]);
         var handler = new ProcessRefundCommandHandler(
-            _refundRepo,
-            _orderRepo,
-            _orderLineRepo,
-            _paymentRepo,
-            _customerRepo,
-            _customerLedgerRepo,
-            _activityLogRepo,
-            _mediator,
-            _unitOfWork,
-            featureAuthorizationPolicy: policy,
-            paymentMethodRepository: _paymentMethodRepo);
+            _refundRepo, _orderRepo, _orderLineRepo, _paymentRepo, _customerRepo, _customerLedgerRepo,
+            _activityLogRepo, _mediator, _unitOfWork, featureAuthorizationPolicy: policy,
+            paymentMethodRepository: _paymentMethodRepo,
+            executionContextAccessor: failure == "context" ? null : accessor, approvalTokens: tokens);
 
-        // 1. Cashier without pos.refund and without manager approval -> Denied
-        var unauthorizedCmd = new ProcessRefundCommand(
-            order.Id.Value,
-            [new RefundItemRequest(line1.Id.Value, 1m)],
-            "Unapproved cashier refund",
-            RefundSettlementMethod.CashPayout,
-            "IDEMP-UNAUTH-1",
-            cashierId,
-            "Cashier Bob");
-
-        var authEx = await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            handler.Handle(unauthorizedCmd, CancellationToken.None));
-        Assert.Contains("manager authorization", authEx.Message, StringComparison.OrdinalIgnoreCase);
-
-        // 2. Cashier with ApprovingUserId of Manager who holds pos.refund -> Allowed
-        var approvedCmd = unauthorizedCmd with
+        var command = new ProcessRefundCommand(
+            order.Id.Value, [new RefundItemRequest(line.Id.Value, 1m)], "Returned",
+            RefundSettlementMethod.CashPayout, "IDEMP-REFUND-AUTH", cashierId, "Forged cashier",
+            ApprovingUserId: managerId, ApprovingUserName: "Forged manager");
+        var approved = failure switch
         {
-            IdempotencyKey = "IDEMP-AUTH-MGR-1",
-            ApprovingUserId = managerId,
-            ApprovingUserName = "Manager Alice"
+            "order" => command with { OrderId = Guid.NewGuid() },
+            "attempt" => command with { IdempotencyKey = "OTHER-ATTEMPT" },
+            "quantity" => command with { Items = [new RefundItemRequest(line.Id.Value, 2m)] },
+            "settlement" => command with { SettlementMethod = RefundSettlementMethod.ExternalCardRefund },
+            _ => command
         };
+        var feature = failure == "feature" ? "pos.void" : ProcessRefundCommand.ApprovalFeature;
+        var approver = failure == "approver" ? Guid.NewGuid() : managerId;
+        var token = tokens.IssueApprovalToken(cashierId, approver, feature, approved.GetApprovalTarget());
+        if (failure == "expired")
+            clock.Advance(TimeSpan.FromMinutes(6));
+        if (failure == "replayed")
+            Assert.True(tokens.ValidateApprovalToken(token, cashierId, managerId, feature, command.GetApprovalTarget()));
 
-        var result = await handler.Handle(approvedCmd, CancellationToken.None);
-        Assert.Equal(522.00m, result.GrandTotalRefunded);
-        Assert.Equal("Manager Alice", result.ApprovedByUserName);
+        command = command with
+        {
+            CashierId = failure == "empty actor" ? Guid.Empty : cashierId,
+            ApprovalToken = failure switch { "missing" => null, "invalid" => token + "tampered", _ => token }
+        };
+        await Assert.ThrowsAsync<RestaurantDomainException>(() => handler.Handle(command, CancellationToken.None));
+        Assert.Empty(await _refundRepo.GetByOrderIdAsync(order.Id));
+        Assert.Empty(await _activityLogRepo.ListRecentAsync(10));
+    }
+
+    private sealed class ApprovalClock : TimeProvider
+    {
+        private DateTimeOffset _now = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Advance(TimeSpan interval) => _now += interval;
     }
 
     [Fact]
@@ -470,8 +506,8 @@ public class ProcessRefundCommandHandlerTests
             cashierId,
             "Cashier");
 
-        var taskA = Task.Run(() => handler.Handle(cmdA, CancellationToken.None));
-        var taskB = Task.Run(() => handler.Handle(cmdB, CancellationToken.None));
+        var taskA = Task.Run(() => HandleAuthorizedAsync(handler, cmdA, CancellationToken.None));
+        var taskB = Task.Run(() => HandleAuthorizedAsync(handler, cmdB, CancellationToken.None));
 
         var outcomes = await Task.WhenAll(
             taskA.ContinueWith(t => (Succeeded: t.IsCompletedSuccessfully, Error: t.Exception?.InnerException)),
@@ -521,7 +557,7 @@ public class ProcessRefundCommandHandlerTests
             mediator,
             failingUnitOfWork,
             outboxRepository: outboxRepo,
-            paymentMethodRepository: _paymentMethodRepo);
+            paymentMethodRepository: _paymentMethodRepo, featureAuthorizationPolicy: _authorization, executionContextAccessor: _authorization.Context, approvalTokens: _authorization.Tokens);
 
         var cmd = new ProcessRefundCommand(
             order.Id.Value,
@@ -532,7 +568,7 @@ public class ProcessRefundCommandHandlerTests
             Guid.NewGuid(),
             "Cashier");
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => handler.Handle(cmd, CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => HandleAuthorizedAsync(handler, cmd, CancellationToken.None));
 
         // Prove failure-before-commit never dispatches OpenOrReceiveStockCommand
         Assert.Equal(0, stockReceiveCalls);
@@ -632,7 +668,7 @@ public class ProcessRefundCommandHandlerTests
             mediator,
             _unitOfWork,
             outboxRepository: outboxRepo,
-            paymentMethodRepository: _paymentMethodRepo);
+            paymentMethodRepository: _paymentMethodRepo, featureAuthorizationPolicy: _authorization, executionContextAccessor: _authorization.Context, approvalTokens: _authorization.Tokens);
 
         var cmd = new ProcessRefundCommand(
             order.Id.Value,
@@ -644,7 +680,7 @@ public class ProcessRefundCommandHandlerTests
             "Cashier");
 
         // 1. Initial call: Refund + OutboxMessage commit atomically, post-commit inventory dispatch fails, outbox stays Pending
-        var firstResult = await handler.Handle(cmd, CancellationToken.None);
+        var firstResult = await HandleAuthorizedAsync(handler, cmd, CancellationToken.None);
         Assert.NotNull(firstResult);
         Assert.Equal(0, stockReceiveCalls);
         var outboxMsg = Assert.Single(outboxRepo.Messages);
@@ -663,7 +699,7 @@ public class ProcessRefundCommandHandlerTests
 
         // 3. Duplicate delivery to InventoryPostingOutboxHandler AND idempotent retry of ProcessRefundCommand: zero duplicate stock movements
         await outboxHandler.HandleAsync(outboxMsg, CancellationToken.None);
-        var retryResult = await handler.Handle(cmd, CancellationToken.None);
+        var retryResult = await HandleAuthorizedAsync(handler, cmd, CancellationToken.None);
         Assert.Equal(firstResult.RefundId, retryResult.RefundId);
         Assert.Equal(1, stockReceiveCalls);
         Assert.Equal(Clovent.Restaurant.Outbox.OutboxMessageStatus.Completed, outboxMsg.Status);
@@ -707,7 +743,7 @@ public class ProcessRefundCommandHandlerTests
             _mediator,
             _unitOfWork,
             shiftRepo,
-            paymentMethodRepository: _paymentMethodRepo);
+            paymentMethodRepository: _paymentMethodRepo, featureAuthorizationPolicy: _authorization, executionContextAccessor: _authorization.Context, approvalTokens: _authorization.Tokens);
 
         // Attempt to redirect cash payout to foreign branch's shift
         var crossBranchCmd = new ProcessRefundCommand(
@@ -722,7 +758,7 @@ public class ProcessRefundCommandHandlerTests
             ShiftId: foreignShift.Id.Value);
 
         var ex = await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            handler.Handle(crossBranchCmd, CancellationToken.None));
+            HandleAuthorizedAsync(handler, crossBranchCmd, CancellationToken.None));
         Assert.Contains("branch", ex.Message, StringComparison.OrdinalIgnoreCase);
 
         // Open shift in branch1 on terminal2, but request specifies terminal1
@@ -742,7 +778,7 @@ public class ProcessRefundCommandHandlerTests
             TerminalId: terminal1.Value);
 
         var termEx = await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            handler.Handle(mismatchedTerminalCmd, CancellationToken.None));
+            HandleAuthorizedAsync(handler, mismatchedTerminalCmd, CancellationToken.None));
         Assert.Contains("terminal", termEx.Message, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -781,11 +817,11 @@ public class ProcessRefundCommandHandlerTests
             _activityLogRepo,
             _mediator,
             _unitOfWork,
-            paymentMethodRepository: paymentMethodRepo);
+            paymentMethodRepository: paymentMethodRepo, featureAuthorizationPolicy: _authorization, executionContextAccessor: _authorization.Context, approvalTokens: _authorization.Tokens);
 
         // Attempting to refund 1 unit (1000 PKR) as CashPayout must fail because only 500 PKR was paid in Cash
         var ex = await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            handler.Handle(new ProcessRefundCommand(
+            HandleAuthorizedAsync(handler, new ProcessRefundCommand(
                 order.Id.Value,
                 [new RefundItemRequest(line.Id.Value, 1m)],
                 "Exceeds cash tender",
@@ -826,10 +862,10 @@ public class ProcessRefundCommandHandlerTests
             _activityLogRepo,
             _mediator,
             _unitOfWork,
-            paymentMethodRepository: null);
+            paymentMethodRepository: null, featureAuthorizationPolicy: _authorization, executionContextAccessor: _authorization.Context, approvalTokens: _authorization.Tokens);
 
         var nullRepoEx = await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            handlerWithNullRepo.Handle(new ProcessRefundCommand(
+            HandleAuthorizedAsync(handlerWithNullRepo, new ProcessRefundCommand(
                 order.Id.Value,
                 [new RefundItemRequest(line.Id.Value, 1m)],
                 "Attempt cash refund with null paymentMethodRepository",
@@ -850,10 +886,10 @@ public class ProcessRefundCommandHandlerTests
             _activityLogRepo,
             _mediator,
             _unitOfWork,
-            paymentMethodRepository: new StubPaymentMethodRepository([creditMethod]));
+            paymentMethodRepository: new StubPaymentMethodRepository([creditMethod]), featureAuthorizationPolicy: _authorization, executionContextAccessor: _authorization.Context, approvalTokens: _authorization.Tokens);
 
         var noCashMethodEx = await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            handlerWithoutCashMethod.Handle(new ProcessRefundCommand(
+            HandleAuthorizedAsync(handlerWithoutCashMethod, new ProcessRefundCommand(
                 order.Id.Value,
                 [new RefundItemRequest(line.Id.Value, 1m)],
                 "Attempt cash refund without Cash payment method configured",
@@ -907,12 +943,12 @@ public class ProcessRefundCommandHandlerTests
             _activityLogRepo,
             _mediator,
             _unitOfWork,
-            paymentMethodRepository: paymentMethodRepo);
+            paymentMethodRepository: paymentMethodRepo, featureAuthorizationPolicy: _authorization, executionContextAccessor: _authorization.Context, approvalTokens: _authorization.Tokens);
 
         var cashierId = Guid.NewGuid();
 
         // 1. First partial refund: 1x Line 1 (2,088.00) via CashPayout -> succeeds (leaves 306.00 Cash capacity and 2,394.00 Card capacity)
-        var cashRefund1 = await handler.Handle(new ProcessRefundCommand(
+        var cashRefund1 = await HandleAuthorizedAsync(handler, new ProcessRefundCommand(
             order.Id.Value,
             [new RefundItemRequest(line1.Id.Value, 1m)],
             "Partial return 1x taxable item in cash",
@@ -925,7 +961,7 @@ public class ProcessRefundCommandHandlerTests
         // 2. Attempting to refund all remaining items (1x Line 1 + 2x Line 2 = 2,700.00) via ExternalCardRefund MUST FAIL
         // because only 2,394.00 was paid by Card (cannot silently shift 306.00 of refundable Cash capacity to Card).
         var overCardEx = await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            handler.Handle(new ProcessRefundCommand(
+            HandleAuthorizedAsync(handler, new ProcessRefundCommand(
                 order.Id.Value,
                 [
                     new RefundItemRequest(line1.Id.Value, 1m),
@@ -939,7 +975,7 @@ public class ProcessRefundCommandHandlerTests
         Assert.Contains("exceeds remaining eligible card paid", overCardEx.Message, StringComparison.OrdinalIgnoreCase);
 
         // 3. Refunding 1x Line 1 + 1x Line 2 (2,088.00 + 306.00 = 2,394.00) via ExternalCardRefund succeeds
-        var cardRefund = await handler.Handle(new ProcessRefundCommand(
+        var cardRefund = await HandleAuthorizedAsync(handler, new ProcessRefundCommand(
             order.Id.Value,
             [
                 new RefundItemRequest(line1.Id.Value, 1m),
@@ -954,7 +990,7 @@ public class ProcessRefundCommandHandlerTests
         Assert.Equal(2394.00m, cardRefund.GrandTotalRefunded);
 
         // 4. Refunding the final 1x Line 2 (306.00) via CashPayout consumes the exact remaining 306.00 Cash capacity
-        var cashRefund2 = await handler.Handle(new ProcessRefundCommand(
+        var cashRefund2 = await HandleAuthorizedAsync(handler, new ProcessRefundCommand(
             order.Id.Value,
             [new RefundItemRequest(line2.Id.Value, 1m)],
             "Remaining cash refund consuming 306.00 cash capacity",
@@ -1001,9 +1037,9 @@ public class ProcessRefundCommandHandlerTests
             _activityLogRepo,
             _mediator,
             _unitOfWork,
-            paymentMethodRepository: paymentMethodRepo);
+            paymentMethodRepository: paymentMethodRepo, featureAuthorizationPolicy: _authorization, executionContextAccessor: _authorization.Context, approvalTokens: _authorization.Tokens);
 
-        var refundResult = await handler.Handle(new ProcessRefundCommand(
+        var refundResult = await HandleAuthorizedAsync(handler, new ProcessRefundCommand(
             order.Id.Value,
             [new RefundItemRequest(line.Id.Value, 1m)],
             "Customer return via Credit Card",
@@ -1070,10 +1106,10 @@ public class ProcessRefundCommandHandlerTests
             _activityLogRepo,
             _mediator,
             _unitOfWork,
-            paymentMethodRepository: paymentMethodRepo);
+            paymentMethodRepository: paymentMethodRepo, featureAuthorizationPolicy: _authorization, executionContextAccessor: _authorization.Context, approvalTokens: _authorization.Tokens);
 
         // 1. First partial ExternalCardRefund: 600 (leaves 400 card capacity)
-        var r1 = await handler.Handle(new ProcessRefundCommand(
+        var r1 = await HandleAuthorizedAsync(handler, new ProcessRefundCommand(
             order.Id.Value,
             [new RefundItemRequest(line4.Id.Value, 1m)],
             "Partial debit/credit card return",
@@ -1085,7 +1121,7 @@ public class ProcessRefundCommandHandlerTests
 
         // 2. Attempting 500 ExternalCardRefund MUST FAIL (remaining card cap is 400; cash 1000 and voided 1000 cannot fund card refund)
         var capEx = await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            handler.Handle(new ProcessRefundCommand(
+            HandleAuthorizedAsync(handler, new ProcessRefundCommand(
                 order.Id.Value,
                 [new RefundItemRequest(line1.Id.Value, 1m)],
                 "Exceed remaining card cap",
@@ -1096,7 +1132,7 @@ public class ProcessRefundCommandHandlerTests
         Assert.Contains("exceeds remaining eligible card paid", capEx.Message, StringComparison.OrdinalIgnoreCase);
 
         // 3. Exact remaining card capacity (400) succeeds
-        var r2 = await handler.Handle(new ProcessRefundCommand(
+        var r2 = await HandleAuthorizedAsync(handler, new ProcessRefundCommand(
             order.Id.Value,
             [new RefundItemRequest(line3.Id.Value, 1m)],
             "Exact remaining card capacity",
@@ -1108,7 +1144,7 @@ public class ProcessRefundCommandHandlerTests
 
         // 4. Subsequent ExternalCardRefund (500) fails (0 card cap left)
         await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            handler.Handle(new ProcessRefundCommand(
+            HandleAuthorizedAsync(handler, new ProcessRefundCommand(
                 order.Id.Value,
                 [new RefundItemRequest(line2.Id.Value, 1m)],
                 "Zero card capacity remaining",
@@ -1118,7 +1154,7 @@ public class ProcessRefundCommandHandlerTests
                 "Cashier"), CancellationToken.None));
 
         // 5. CashPayout for line 1 + line 2 (1000) succeeds against original Cash tender
-        var r3 = await handler.Handle(new ProcessRefundCommand(
+        var r3 = await HandleAuthorizedAsync(handler, new ProcessRefundCommand(
             order.Id.Value,
             [new RefundItemRequest(line1.Id.Value, 1m), new RefundItemRequest(line2.Id.Value, 1m)],
             "Remaining cash items",
@@ -1148,7 +1184,7 @@ public class ProcessRefundCommandHandlerTests
 
         var handler = CreateHandler();
 
-        await handler.Handle(new ProcessRefundCommand(
+        await HandleAuthorizedAsync(handler, new ProcessRefundCommand(
             order.Id.Value,
             [new RefundItemRequest(line.Id.Value, 1m, InventoryDisposition.Restock)],
             "Initial restock refund",
@@ -1159,7 +1195,7 @@ public class ProcessRefundCommandHandlerTests
 
         // Retry same key, order, line, and quantity, but differing InventoryDisposition
         await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            handler.Handle(new ProcessRefundCommand(
+            HandleAuthorizedAsync(handler, new ProcessRefundCommand(
                 order.Id.Value,
                 [new RefundItemRequest(line.Id.Value, 1m, InventoryDisposition.DamagedDiscard)],
                 "Conflicting disposition",
@@ -1196,10 +1232,10 @@ public class ProcessRefundCommandHandlerTests
             _activityLogRepo,
             _mediator,
             _unitOfWork,
-            paymentMethodRepository: null);
+            paymentMethodRepository: null, featureAuthorizationPolicy: _authorization, executionContextAccessor: _authorization.Context, approvalTokens: _authorization.Tokens);
 
         var nullRepoEx = await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            handlerWithNullRepo.Handle(new ProcessRefundCommand(
+            HandleAuthorizedAsync(handlerWithNullRepo, new ProcessRefundCommand(
                 order.Id.Value,
                 [new RefundItemRequest(line.Id.Value, 1m)],
                 "Attempt card refund with null paymentMethodRepository",
@@ -1211,7 +1247,7 @@ public class ProcessRefundCommandHandlerTests
 
         var handlerWithoutCardMethod = CreateHandler(); // Only has _cashMethod configured
         var noCardMethodEx = await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            handlerWithoutCardMethod.Handle(new ProcessRefundCommand(
+            HandleAuthorizedAsync(handlerWithoutCardMethod, new ProcessRefundCommand(
                 order.Id.Value,
                 [new RefundItemRequest(line.Id.Value, 1m)],
                 "Attempt card refund without Card payment method configured",
@@ -1290,7 +1326,7 @@ public class ProcessRefundCommandHandlerTests
             mediator,
             _unitOfWork,
             outboxRepository: outboxRepo,
-            paymentMethodRepository: _paymentMethodRepo);
+            paymentMethodRepository: _paymentMethodRepo, featureAuthorizationPolicy: _authorization, executionContextAccessor: _authorization.Context, approvalTokens: _authorization.Tokens);
 
         var cmd = new ProcessRefundCommand(
             order.Id.Value,
@@ -1302,7 +1338,7 @@ public class ProcessRefundCommandHandlerTests
             "Cashier");
 
         // 1. Process refund: commits Refund + OutboxMessage atomically in same unit of work
-        var refundDto = await handler.Handle(cmd, CancellationToken.None);
+        var refundDto = await HandleAuthorizedAsync(handler, cmd, CancellationToken.None);
         Assert.NotNull(refundDto);
 
         // Verify outbox message was persisted immediately (not delayed by any artificial grace period)
@@ -1323,7 +1359,7 @@ public class ProcessRefundCommandHandlerTests
 
         var taskRetryCommand = Task.Run(async () =>
         {
-            return await handler.Handle(cmd, CancellationToken.None);
+            return await HandleAuthorizedAsync(handler, cmd, CancellationToken.None);
         });
 
         await Task.WhenAll(taskOutboxWorker, taskRetryCommand);
@@ -1434,7 +1470,7 @@ public class ProcessRefundCommandHandlerTests
         var handler = CreateHandler();
         var cashierId = Guid.NewGuid();
 
-        var r1 = await handler.Handle(new ProcessRefundCommand(
+        var r1 = await HandleAuthorizedAsync(handler, new ProcessRefundCommand(
             order.Id.Value,
             [new RefundItemRequest(line.Id.Value, 0.5m, InventoryDisposition.Restock)],
             "Partial half 1",
@@ -1443,7 +1479,7 @@ public class ProcessRefundCommandHandlerTests
             cashierId,
             "Cashier"), CancellationToken.None);
 
-        var r2 = await handler.Handle(new ProcessRefundCommand(
+        var r2 = await HandleAuthorizedAsync(handler, new ProcessRefundCommand(
             order.Id.Value,
             [new RefundItemRequest(line.Id.Value, 0.5m, InventoryDisposition.Restock)],
             "Partial half 2",

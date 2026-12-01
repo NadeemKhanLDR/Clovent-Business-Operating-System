@@ -76,7 +76,7 @@ public sealed class RefundOutboxConcurrencyIntegrationTests : IAsyncLifetime
 
         var services = new ServiceCollection();
         services.AddSingleton<Clovent.Restaurant.Application.Security.IFinancialCompanyScope, Clovent.Restaurant.Infrastructure.Tests.TestSupport.SyntheticFinancialScope>();
-        services.AddSingleton<Clovent.Platform.Execution.IInteractiveScopeProvider>(new Clovent.Restaurant.Infrastructure.Tests.TestSupport.SyntheticInteractiveScopeProvider());
+        services.AddSingleton<Clovent.Platform.Execution.IInteractiveScopeProvider>(new Clovent.Restaurant.Infrastructure.Tests.TestSupport.SyntheticInteractiveScopeProvider(actorId: _cashierId.Value));
         services.AddSingleton<IConfiguration>(configuration);
         services.AddLogging(builder => builder.AddConsole().SetMinimumLevel(LogLevel.Warning));
         services.AddSingleton<Clovent.Platform.CircuitBreakers.ICircuitBreakerRegistry, Clovent.Platform.CircuitBreakers.CircuitBreakerRegistry>();
@@ -104,6 +104,7 @@ public sealed class RefundOutboxConcurrencyIntegrationTests : IAsyncLifetime
             return optionsBuilder.Options;
         });
 
+        RefundTestAuthorization.Register(services);
         _serviceProvider = services.BuildServiceProvider();
     }
 
@@ -206,15 +207,15 @@ public sealed class RefundOutboxConcurrencyIntegrationTests : IAsyncLifetime
             CashierName: "Cashier Alice",
             BranchId: _branchId.Value,
             ApprovingUserId: _cashierId.Value,
-            ApprovingUserName: "Cashier Alice",
+            ApprovingUserName: "Forged manager label",
             ShiftId: _shiftId,
             TerminalId: _terminalId.Value);
 
         using var sessionScope = _serviceProvider.CreateScope();
-        var mediator = sessionScope.ServiceProvider.GetRequiredService<IMediator>();
 
         // Act 1: Process refund under concurrent outbox worker processing
-        var refundDto = await mediator.Send(refundCommand);
+        var mediator = sessionScope.ServiceProvider.GetRequiredService<IMediator>();
+        var refundDto = await RefundTestAuthorization.SendRefundAsync(sessionScope.ServiceProvider, refundCommand);
 
         // Assert 1: Refund must succeed with valid DTO
         Assert.True(workerExecuted, "Background outbox worker must have executed concurrently upon refund commit.");
@@ -228,7 +229,7 @@ public sealed class RefundOutboxConcurrencyIntegrationTests : IAsyncLifetime
         Assert.Equal(_orderId, lastCompletedOrder.OrderId);
 
         // Act & Assert 3: Retrying same refund request must return existing refund idempotently without failure or duplication
-        var retriedDto = await mediator.Send(refundCommand);
+        var retriedDto = await RefundTestAuthorization.SendRefundAsync(sessionScope.ServiceProvider, refundCommand);
         Assert.NotNull(retriedDto);
         Assert.Equal(refundDto.RefundId, retriedDto.RefundId);
         Assert.Equal(refundDto.RefundNumber, retriedDto.RefundNumber);
@@ -238,6 +239,16 @@ public sealed class RefundOutboxConcurrencyIntegrationTests : IAsyncLifetime
         var verifyDb = verifyScope.ServiceProvider.GetRequiredService<RestaurantDbContext>();
         var refunds = await verifyDb.Refunds.Where(r => r.OrderId == new OrderId(_orderId)).ToListAsync();
         Assert.Single(refunds);
+
+        var persistedRefund = Assert.Single(refunds);
+        Assert.Equal(_cashierId.Value, persistedRefund.CashierId);
+        Assert.Equal(_cashierId.Value.ToString(), persistedRefund.CashierName);
+        Assert.Equal(RefundTestAuthorization.ManagerId, persistedRefund.ApprovedByUserId);
+        Assert.Equal(RefundTestAuthorization.ManagerId.ToString(), persistedRefund.ApprovedByUserName);
+        var audit = await verifyDb.Set<Clovent.Restaurant.ActivityLogs.ActivityLogEntry>()
+            .SingleAsync(entry => entry.Action == "OrderRefunded");
+        Assert.Equal(_cashierId.Value.ToString(), audit.PerformedBy);
+        Assert.Contains($"Approved by user {RefundTestAuthorization.ManagerId}", audit.Details);
 
         var outboxMessages = await verifyDb.OutboxMessages
             .Where(m => m.AggregateType == "Refund" && m.AggregateId == refunds[0].Id.Value.ToString())

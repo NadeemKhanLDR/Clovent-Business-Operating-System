@@ -211,6 +211,7 @@ public sealed class SecurityAuditRegressionTests
         var managerId = Guid.NewGuid();
         var policy = new StubFeaturePolicy([(managerId, "pos.void")]);
 
+        var tokens = new ManagerApprovalTokenService();
         var handler = new VoidPaymentCommandHandler(
             paymentRepo,
             orderRepo,
@@ -220,20 +221,28 @@ public sealed class SecurityAuditRegressionTests
             new FakeCustomerPaymentAllocationRepository(),
             activityLogRepository: activityRepo,
             executionContextAccessor: accessor,
-            featureAuthorizationPolicy: policy);
+            featureAuthorizationPolicy: policy,
+            approvalTokenService: tokens);
 
         using (accessor.BeginScope(new PlatformExecutionContext { OrganizationId = Guid.NewGuid(), CompanyId = Guid.NewGuid(), BranchId = Guid.NewGuid(), UserId = cashierId }))
         {
             await Assert.ThrowsAsync<RestaurantDomainException>(() =>
                 handler.Handle(new VoidPaymentCommand(payment.Id.Value), CancellationToken.None));
 
-            await handler.Handle(new VoidPaymentCommand(payment.Id.Value, ApprovingUserId: managerId), CancellationToken.None);
+            await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+                handler.Handle(new VoidPaymentCommand(payment.Id.Value, ApprovingUserId: managerId), CancellationToken.None));
+
+            var token = tokens.IssueApprovalToken(cashierId, managerId, "pos.void", payment.Id.Value);
+            var approved = new VoidPaymentCommand(payment.Id.Value, managerId, token);
+            await handler.Handle(approved, CancellationToken.None);
+            await Assert.ThrowsAsync<RestaurantDomainException>(() => handler.Handle(approved, CancellationToken.None));
         }
 
         var entry = Assert.Single(await activityRepo.ListRecentAsync(10));
         Assert.Equal("PaymentVoided", entry.Action);
         Assert.Equal(cashierId.ToString(), entry.PerformedBy);
         Assert.Contains(payment.Id.Value.ToString(), entry.Details);
+        Assert.Contains($"Approved by user {managerId}", entry.Details);
     }
 
     [Fact]
@@ -264,8 +273,8 @@ public sealed class SecurityAuditRegressionTests
             .BuildServiceProvider();
 
         var discountHandler = new ApplyDiscountToOrderCommandHandler(orderRepo, discountRepo, lineRepo, policy, accessor, activityLogRepository: activityRepo, serviceProvider: sp);
-        var priceHandler = new OverrideOrderLinePriceCommandHandler(lineRepo, orderRepo, policy, accessor, activityLogRepository: activityRepo);
-        var voidLineHandler = new VoidOrderLineCommandHandler(lineRepo, orderRepo, null, policy, accessor, activityLogRepository: activityRepo);
+        var priceHandler = new OverrideOrderLinePriceCommandHandler(lineRepo, orderRepo, policy, accessor, activityLogRepository: activityRepo, approvalTokenService: tokenService);
+        var voidLineHandler = new VoidOrderLineCommandHandler(lineRepo, orderRepo, null, policy, accessor, activityLogRepository: activityRepo, approvalTokenService: tokenService);
 
         using (accessor.BeginScope(new PlatformExecutionContext { OrganizationId = Guid.NewGuid(), CompanyId = Guid.NewGuid(), BranchId = Guid.NewGuid(), UserId = cashierId }))
         {
@@ -280,15 +289,81 @@ public sealed class SecurityAuditRegressionTests
             // Manager-approved calls succeed and record atomic activity logs
             var discountToken = tokenService.IssueApprovalToken(cashierId, managerId, "pos.discount", order.Id.Value);
             await discountHandler.Handle(new ApplyDiscountToOrderCommand(order.Id.Value, DiscountType.FixedAmount, 50m, "VIP", ApprovingUserId: managerId, ApprovalToken: discountToken), CancellationToken.None);
-            await priceHandler.Handle(new OverrideOrderLinePriceCommand(line.Id.Value, 400m, "Promo", "Cashier", ApprovingUserId: managerId), CancellationToken.None);
-            await voidLineHandler.Handle(new VoidOrderLineCommand(line.Id.Value, ApprovingUserId: managerId), CancellationToken.None);
+            var priceToken = tokenService.IssueApprovalToken(cashierId, managerId, "pos.priceoverride", line.Id.Value);
+            await priceHandler.Handle(new OverrideOrderLinePriceCommand(line.Id.Value, 400m, "Promo", "Forged actor", managerId, priceToken), CancellationToken.None);
+            Assert.Equal(cashierId.ToString(), line.PriceOverriddenBy);
+            var voidToken = tokenService.IssueApprovalToken(cashierId, managerId, "pos.void", line.Id.Value);
+            await voidLineHandler.Handle(new VoidOrderLineCommand(line.Id.Value, managerId, voidToken), CancellationToken.None);
         }
 
         var entries = await activityRepo.ListRecentAsync(10);
         Assert.Equal(3, entries.Count);
         Assert.Contains(entries, e => e.Action == "DiscountApplied");
-        Assert.Contains(entries, e => e.Action == "PriceOverride");
-        Assert.Contains(entries, e => e.Action == "OrderLineVoided");
+        foreach (var action in new[] { "PriceOverride", "OrderLineVoided" })
+        {
+            var entry = Assert.Single(entries, e => e.Action == action);
+            Assert.Equal(cashierId.ToString(), entry.PerformedBy);
+            Assert.Contains($"Approved by user {managerId}", entry.Details);
+            Assert.DoesNotContain("Forged actor", entry.Details);
+        }
+    }
+
+    [Theory]
+    [InlineData("policy")]
+    [InlineData("context")]
+    [InlineData("feature")]
+    [InlineData("target")]
+    [InlineData("manager")]
+    [InlineData("expired")]
+    [InlineData("replayed")]
+    public async Task PaymentVoidLineVoidAndPriceOverride_RejectUnverifiedApproval(string failure)
+    {
+        var actor = Guid.NewGuid();
+        var manager = Guid.NewGuid();
+        var target = Guid.NewGuid();
+        var context = new ExecutionContextAccessor();
+        using var session = context.BeginScope(new PlatformExecutionContext { UserId = failure == "context" ? null : actor });
+        var time = new AdjustableClock();
+        var tokens = new ManagerApprovalTokenService(new EphemeralApprovalSigningKeyProvider(), time);
+        var policy = failure == "policy" ? null : new StubFeaturePolicy([(manager, "pos.void"), (manager, "pos.priceoverride")]);
+
+        string Token(string feature)
+        {
+            var approvedFeature = failure == "feature" ? "pos.discount" : feature;
+            var approvedTarget = failure == "target" ? Guid.NewGuid() : target;
+            var approvedManager = failure == "manager" ? Guid.NewGuid() : manager;
+            var token = tokens.IssueApprovalToken(actor, approvedManager, approvedFeature, approvedTarget);
+            if (failure == "expired")
+                time.Advance(TimeSpan.FromMinutes(6));
+            if (failure == "replayed")
+                Assert.True(tokens.ValidateApprovalToken(token, actor, manager, feature, target));
+            return token;
+        }
+
+        var payments = new VoidPaymentCommandHandler(
+            new FakePaymentRepository(), new FakeOrderRepository(), new FakeCustomerRepository(),
+            new FakeCustomerLedgerEntryRepository(), new FakePaymentMethodRepository(), new FakeCustomerPaymentAllocationRepository(),
+            executionContextAccessor: context, featureAuthorizationPolicy: policy, approvalTokenService: tokens);
+        var lines = new VoidOrderLineCommandHandler(new FakeOrderLineRepository(),
+            executionContextAccessor: context, featureAuthorizationPolicy: policy, approvalTokenService: tokens);
+        var prices = new OverrideOrderLinePriceCommandHandler(new FakeOrderLineRepository(),
+            executionContextAccessor: context, featureAuthorizationPolicy: policy, approvalTokenService: tokens);
+
+        await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+            payments.Handle(new VoidPaymentCommand(target, manager, Token("pos.void")), CancellationToken.None));
+        await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+            lines.Handle(new VoidOrderLineCommand(target, manager, Token("pos.void")), CancellationToken.None));
+        await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+            prices.Handle(new OverrideOrderLinePriceCommand(target, 10m, "Test", "Forged actor", manager, Token("pos.priceoverride")), CancellationToken.None));
+    }
+
+    private sealed class AdjustableClock : TimeProvider
+    {
+        private DateTimeOffset _now = DateTimeOffset.UtcNow;
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void Advance(TimeSpan duration) => _now += duration;
     }
 
     [Fact]

@@ -14,7 +14,7 @@ namespace Clovent.Restaurant.Application.OrderLines.Commands;
 /// this time" - away from the price snapshotted from the catalog when the
 /// line was added.
 /// </summary>
-public sealed record OverrideOrderLinePriceCommand(Guid OrderLineId, decimal NewUnitPrice, string Reason, string PerformedBy, Guid? ApprovingUserId = null) : IRequest<OrderLineDto>, IRequireBranchScope;
+public sealed record OverrideOrderLinePriceCommand(Guid OrderLineId, decimal NewUnitPrice, string Reason, string PerformedBy, Guid? ApprovingUserId = null, string? ApprovalToken = null) : IRequest<OrderLineDto>, IRequireBranchScope;
 
 /// <summary>Handles <see cref="OverrideOrderLinePriceCommand"/>.</summary>
 public sealed class OverrideOrderLinePriceCommandHandler(
@@ -23,25 +23,24 @@ public sealed class OverrideOrderLinePriceCommandHandler(
     IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null,
     IExecutionContextAccessor? executionContextAccessor = null,
     IOrderScopeValidator? orderScopeValidator = null,
-    IActivityLogEntryRepository? activityLogRepository = null) : IRequestHandler<OverrideOrderLinePriceCommand, OrderLineDto>
+    IActivityLogEntryRepository? activityLogRepository = null,
+    IManagerApprovalTokenService? approvalTokenService = null) : IRequestHandler<OverrideOrderLinePriceCommand, OrderLineDto>
 {
     /// <inheritdoc/>
     public async Task<OrderLineDto> Handle(OverrideOrderLinePriceCommand request, CancellationToken cancellationToken)
     {
-        if (featureAuthorizationPolicy is not null)
-        {
-            var actorId = executionContextAccessor?.Current?.UserId;
-            if (!actorId.HasValue || actorId.Value == Guid.Empty)
-            {
-                throw RestaurantDomainException.ManagerAuthorizationRequired("override order line price");
-            }
-
-            var authorizingUserId = request.ApprovingUserId ?? actorId.Value;
-            if (!await featureAuthorizationPolicy.CanUseFeatureAsync(authorizingUserId, "pos.priceoverride", cancellationToken))
-            {
-                throw RestaurantDomainException.ManagerAuthorizationRequired("override order line price");
-            }
-        }
+        var authorization = await CommandIdentityAuthorizationGuard.AuthorizeAsync(
+            "pos.priceoverride",
+            request.OrderLineId,
+            callerUserId: null,
+            request.ApprovingUserId,
+            request.ApprovalToken,
+            featureAuthorizationPolicy,
+            executionContextAccessor is not null,
+            executionContextAccessor?.Current?.UserId,
+            approvalTokenService,
+            _ => RestaurantDomainException.ManagerAuthorizationRequired("override order line price"),
+            cancellationToken).ConfigureAwait(false);
 
         var line = await repository.GetByIdAsync(new OrderLineId(request.OrderLineId), cancellationToken)
             ?? throw new NotFoundException(nameof(OrderLine), request.OrderLineId);
@@ -62,16 +61,18 @@ public sealed class OverrideOrderLinePriceCommandHandler(
         }
 
         var oldPrice = line.UnitPrice;
-        line.OverridePrice(request.NewUnitPrice, request.Reason, request.PerformedBy);
+        line.OverridePrice(request.NewUnitPrice, request.Reason, authorization.EffectiveActorId.ToString());
 
         if (activityLogRepository is not null)
         {
-            var actor = (request.ApprovingUserId ?? executionContextAccessor?.Current?.UserId)?.ToString() ?? request.PerformedBy;
+            var approval = authorization.HasVerifiedApproval
+                ? $" Approved by user {authorization.AuthorizingUserId}."
+                : string.Empty;
             await activityLogRepository.AddAsync(
                 ActivityLogEntry.Record(
                     "PriceOverride",
-                    $"Overrode line {line.Id.Value} unit price from {oldPrice:N2} to {request.NewUnitPrice:N2}. Reason: {request.Reason}",
-                    actor,
+                    $"Overrode line {line.Id.Value} unit price from {oldPrice:N2} to {request.NewUnitPrice:N2}.{approval} Reason: {request.Reason}",
+                    authorization.EffectiveActorId.ToString(),
                     Environment.MachineName),
                 cancellationToken);
         }

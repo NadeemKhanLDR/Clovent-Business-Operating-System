@@ -216,7 +216,7 @@ public class RefundOrderDialogTests
                 capturedApprovalDetail = detail;
                 capturedFeatureCode = featureCode;
                 return Task.FromResult<ManagerAuthorizationResult?>(
-                    ManagerAuthorizationResult.Approved(managerId, "Manager M"));
+                    ManagerAuthorizationResult.Approved(managerId, "Manager M", "verified-refund-approval"));
             });
 
         await dialog1.ReloadOrderLinesAsync();
@@ -237,6 +237,7 @@ public class RefundOrderDialogTests
         Assert.Equal(terminalId, cmd1.TerminalId);
         Assert.Equal(managerId, cmd1.ApprovingUserId);
         Assert.Equal("Manager M", cmd1.ApprovingUserName);
+        Assert.Equal("verified-refund-approval", cmd1.ApprovalToken);
         Assert.Equal("Manager Authorization - Order Refund", capturedApprovalTitle);
         Assert.Equal("pos.refund", capturedFeatureCode);
         Assert.Contains("ORD-2026-0042", capturedApprovalDetail);

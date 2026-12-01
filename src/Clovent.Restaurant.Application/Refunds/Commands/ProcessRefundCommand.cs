@@ -1,10 +1,12 @@
 using Microsoft.Extensions.DependencyInjection;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Clovent.Catalog.Application.Variants.Dtos;
 using Clovent.Catalog.Application.Variants.Queries;
 using Clovent.Domain;
 using Clovent.Identity.Application.Authorization;
 using Clovent.Identity.Branches;
+using Clovent.Identity.Users;
 using Clovent.Inventory.Application.Transactions.Queries;
 using Clovent.Inventory.Application.WarehouseStocks.Commands;
 using Clovent.Inventory.Recipes;
@@ -63,7 +65,31 @@ public sealed record ProcessRefundCommand(
     string? SettlementReference = null,
     DateTimeOffset? RefundedAtUtc = null,
     Guid? ShiftId = null,
-    Guid? TerminalId = null) : IRequest<RefundDto>;
+    Guid? TerminalId = null,
+    string? ApprovalToken = null) : IRequest<RefundDto>
+{
+    /// <summary>Feature required to approve a refund.</summary>
+    public const string ApprovalFeature = "pos.refund";
+
+    /// <summary>Builds the token target for the exact refund attempt and original order.</summary>
+    public Guid GetApprovalTarget()
+    {
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            OrderId,
+            IdempotencyKey,
+            Items,
+            Reason,
+            SettlementMethod,
+            SettlementReference,
+            BranchId,
+            ShiftId,
+            TerminalId,
+            RefundedAtUtc
+        });
+        return new Guid(SHA256.HashData(payload).AsSpan(0, 16));
+    }
+}
 
 /// <summary>Handles <see cref="ProcessRefundCommand"/>.</summary>
 public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundCommand, RefundDto>
@@ -87,6 +113,8 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
     private readonly IPaymentMethodRepository? _paymentMethodRepository;
     private readonly Clovent.Platform.Execution.IExecutionContextAccessor? _executionContextAccessor;
     private readonly IRecipeRepository? _recipeRepository;
+    private readonly IUserRepository? _users;
+    private readonly IManagerApprovalTokenService? _approvalTokens;
 
     /// <summary>Initializes a new instance of <see cref="ProcessRefundCommandHandler"/>.</summary>
     public ProcessRefundCommandHandler(
@@ -106,7 +134,9 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
         IPaymentMethodRepository? paymentMethodRepository = null,
         IServiceProvider? companyServices = null,
         Clovent.Platform.Execution.IExecutionContextAccessor? executionContextAccessor = null,
-        IRecipeRepository? recipeRepository = null)
+        IRecipeRepository? recipeRepository = null,
+        IUserRepository? users = null,
+        IManagerApprovalTokenService? approvalTokens = null)
     {
         _companyServices = companyServices;
         _refundRepository = refundRepository;
@@ -125,6 +155,8 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
         _paymentMethodRepository = paymentMethodRepository;
         _executionContextAccessor = executionContextAccessor;
         _recipeRepository = recipeRepository;
+        _users = users;
+        _approvalTokens = approvalTokens;
     }
 
     /// <inheritdoc/>
@@ -132,27 +164,39 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (_featureAuthorizationPolicy != null)
+        if (request.CashierId == Guid.Empty ||
+            request.ApprovingUserId is not { } approverId ||
+            approverId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(request.ApprovalToken))
         {
-            var authenticatedUserId = _executionContextAccessor?.Current?.UserId;
-            if (request.ApprovingUserId is null &&
-                authenticatedUserId.HasValue &&
-                authenticatedUserId.Value != Guid.Empty &&
-                request.CashierId != authenticatedUserId.Value)
-            {
-                throw RestaurantDomainException.ManagerAuthorizationRequired("process order refund");
-            }
-
-            var authorizingUserId = request.ApprovingUserId ?? request.CashierId;
-            if (authorizingUserId == Guid.Empty ||
-                !await _featureAuthorizationPolicy.CanUseFeatureAsync(authorizingUserId, "pos.refund", cancellationToken))
-            {
-                throw RestaurantDomainException.ManagerAuthorizationRequired("process order refund");
-            }
+            throw RestaurantDomainException.ManagerAuthorizationRequired("process order refund");
         }
 
+        // Use the same item snapshot for approval verification and settlement.
+        var authorizedRequest = request with { Items = request.Items.ToArray() };
+        var authorization = await CommandIdentityAuthorizationGuard.AuthorizeAsync(
+            ProcessRefundCommand.ApprovalFeature,
+            authorizedRequest.GetApprovalTarget(),
+            request.CashierId,
+            approverId,
+            request.ApprovalToken,
+            _featureAuthorizationPolicy,
+            _executionContextAccessor is not null,
+            _executionContextAccessor?.Current?.UserId,
+            _approvalTokens,
+            _ => RestaurantDomainException.ManagerAuthorizationRequired("process order refund"),
+            cancellationToken).ConfigureAwait(false);
+
+        authorizedRequest = authorizedRequest with
+        {
+            CashierId = authorization.EffectiveActorId,
+            CashierName = await VerifiedAuditIdentity.ResolveLabelAsync(authorization.EffectiveActorId, _users, cancellationToken),
+            ApprovingUserId = authorization.AuthorizingUserId,
+            ApprovingUserName = await VerifiedAuditIdentity.ResolveApproverLabelAsync(authorization, _users, cancellationToken)
+        };
+
         var (claimed, leasedResult) = await TransactionLockManager
-            .TryRunUnderPipelineLeaseAsync(request, () => HandleCoreAsync(request, cancellationToken))
+            .TryRunUnderPipelineLeaseAsync(request, () => HandleCoreAsync(authorizedRequest, cancellationToken))
             .ConfigureAwait(false);
         if (claimed)
         {
@@ -169,10 +213,10 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
                     new TerminalId(request.TerminalId.Value),
                     cancellationToken);
             }
-            if (activeShift == null && request.CashierId != Guid.Empty)
+            if (activeShift == null)
             {
                 activeShift = await _shiftRepository.GetActiveShiftForCashierAsync(
-                    new Clovent.Identity.Users.UserId(request.CashierId),
+                    new UserId(authorizedRequest.CashierId),
                     cancellationToken);
             }
             candidateShiftId = activeShift?.Id.Value;
@@ -187,7 +231,7 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
             request,
             keys,
             cancellationToken,
-            () => HandleCoreAsync(request, cancellationToken));
+            () => HandleCoreAsync(authorizedRequest, cancellationToken));
     }
 
     private async Task<RefundDto> HandleCoreAsync(ProcessRefundCommand request, CancellationToken cancellationToken)
@@ -287,7 +331,7 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
             }
             if (openShift == null && request.CashierId != Guid.Empty)
             {
-                openShift = await _shiftRepository.GetActiveShiftForCashierAsync(new Clovent.Identity.Users.UserId(request.CashierId), cancellationToken);
+                openShift = await _shiftRepository.GetActiveShiftForCashierAsync(new UserId(request.CashierId), cancellationToken);
             }
             if (openShift != null)
             {
@@ -629,8 +673,8 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
         // 9. Record auditable activity log
         var activity = ActivityLogEntry.Record(
             "OrderRefunded",
-            $"Processed {refund.SettlementMethod} refund {refundNumber.Value} for order {order.OrderNumber.Value}. Amount: {grandTotalRefunded:N2}",
-            request.CashierName,
+            $"Processed {refund.SettlementMethod} refund {refundNumber.Value} for order {order.OrderNumber.Value}. Amount: {grandTotalRefunded:N2}. Approved by user {refund.ApprovedByUserId}.",
+            refund.CashierId.ToString(),
             Environment.MachineName);
         await _activityLogRepository.AddAsync(activity, cancellationToken);
 
