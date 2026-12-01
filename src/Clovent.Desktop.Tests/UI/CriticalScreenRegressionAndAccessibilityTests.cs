@@ -405,6 +405,11 @@ public sealed class CriticalScreenRegressionAndAccessibilityTests
                 Assert.Equal(expected, dialog.MinimumSize);
                 Assert.True(dialog.Width >= expected.Width);
                 Assert.True(dialog.Height >= expected.Height);
+                var server = GetField<TextEdit>(dialog, "txtServer");
+                var cancel = GetField<SimpleButton>(dialog, "btnCancel");
+                Assert.True(server.Visible && cancel.Visible);
+                Assert.True(dialog.ClientRectangle.Contains(dialog.RectangleToClient(server.RectangleToScreen(server.ClientRectangle))));
+                Assert.True(dialog.ClientRectangle.Contains(dialog.RectangleToClient(cancel.RectangleToScreen(cancel.ClientRectangle))));
                 AssertNoZeroSizeVisibleControls(dialog);
             }
         }
