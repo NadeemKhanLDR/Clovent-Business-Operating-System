@@ -74,7 +74,7 @@ internal sealed class ProtectedPaymentAttemptJournal(string directory, string te
             File.Move(temporary, path);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
-        return candidate with { IdempotencyKey = value.Key, ExceedCreditLimitApproved = false };
+        return candidate with { IdempotencyKey = value.Key, ExceedCreditLimitApproved = false, ApprovingUserId = null, ApprovalToken = null };
     }
 
     public async Task ClearAsync(Guid orderId, string key)

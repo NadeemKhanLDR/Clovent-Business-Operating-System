@@ -59,12 +59,17 @@ public sealed class PaymentAttemptJournalTests : IDisposable
     [Fact]
     public async Task Journal_IsDurableButDoesNotRestoreManagerApproval()
     {
-        var command = new RecordPaymentCommand(Guid.NewGuid(), Guid.NewGuid(), 40m, ExceedCreditLimitApproved: true);
+        var command = new RecordPaymentCommand(Guid.NewGuid(), Guid.NewGuid(), 40m, ExceedCreditLimitApproved: true,
+            ApprovingUserId: Guid.NewGuid(), ApprovalToken: "test-approval");
         var saved = await Journal().GetOrCreateAsync(command);
         var restored = await Journal().GetOrCreateAsync(command);
         Assert.Equal(saved.IdempotencyKey, restored.IdempotencyKey);
         Assert.False(saved.ExceedCreditLimitApproved);
         Assert.False(restored.ExceedCreditLimitApproved);
+        Assert.Null(saved.ApprovingUserId);
+        Assert.Null(saved.ApprovalToken);
+        Assert.Null(restored.ApprovingUserId);
+        Assert.Null(restored.ApprovalToken);
         await Journal().ClearAsync(command.OrderId, restored.IdempotencyKey!);
         Assert.Empty(Directory.GetFiles(_directory, "*.bin"));
     }

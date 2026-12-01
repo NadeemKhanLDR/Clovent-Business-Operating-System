@@ -735,9 +735,8 @@ public sealed class DevelopmentRestaurantReportingSeedPhase2StartupTask(
             lineNotes: [(0, "Extra spicy, no raita")]);
 
         // ══════════════════════════════════════════════════════════════════════
-        // S2-014: Credit Limit Override Transaction
-        // Customer F (Credit Limit 200) purchases Biryani 450 + 2x Naan 50 = 500 On Account
-        // Approved via manager override parameter ExceedCreditLimitApproved: true
+        // S2-014: Historical credit sale followed by a lower customer credit limit.
+        // Customer F purchases Biryani 450 + 2x Naan 50 = 500 On Account.
         // ══════════════════════════════════════════════════════════════════════
         var ordS2014 = Order.Create(OrderType.TakeAway, warehouseId, null, OrderNumber.Create("ORD-RPT-S2-014"), OrderSource.WalkIn);
         ordS2014.SetCustomer(custF.Id);
@@ -751,12 +750,25 @@ public sealed class DevelopmentRestaurantReportingSeedPhase2StartupTask(
         ordS2014.AddOrderLine(naanLine14.Id);
         await restaurantDbContext.SaveChangesAsync(cancellationToken);
 
-        await mediator.Send(new RecordPaymentCommand(
-            ordS2014.Id.Value,
-            onAccountMethod.Id.Value,
-            500m,
-            ExceedCreditLimitApproved: true,
-            ShiftId: targetShiftId?.Value), cancellationToken);
+        var originalCreditLimit = custF.CreditLimit;
+        static void SetFixtureCreditLimit(Customer customer, decimal creditLimit) =>
+            customer.Update(customer.Name, customer.MobileNumber, customer.Address, customer.Email, creditLimit,
+                customer.Notes, customer.ShopNo, customer.Mobile2, customer.Phone, customer.IsCreditAllowed);
+
+        SetFixtureCreditLimit(custF, Math.Max(originalCreditLimit, 500m));
+        await restaurantDbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await mediator.Send(new RecordPaymentCommand(
+                ordS2014.Id.Value, onAccountMethod.Id.Value, 500m, ShiftId: targetShiftId?.Value), cancellationToken);
+        }
+        finally
+        {
+            var fixture = await customerRepository.GetByIdAsync(custF.Id, CancellationToken.None)
+                ?? throw new InvalidOperationException("The reporting fixture customer is missing.");
+            SetFixtureCreditLimit(fixture, originalCreditLimit);
+            await restaurantDbContext.SaveChangesAsync(CancellationToken.None);
+        }
 
         ordS2014.Complete();
 

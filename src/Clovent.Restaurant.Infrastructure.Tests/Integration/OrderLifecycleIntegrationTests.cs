@@ -1,3 +1,4 @@
+using Clovent.Restaurant.Customers;
 using Clovent.Identity.Application.Authorization;
 using Clovent.Platform.Execution;
 using Clovent.Restaurant.ActivityLogs;
@@ -74,7 +75,7 @@ public sealed class OrderLifecycleIntegrationTests : IDisposable
     private sealed class PrivilegedOperationPolicy(Guid manager) : IFeatureAuthorizationPolicy
     {
         public Task<bool> CanUseFeatureAsync(Guid userId, string featureCode, CancellationToken cancellationToken) =>
-            Task.FromResult(userId == manager && featureCode is ("pos.void" or "pos.priceoverride"));
+            Task.FromResult(userId == manager && featureCode is ("pos.void" or "pos.priceoverride" or RecordPaymentCommand.CreditApprovalFeature));
     }
 
     public OrderLifecycleIntegrationTests()
@@ -149,6 +150,45 @@ public sealed class OrderLifecycleIntegrationTests : IDisposable
 
     /// <inheritdoc/>
     public void Dispose() => _connection.Dispose();
+
+    [Fact]
+    public async Task CreditLimitOverride_PersistsPaymentLedgerAndBothActorsOnce()
+    {
+        var context = new PlatformExecutionContext { UserId = _actor };
+        using var session = new ExecutionContextAccessor().BeginScope(context);
+        var (table, warehouse, variant, _) = await SeedReferenceDataAsync(initialStockOnHand: 20);
+        var method = PaymentMethod.Create(PaymentMethodName.Create("On Account"));
+        var customer = Customer.Create(EntityCode.Create("C-01"), "Credit fixture", "123456", "Address", null, 0m, 5m, null);
+        await _restaurantDb.PaymentMethods.AddAsync(method);
+        await _restaurantDb.Customers.AddAsync(customer);
+        await _restaurantDb.SaveChangesAsync();
+
+        var order = await _mediator.Send(new CreateOrderCommand(OrderType.DineIn, warehouse, table));
+        await _mediator.Send(new AddOrderLineCommand(order.OrderId, variant, Quantity: 2));
+        var entity = (await _restaurantDb.Orders.FindAsync(new OrderId(order.OrderId)))!;
+        entity.SetCustomer(customer.Id);
+        await _restaurantDb.SaveChangesAsync();
+
+        var attempt = new RecordPaymentCommand(order.OrderId, method.Id.Value, 10m, IdempotencyKey: "CREDIT-OVERRIDE-1");
+        await Assert.ThrowsAsync<CreditLimitApprovalRequiredException>(() =>
+            _mediator.Send(attempt with { ExceedCreditLimitApproved = true }));
+
+        var token = _approvalTokens.IssueApprovalToken(_actor, _manager, RecordPaymentCommand.CreditApprovalFeature,
+            attempt.GetCreditApprovalTarget(customer.Id.Value, 0m, 5m, context.CorrelationId));
+        var recorded = await _mediator.Send(attempt with { ApprovingUserId = _manager, ApprovalToken = token });
+        Assert.Equal(recorded.PaymentId, (await _mediator.Send(attempt)).PaymentId);
+
+        await using var verify = new RestaurantDbContext(new DbContextOptionsBuilder<RestaurantDbContext>().UseSqlite(_connection).Options);
+        Assert.Equal(10m, (await verify.Customers.SingleAsync()).OutstandingBalance);
+        Assert.Equal(10m, (await verify.Payments.SingleAsync()).Amount);
+        var ledger = await verify.Set<CustomerLedgerEntry>().SingleAsync();
+        Assert.Equal(10m, ledger.Debit);
+        Assert.Equal(10m, ledger.RunningBalance);
+        var audit = await verify.Set<ActivityLogEntry>().SingleAsync(x => x.Action == "CreditLimitOverride");
+        Assert.Equal(_actor.ToString(), audit.PerformedBy);
+        Assert.Contains($"Approved by user {_manager}", audit.Details);
+        Assert.Contains(recorded.PaymentId.ToString(), audit.Details);
+    }
 
     [Fact]
     public async Task PriceOverrideAndVoids_PersistVerifiedActorAndManager()

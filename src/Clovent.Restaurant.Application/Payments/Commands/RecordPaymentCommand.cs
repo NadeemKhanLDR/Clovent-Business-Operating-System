@@ -1,3 +1,9 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Clovent.Identity.Application.Authorization;
+using Clovent.Platform.Execution;
+using Clovent.Restaurant.ActivityLogs;
 using Microsoft.Extensions.DependencyInjection;
 using Clovent.Restaurant.Application.Concurrency;
 using Clovent.Restaurant.Application.Discounts.Dtos;
@@ -26,7 +32,37 @@ namespace Clovent.Restaurant.Application.Payments.Commands;
 /// doc comment - so this one command covers all three, not a special
 /// "split bill" command.
 /// </summary>
-public sealed record RecordPaymentCommand(Guid OrderId, Guid PaymentMethodId, decimal Amount, bool ExceedCreditLimitApproved = false, Guid? ShiftId = null, string? IdempotencyKey = null) : IRequest<PaymentDto>;
+public sealed record RecordPaymentCommand(
+    Guid OrderId,
+    Guid PaymentMethodId,
+    decimal Amount,
+    bool ExceedCreditLimitApproved = false, // Retained for older callers. Authorization ignores this field.
+    Guid? ShiftId = null,
+    string? IdempotencyKey = null,
+    Guid? ApprovingUserId = null,
+    string? ApprovalToken = null) : IRequest<PaymentDto>
+{
+    /// <summary>Feature required to authorize a credit-limit breach.</summary>
+    public const string CreditApprovalFeature = "pos.exceedcreditlimit";
+
+    /// <summary>Builds the token target for the payment and the approved credit exposure.</summary>
+    public Guid GetCreditApprovalTarget(Guid customerId, decimal outstanding, decimal creditLimit, Guid sessionId)
+    {
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            OrderId,
+            PaymentMethodId,
+            Amount = Amount.ToString("G29", CultureInfo.InvariantCulture),
+            ShiftId,
+            IdempotencyKey,
+            CustomerId = customerId,
+            Outstanding = outstanding.ToString("G29", CultureInfo.InvariantCulture),
+            CreditLimit = creditLimit.ToString("G29", CultureInfo.InvariantCulture),
+            SessionId = sessionId
+        });
+        return new Guid(SHA256.HashData(payload).AsSpan(0, 16));
+    }
+}
 
 /// <summary>Handles <see cref="RecordPaymentCommand"/>.</summary>
 public sealed class RecordPaymentCommandHandler(
@@ -40,7 +76,11 @@ public sealed class RecordPaymentCommandHandler(
     IServiceChargeRepository serviceChargeRepository,
     ICustomerPaymentAllocationRepository allocationRepository,
     IShiftRepository? shiftRepository = null, IServiceProvider? companyServices = null,
-    ILogger<RecordPaymentCommandHandler>? logger = null)
+    ILogger<RecordPaymentCommandHandler>? logger = null,
+    IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null,
+    IExecutionContextAccessor? executionContextAccessor = null,
+    IManagerApprovalTokenService? approvalTokens = null,
+    IActivityLogEntryRepository? activityLogRepository = null)
     : IRequestHandler<RecordPaymentCommand, PaymentDto>
 {
     /// <inheritdoc/>
@@ -133,6 +173,11 @@ public sealed class RecordPaymentCommandHandler(
                 throw RestaurantDomainException.PaymentRequiresOpenShift(selectedShiftId);
         }
 
+        var isCredit = PaymentMethodClassifier.IsOnAccountCredit(paymentMethod.Name.Value);
+        var hasApproval = request.ApprovingUserId.HasValue || request.ApprovalToken is not null;
+        if (hasApproval && !isCredit)
+            throw RestaurantDomainException.ManagerAuthorizationRequired("exceed the credit limit");
+
         var isAdvance = PaymentMethodClassifier.IsCustomerAdvance(paymentMethod.Name.Value);
 
         if (isAdvance)
@@ -185,7 +230,8 @@ public sealed class RecordPaymentCommandHandler(
             return PaymentDto.FromDomain(advPayment);
         }
 
-        var isCredit = PaymentMethodClassifier.IsOnAccountCredit(paymentMethod.Name.Value);
+        CommandIdentityAuthorizationGuard.VerifiedAuthorization? creditApproval = null;
+        string? creditAuditDetails = null;
 
         if (isCredit)
         {
@@ -216,14 +262,46 @@ public sealed class RecordPaymentCommandHandler(
             var advanceApplied = Math.Min(request.Amount, advanceBefore);
 
             var netAfter = customer.OutstandingBalance + request.Amount;
-            if (netAfter > customer.CreditLimit && !request.ExceedCreditLimitApproved)
+            if (netAfter > customer.CreditLimit || hasApproval)
             {
-                throw new InvalidOperationException(
-                    $"Credit limit exceeded.\n\n" +
-                    $"This customer currently owes {customer.ReceivableBalance:N2}.\n" +
-                    $"The new sale would increase the balance to {netAfter:N2}, " +
-                    $"but the credit limit is {customer.CreditLimit:N2}.\n\n" +
-                    $"Collect a payment or ask an authorized manager to approve the credit sale.");
+                var context = executionContextAccessor?.Current;
+                if (!hasApproval)
+                {
+                    if (!string.IsNullOrWhiteSpace(request.IdempotencyKey) &&
+                        featureAuthorizationPolicy is not null && approvalTokens is not null && activityLogRepository is not null &&
+                        context?.UserId is { } actor && actor != Guid.Empty && context.CorrelationId != Guid.Empty)
+                    {
+                        throw new CreditLimitApprovalRequiredException(
+                            customer.Id.Value, customer.Name, customer.OutstandingBalance, customer.CreditLimit, request.Amount);
+                    }
+
+                    throw new InvalidOperationException(
+                        $"Credit limit exceeded.\n\n" +
+                        $"This customer currently owes {customer.ReceivableBalance:N2}.\n" +
+                        $"The new sale would increase the balance to {netAfter:N2}, " +
+                        $"but the credit limit is {customer.CreditLimit:N2}.\n\n" +
+                        $"Collect a payment or ask an authorized manager to approve the credit sale.");
+                }
+
+                if (netAfter <= customer.CreditLimit ||
+                    request.ApprovingUserId is not { } manager || manager == Guid.Empty ||
+                    string.IsNullOrWhiteSpace(request.ApprovalToken) || string.IsNullOrWhiteSpace(request.IdempotencyKey) ||
+                    activityLogRepository is null || context is null || context.CorrelationId == Guid.Empty)
+                {
+                    throw RestaurantDomainException.ManagerAuthorizationRequired("exceed the credit limit");
+                }
+
+                var target = request.GetCreditApprovalTarget(
+                    customer.Id.Value, customer.OutstandingBalance, customer.CreditLimit, context.CorrelationId);
+                creditApproval = await CommandIdentityAuthorizationGuard.AuthorizeAsync(
+                    RecordPaymentCommand.CreditApprovalFeature, target, callerUserId: null, manager,
+                    request.ApprovalToken, featureAuthorizationPolicy, executionContextAccessor is not null,
+                    context.UserId, approvalTokens,
+                    _ => RestaurantDomainException.ManagerAuthorizationRequired("exceed the credit limit"),
+                    cancellationToken).ConfigureAwait(false);
+
+                creditAuditDetails = FormattableString.Invariant(
+                    $"Order {order.Id.Value}, customer {customer.Id.Value}, shift {shiftId?.Value}. Payment {request.Amount:F2}, balance {customer.OutstandingBalance:F2} to {netAfter:F2}, limit {customer.CreditLimit:F2}, excess {netAfter - customer.CreditLimit:F2}. Approved by user {creditApproval.Value.AuthorizingUserId}.");
             }
 
             // Adjust customer balance
@@ -266,6 +344,14 @@ public sealed class RecordPaymentCommandHandler(
         order.RecordPayment(payment.Id);
 
         await paymentRepository.AddAsync(payment, cancellationToken);
+
+        if (creditApproval is { } approval)
+        {
+            await activityLogRepository!.AddAsync(
+                ActivityLogEntry.Record("CreditLimitOverride", $"Payment {payment.Id.Value}. {creditAuditDetails}",
+                    approval.EffectiveActorId.ToString(), Environment.MachineName),
+                cancellationToken);
+        }
 
         logger?.LogInformation(
             "Recorded payment {PaymentId} for order {OrderId} (Amount={Amount}, MethodId={PaymentMethodId}, ShiftId={ShiftId}).",

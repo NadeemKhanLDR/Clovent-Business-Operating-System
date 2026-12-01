@@ -85,11 +85,15 @@ public sealed partial class ManagerAuthorizationForm : XtraForm
         CreditLimitOverrideContext context,
         IManagerAuthorizationService? authService = null,
         string featureCode = "pos.exceedcreditlimit",
-        string? currentUserName = null)
+        string? currentUserName = null,
+        Guid? requestingUserId = null,
+        Guid? targetEntityId = null)
     {
         InitializeComponent();
         _authService = authService;
         _featureCode = string.IsNullOrWhiteSpace(featureCode) ? "pos.exceedcreditlimit" : featureCode;
+        _requestingUserId = requestingUserId;
+        _targetEntityId = targetEntityId;
         Context = context;
 
         Text = title;

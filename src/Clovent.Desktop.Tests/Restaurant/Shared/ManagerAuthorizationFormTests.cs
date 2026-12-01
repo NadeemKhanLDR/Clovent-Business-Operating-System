@@ -34,6 +34,18 @@ public sealed class ManagerAuthorizationFormTests
     {
         public Func<string, string, string, ManagerAuthorizationResult>? AuthorizeHandler { get; set; }
 
+        public Guid? RequestingUserId { get; private set; }
+        public Guid? TargetEntityId { get; private set; }
+
+        public Task<ManagerAuthorizationResult> AuthorizeAsync(
+            string userName, string password, string featureCode, Guid? requestingUserId, Guid? targetEntityId,
+            CancellationToken cancellationToken = default)
+        {
+            RequestingUserId = requestingUserId;
+            TargetEntityId = targetEntityId;
+            return AuthorizeAsync(userName, password, featureCode, cancellationToken);
+        }
+
         public Task<ManagerAuthorizationResult> AuthorizeAsync(
             string userName,
             string password,
@@ -251,6 +263,32 @@ public sealed class ManagerAuthorizationFormTests
         form.CreateControl();
 
         Assert.Equal("prefilled_manager", form.ManagerUserName);
+    }
+
+    [Fact]
+    public async Task ManagerAuthorizationDialog_CreditChallengeForwardsActorAndAttemptTarget()
+    {
+        var actor = Guid.NewGuid();
+        var target = Guid.NewGuid();
+        var service = new FakeManagerAuthorizationService
+        {
+            AuthorizeHandler = (_, _, feature) =>
+            {
+                Assert.Equal("pos.exceedcreditlimit", feature);
+                return ManagerAuthorizationResult.Approved(Guid.NewGuid(), "Manager", "test-approval");
+            }
+        };
+        using var form = new ManagerAuthorizationForm(
+            "Credit override", new CreditLimitOverrideContext("Test customer", 20m, 30m, 15m), service,
+            currentUserName: "manager", requestingUserId: actor, targetEntityId: target);
+        form.CreateControl();
+        var password = Assert.IsType<DevExpress.XtraEditors.TextEdit>(form.Controls.Find("_passwordEdit", true).Single());
+        password.Text = "test-password";
+
+        Assert.True(await form.PerformAuthorizeAsync());
+        Assert.Equal(actor, service.RequestingUserId);
+        Assert.Equal(target, service.TargetEntityId);
+        Assert.Equal("test-approval", form.AuthorizationResult?.ApprovalToken);
     }
 
     [Fact]

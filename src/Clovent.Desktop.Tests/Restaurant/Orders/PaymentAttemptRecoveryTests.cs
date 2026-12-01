@@ -7,6 +7,29 @@ namespace Clovent.Desktop.Tests.Restaurant.Orders;
 public sealed class PaymentAttemptRecoveryTests
 {
     [Fact]
+    public async Task DeclinedCreditChallenge_ClearsTheRejectedAttemptAndAllowsAnotherTender()
+    {
+        var recovery = new PaymentAttemptRecovery();
+        var command = new RecordPaymentCommand(Guid.NewGuid(), Guid.NewGuid(), 10m);
+        RecordPaymentCommand? rejected = null;
+        var result = await recovery.TryExecuteAsync(command, attempt =>
+        {
+            rejected = attempt;
+            return Task.FromResult(false);
+        }, () => Task.CompletedTask);
+        Assert.False(result);
+        Assert.False(string.IsNullOrWhiteSpace(rejected!.IdempotencyKey));
+
+        var otherTender = command with { PaymentMethodId = Guid.NewGuid() };
+        Assert.True(await recovery.TryExecuteAsync(otherTender, attempt =>
+        {
+            Assert.Equal(otherTender.PaymentMethodId, attempt.PaymentMethodId);
+            Assert.NotEqual(rejected.IdempotencyKey, attempt.IdempotencyKey);
+            return Task.FromResult(true);
+        }, () => Task.CompletedTask));
+    }
+
+    [Fact]
     public async Task KnownDomainRejection_RefreshesAndAllowsCorrectedAttempt()
     {
         var recovery = new PaymentAttemptRecovery();

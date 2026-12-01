@@ -14,7 +14,14 @@ internal sealed class PaymentAttemptRecovery(IPaymentAttemptJournal? journal = n
         catch (Exception ex) when (ex is not OutOfMemoryException) { return ex; }
     }
 
-    public async Task ExecuteAsync(RecordPaymentCommand candidate, Func<RecordPaymentCommand, Task> commit, Func<Task> refresh)
+    public Task ExecuteAsync(RecordPaymentCommand candidate, Func<RecordPaymentCommand, Task> commit, Func<Task> refresh) =>
+        TryExecuteAsync(candidate, async attempt =>
+        {
+            await commit(attempt);
+            return true;
+        }, refresh);
+
+    public async Task<bool> TryExecuteAsync(RecordPaymentCommand candidate, Func<RecordPaymentCommand, Task<bool>> commit, Func<Task> refresh)
     {
         if (candidate.Amount <= 0m)
             throw new InvalidOperationException("No payment is due. Refresh the order and complete or reprint the existing transaction; do not collect money again.");
@@ -24,7 +31,7 @@ internal sealed class PaymentAttemptRecovery(IPaymentAttemptJournal? journal = n
         {
             _pendingOwner = journal?.OwnerIdentity;
             _pending = journal is null
-                ? candidate with { IdempotencyKey = Guid.NewGuid().ToString("N") }
+                ? candidate with { IdempotencyKey = Guid.NewGuid().ToString("N"), ExceedCreditLimitApproved = false, ApprovingUserId = null, ApprovalToken = null }
                 : await journal.GetOrCreateAsync(candidate);
         }
         var attempt = _pending ?? throw new InvalidOperationException("Payment attempt could not be preserved; no payment was sent.");
@@ -37,10 +44,15 @@ internal sealed class PaymentAttemptRecovery(IPaymentAttemptJournal? journal = n
 
         try
         {
-            // Approval is supplied by this invocation; a journal never restores it.
-            await commit(attempt with { ExceedCreditLimitApproved = candidate.ExceedCreditLimitApproved });
+            // A declined challenge follows an authoritative rejection before posting.
+            if (!await commit(attempt))
+            {
+                if (journal is not null) await journal.ClearAsync(attempt.OrderId, attempt.IdempotencyKey!);
+                _pending = null;
+                return false;
+            }
         }
-        catch (Clovent.Restaurant.RestaurantDomainException)
+        catch (Exception ex) when (ex is Clovent.Restaurant.RestaurantDomainException or CreditLimitApprovalRequiredException)
         {
             // RecordPayment's domain rejection occurs before persistence. It is
             // safe to start a corrected attempt after refreshing authoritative state.
@@ -69,5 +81,6 @@ internal sealed class PaymentAttemptRecovery(IPaymentAttemptJournal? journal = n
             throw new InvalidOperationException("Payment is saved, but its refresh/recovery checkpoint could not be completed. Do not collect money again. Refresh the order or retry unchanged details to recover the saved payment.", ex);
         }
         _pending = null;
+        return true;
     }
 }

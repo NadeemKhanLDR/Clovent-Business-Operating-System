@@ -6381,7 +6381,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
 
         using var dialog = creditContext is not null
-            ? new ManagerAuthorizationForm(title, creditContext, _managerAuthorization, featureCode, prefilledUsername)
+            ? new ManagerAuthorizationForm(title, creditContext, _managerAuthorization, featureCode, prefilledUsername, _currentSession.UserId, targetEntityId)
             : new ManagerAuthorizationForm(title, detail, _managerAuthorization, featureCode, prefilledUsername, _currentSession.UserId, targetEntityId);
 
         if (dialog.ShowDialog(this) != DialogResult.OK)
@@ -8783,12 +8783,21 @@ public sealed partial class RestaurantPosForm : XtraForm
         static bool IsCreditMethod(string name) =>
             Clovent.Restaurant.DomainServices.PaymentMethodClassifier.IsOnAccountCredit(name);
 
-        var totalCreditRequested = dialog.Allocations
-            .Where(a => a.Amount > 0m && IsCreditMethod(a.Name))
-            .Sum(a => a.Amount);
+        var remaining = _balance;
+        var splitAttemptId = Guid.NewGuid().ToString("N");
+        var legs = new List<(RecordPaymentCommand Command, string Name)>();
+        foreach (var (methodId, name, amount) in dialog.Allocations)
+        {
+            var applied = Math.Min(amount, Math.Max(remaining, 0m));
+            if (applied <= 0m)
+                continue;
 
-        bool exceedCreditLimitApproved = false;
-        if (totalCreditRequested > 0m)
+            var key = $"split:{orderId}:{legs.Count + 1}:{methodId}:{applied:F2}:{splitAttemptId}";
+            legs.Add((new RecordPaymentCommand(orderId, methodId, applied, ShiftId: _activeShift?.ShiftId, IdempotencyKey: key), name));
+            remaining -= applied;
+        }
+
+        if (legs.Any(leg => IsCreditMethod(leg.Name)))
         {
             var order = await _mediator.Send(new GetOrderByIdQuery(orderId));
             if (order?.CustomerId is null)
@@ -8822,69 +8831,43 @@ public sealed partial class RestaurantPosForm : XtraForm
                 return;
             }
 
-            if (_currentSession.UserId is { } userId)
+            if (_currentSession.UserId is not { } userId || !await _featurePolicy.CanUseFeatureAsync(userId, "pos.creditsale"))
             {
-                var hasCreditPermission = await _featurePolicy.CanUseFeatureAsync(userId, "pos.creditsale");
-                if (!hasCreditPermission)
+                XtraMessageBox.Show(this, "You do not have permission to perform a Credit Sale.", "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            var outstanding = customer.OutstandingBalance;
+            for (var index = 0; index < legs.Count; index++)
+            {
+                var (command, name) = legs[index];
+                if (IsCreditMethod(name))
                 {
-                    XtraMessageBox.Show(this, "You do not have permission to perform a Credit Sale.", "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
-                }
-
-                if (customer.OutstandingBalance + totalCreditRequested > customer.CreditLimit)
-                {
-                    var situation = $"Credit limit exceeded.\n\n" +
-                                    $"This customer currently owes {CurrencyDisplay.FormatPlain(customer.OutstandingBalance)}.\n" +
-                                    $"The new split credit portion would increase the balance to {CurrencyDisplay.FormatPlain(customer.OutstandingBalance + totalCreditRequested)}, " +
-                                    $"but the credit limit is {CurrencyDisplay.FormatPlain(customer.CreditLimit)}.";
-
-                    var creditContext = new CreditLimitOverrideContext(
-                        customer.Name,
-                        customer.OutstandingBalance,
-                        customer.CreditLimit,
-                        totalCreditRequested);
-
-                    var authorization = await RequestManagerAuthorizationAsync(
-                        "Manager Authorization - Credit Limit Override",
-                        $"{situation}\n\nA manager must authorize this credit sale.",
-                        "pos.exceedcreditlimit",
-                        creditContext);
-
-                    if (authorization is null)
+                    if (outstanding + command.Amount > customer.CreditLimit)
                     {
-                        return;
+                        var approved = await RequestCreditApprovalAsync(
+                            command, order.CustomerId.Value, customer.Name, outstanding, customer.CreditLimit);
+                        if (approved is null)
+                            return;
+
+                        legs[index] = (approved, name);
                     }
 
-                    exceedCreditLimitApproved = true;
+                    outstanding += command.Amount;
+                }
+                else if (Clovent.Restaurant.DomainServices.PaymentMethodClassifier.IsCustomerAdvance(name))
+                {
+                    outstanding += command.Amount;
                 }
             }
         }
 
-        var remaining = _balance;
-        var splitAttemptId = Guid.NewGuid().ToString("N");
-        var legIndex = 0;
-
         try
         {
-            foreach (var (paymentMethodId, methodName, amount) in dialog.Allocations)
+            foreach (var (command, name) in legs)
             {
-                var applied = Math.Min(amount, Math.Max(remaining, 0m));
-                if (applied <= 0)
-                {
-                    continue;
-                }
-
-                legIndex++;
-                var legIdempotencyKey = $"split:{orderId}:{legIndex}:{paymentMethodId}:{applied:F2}:{splitAttemptId}";
-                await _mediator.Send(new RecordPaymentCommand(
-                    orderId,
-                    paymentMethodId,
-                    applied,
-                    exceedCreditLimitApproved && IsCreditMethod(methodName),
-                    _activeShift?.ShiftId,
-                    legIdempotencyKey));
-                remaining -= applied;
-                await LogActivityAsync("Payment", $"{CurrencyDisplay.FormatPlain(applied)} via {methodName} (split)");
+                await _mediator.Send(command);
+                await LogActivityAsync("Payment", $"{CurrencyDisplay.FormatPlain(command.Amount)} via {name} (split)");
             }
         }
         finally
@@ -8897,6 +8880,45 @@ public sealed partial class RestaurantPosForm : XtraForm
         {
             await CompleteAsync();
         }
+    }
+
+    private async Task<RecordPaymentCommand?> RequestCreditApprovalAsync(
+        RecordPaymentCommand command, Guid customerId, string customerName, decimal outstanding, decimal creditLimit)
+    {
+        var session = _scope.ServiceProvider.GetService<Clovent.Platform.Execution.IInteractiveScopeProvider>()?.GetCurrentContext();
+        if (session?.UserId is not { } actor || actor != _currentSession.UserId || session.CorrelationId == Guid.Empty)
+            throw new UnauthorizedAccessException("An authenticated POS session is required for credit approval.");
+
+        var target = command.GetCreditApprovalTarget(customerId, outstanding, creditLimit, session.CorrelationId);
+        var authorization = await RequestManagerAuthorizationAsync(
+            "Manager Authorization - Credit Limit Override",
+            "A manager must authorize this credit sale.",
+            RecordPaymentCommand.CreditApprovalFeature,
+            new CreditLimitOverrideContext(customerName, outstanding, creditLimit, command.Amount),
+            target);
+
+        if (authorization is not { Succeeded: true, ManagerUserId: { } manager, ApprovalToken: { Length: > 0 } token })
+            return null;
+
+        return command with { ApprovingUserId = manager, ApprovalToken = token };
+    }
+
+    private async Task<bool> CommitPaymentAsync(RecordPaymentCommand command)
+    {
+        try
+        {
+            await _mediator.Send(command);
+        }
+        catch (CreditLimitApprovalRequiredException ex)
+        {
+            var approved = await RequestCreditApprovalAsync(command, ex.CustomerId, ex.CustomerName, ex.Outstanding, ex.CreditLimit);
+            if (approved is null)
+                return false;
+
+            await _mediator.Send(approved);
+        }
+
+        return true;
     }
 
     private async void RecordButton_Click(object? sender, EventArgs e)
@@ -9022,7 +9044,6 @@ public sealed partial class RestaurantPosForm : XtraForm
 
         var isCredit = Clovent.Restaurant.DomainServices.PaymentMethodClassifier.IsOnAccountCredit(methodName);
 
-        bool exceedCreditLimitApproved = false;
         if (isCredit)
         {
             var order = await _mediator.Send(new GetOrderByIdQuery(orderId));
@@ -9057,64 +9078,10 @@ public sealed partial class RestaurantPosForm : XtraForm
                 return;
             }
 
-            if (_currentSession.UserId is { } userId)
+            if (_currentSession.UserId is not { } userId || !await _featurePolicy.CanUseFeatureAsync(userId, "pos.creditsale"))
             {
-                var hasCreditPermission = await _featurePolicy.CanUseFeatureAsync(userId, "pos.creditsale");
-                if (!hasCreditPermission)
-                {
-                    XtraMessageBox.Show(this, "You do not have permission to perform a Credit Sale.", "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
-                }
-
-                if (customer.OutstandingBalance + applied > customer.CreditLimit)
-                {
-                    var situation = $"Credit limit exceeded.\n\n" +
-                                    $"This customer currently owes {CurrencyDisplay.FormatPlain(customer.OutstandingBalance)}.\n" +
-                                    $"The new sale would increase the balance to {CurrencyDisplay.FormatPlain(customer.OutstandingBalance + applied)}, " +
-                                    $"but the credit limit is {CurrencyDisplay.FormatPlain(customer.CreditLimit)}.";
-
-                    var creditContext = new CreditLimitOverrideContext(
-                        customer.Name,
-                        customer.OutstandingBalance,
-                        customer.CreditLimit,
-                        applied);
-
-                    // Exceeding a credit limit is a manager decision whoever is
-                    // standing at the till, so the challenge is unconditional.
-                    // Previously an operator who happened to hold the permission
-                    // was shown a plain Yes/No box, which meant anyone able to
-                    // reach a signed-in POS could approve it by clicking Yes
-                    // (defect D7).
-                    var authorization = await RequestManagerAuthorizationAsync(
-                        "Manager Authorization - Credit Limit Override",
-                        $"{situation}\n\nA manager must authorize this credit sale.",
-                        "pos.exceedcreditlimit",
-                        creditContext);
-
-                    if (authorization is null)
-                    {
-                        // Denied or cancelled: nothing has been sent to the
-                        // application layer at this point, so the order,
-                        // balance, ledger, payments and audit log are all
-                        // untouched by simply returning.
-                        return;
-                    }
-
-                    exceedCreditLimitApproved = true;
-                    var terminalName = Environment.MachineName;
-                    var cashierName = _currentSession.DisplayName ?? "Unknown";
-                    var orderNumber = _currentOrder?.OrderNumber ?? "Draft";
-                    var newOutstanding = customer.OutstandingBalance + applied;
-
-                    await LogActivityAsync(
-                        "CreditLimitOverride",
-                        $"Order: {orderNumber} | Customer: {customer.Name} ({customer.Code}) | " +
-                        $"Previous Outstanding: {CurrencyDisplay.FormatPlain(customer.OutstandingBalance)} | " +
-                        $"Credit Limit: {CurrencyDisplay.FormatPlain(customer.CreditLimit)} | " +
-                        $"Sale Amount: {CurrencyDisplay.FormatPlain(applied)} | " +
-                        $"New Outstanding: {CurrencyDisplay.FormatPlain(newOutstanding)} | " +
-                        $"Cashier: {cashierName} | Authorizing Manager: {authorization.ManagerDisplayName} | Terminal: {terminalName}");
-                }
+                XtraMessageBox.Show(this, "You do not have permission to perform a Credit Sale.", "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
             }
         }
 
@@ -9132,14 +9099,12 @@ public sealed partial class RestaurantPosForm : XtraForm
         _recordButton.Enabled = false;
         try
         {
-            await _paymentAttemptRecovery.ExecuteAsync(
-                new RecordPaymentCommand(orderId, paymentMethodId, applied, exceedCreditLimitApproved, _activeShift?.ShiftId),
-                command => PosPerformanceTracker.TrackAsync("PaymentCommit", async () =>
-                {
-                    await _mediator.Send(command);
-                    return true;
-                }),
+            var committed = await _paymentAttemptRecovery.TryExecuteAsync(
+                new RecordPaymentCommand(orderId, paymentMethodId, applied, ShiftId: _activeShift?.ShiftId),
+                command => PosPerformanceTracker.TrackAsync("PaymentCommit", () => CommitPaymentAsync(command)),
                 RefreshOrderAsync);
+            if (!committed)
+                return;
         }
         finally
         {

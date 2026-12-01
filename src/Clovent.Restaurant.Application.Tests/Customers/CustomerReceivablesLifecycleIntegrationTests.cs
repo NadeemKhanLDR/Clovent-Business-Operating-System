@@ -298,6 +298,8 @@ public sealed class CustomerReceivablesLifecycleIntegrationTests
         await orderLineRepo.AddAsync(line);
         await orderRepo.AddAsync(order);
 
+        var approval = new CreditPaymentTestApproval();
+        using var session = approval.SignIn();
         var handler = new RecordPaymentCommandHandler(
             orderRepo,
             paymentRepo,
@@ -307,7 +309,9 @@ public sealed class CustomerReceivablesLifecycleIntegrationTests
             orderLineRepo,
             discountRepo,
             serviceChargeRepo,
-            new FakeCustomerPaymentAllocationRepository());
+            new FakeCustomerPaymentAllocationRepository(),
+            featureAuthorizationPolicy: approval, executionContextAccessor: approval.Context,
+            approvalTokens: approval.Tokens, activityLogRepository: approval.Audit);
 
         // Attempting to pay 1,500 with a 1,000 credit limit without override MUST fail
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -317,7 +321,7 @@ public sealed class CustomerReceivablesLifecycleIntegrationTests
 
         // With override allowed, it must succeed
         var payment = await handler.Handle(
-            new RecordPaymentCommand(order.Id.Value, onAccountMethod.Id.Value, 1500m, ExceedCreditLimitApproved: true),
+            approval.Approve(new RecordPaymentCommand(order.Id.Value, onAccountMethod.Id.Value, 1500m), customer),
             CancellationToken.None);
 
         Assert.NotNull(payment);

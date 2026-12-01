@@ -29,7 +29,9 @@ public class PaymentHandlerTests
         FakeCustomerLedgerEntryRepository ledgerRepository,
         FakePaymentMethodRepository paymentMethodRepository,
         Order order,
-        decimal billTotal)
+        decimal billTotal,
+        CreditPaymentTestApproval? approval = null,
+        bool omitPolicy = false)
     {
         var orderLineRepository = new FakeOrderLineRepository();
         var line = OrderLine.Create(order.Id, Clovent.Catalog.Variants.ProductVariantId.New(), 1, billTotal, 0, false);
@@ -45,7 +47,89 @@ public class PaymentHandlerTests
             orderLineRepository,
             new FakeDiscountRepository(),
             new FakeServiceChargeRepository(),
-            new FakeCustomerPaymentAllocationRepository());
+            new FakeCustomerPaymentAllocationRepository(),
+            featureAuthorizationPolicy: omitPolicy ? null : approval,
+            executionContextAccessor: approval?.Context,
+            approvalTokens: approval?.Tokens,
+            activityLogRepository: approval?.Audit);
+    }
+
+    [Theory]
+    [InlineData("flag")]
+    [InlineData("order")]
+    [InlineData("customer")]
+    [InlineData("amount")]
+    [InlineData("balance")]
+    [InlineData("limit")]
+    [InlineData("attempt")]
+    [InlineData("wrong feature")]
+    [InlineData("manager")]
+    [InlineData("requester")]
+    [InlineData("session")]
+    [InlineData("expired")]
+    [InlineData("replayed")]
+    [InlineData("policy")]
+    [InlineData("no actor")]
+    public async Task CreditLimitApproval_RejectsUnverifiedAttemptWithoutFinancialOrAuditWrites(string failure)
+    {
+        var orders = new FakeOrderRepository();
+        var payments = new FakePaymentRepository();
+        var customers = new FakeCustomerRepository();
+        var ledger = new FakeCustomerLedgerEntryRepository();
+        var methods = new FakePaymentMethodRepository();
+        var customer = Customer.Create(
+            Clovent.MasterData.Shared.ValueObjects.EntityCode.Create("C001"),
+            "Credit fixture", "123456", "Address", null, 400m, 500m, null);
+        customers.Add(customer);
+        var method = PaymentMethod.Create(PaymentMethodName.Create("On Account"));
+        methods.Add(method);
+        var order = Order.Create(OrderType.TakeAway, WarehouseId.New());
+        order.SetCustomer(customer.Id);
+        orders.Add(order);
+
+        var approval = new CreditPaymentTestApproval();
+        using var session = failure == "no actor" ? null : approval.SignIn();
+        var handler = CreateRecordHandler(orders, payments, customers, ledger, methods, order, 150m, approval,
+            omitPolicy: failure == "policy");
+        var command = new RecordPaymentCommand(order.Id.Value, method.Id.Value, 150m, IdempotencyKey: "TEST-CREDIT-ATTEMPT");
+        var approvedCommand = failure switch
+        {
+            "order" => command with { OrderId = Guid.NewGuid() },
+            "amount" => command with { Amount = 149m },
+            "attempt" => command with { IdempotencyKey = "OTHER-ATTEMPT" },
+            _ => command
+        };
+        var target = approvedCommand.GetCreditApprovalTarget(
+            failure == "customer" ? Guid.NewGuid() : customer.Id.Value,
+            failure == "balance" ? 401m : 400m,
+            failure == "limit" ? 501m : 500m,
+            failure == "session" ? Guid.NewGuid() : approval.SessionId);
+        var feature = failure == "wrong feature" ? "pos.void" : RecordPaymentCommand.CreditApprovalFeature;
+        var token = approval.Tokens.IssueApprovalToken(
+            failure == "requester" ? Guid.NewGuid() : approval.ActorId,
+            failure == "manager" ? Guid.NewGuid() : approval.ManagerId,
+            feature, target);
+        if (failure == "expired")
+            approval.Clock.Advance(TimeSpan.FromMinutes(6));
+        if (failure == "replayed")
+            Assert.True(approval.Tokens.ValidateApprovalToken(token, approval.ActorId, approval.ManagerId, feature, target));
+
+        if (failure == "flag")
+        {
+            await Assert.ThrowsAsync<CreditLimitApprovalRequiredException>(() =>
+                handler.Handle(command with { ExceedCreditLimitApproved = true }, CancellationToken.None));
+        }
+        else
+        {
+            await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+                handler.Handle(command with { ApprovingUserId = approval.ManagerId, ApprovalToken = token }, CancellationToken.None));
+        }
+
+        Assert.Equal(400m, customer.OutstandingBalance);
+        Assert.Empty(order.PaymentIds);
+        Assert.Empty(await payments.GetByOrderIdAsync(order.Id));
+        Assert.Empty(await ledger.GetByCustomerIdAsync(customer.Id));
+        Assert.Empty(approval.Audit.GetAll());
     }
 
     [Fact]
@@ -286,10 +370,12 @@ public class PaymentHandlerTests
         order.SetCustomer(customer.Id);
         orderRepository.Add(order);
 
-        var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 150m);
+        var approval = new CreditPaymentTestApproval();
+        using var actor = approval.SignIn();
+        var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 150m, approval);
 
-        // Adding 150 credit payment brings outstanding to 550, but we pass ExceedCreditLimitApproved = true
-        var cmd = new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 150m, ExceedCreditLimitApproved: true);
+        // Manager approval covers exactly the new balance of 550.
+        var cmd = approval.Approve(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 150m), customer);
         
         var result = await handler.Handle(cmd, CancellationToken.None);
 
@@ -821,7 +907,6 @@ public class PaymentHandlerTests
         var customerRepository = new FakeCustomerRepository();
         var ledgerRepository = new FakeCustomerLedgerEntryRepository();
         var paymentMethodRepository = new FakePaymentMethodRepository();
-        var activityLogRepository = new FakeActivityLogEntryRepository();
 
         var customer = Customer.Create(
             Clovent.MasterData.Shared.ValueObjects.EntityCode.Create("C001"),
@@ -842,15 +927,10 @@ public class PaymentHandlerTests
         order.SetCustomer(customer.Id);
         orderRepository.Add(order);
 
-        // Execute as a user who HAS pos.exceedcreditlimit and approves manager override:
-        // 1. Log the activity record (Override)
-        var activityHandler = new RecordActivityCommandHandler(activityLogRepository);
-        var logCmd = new RecordActivityCommand("Override", $"Authorized credit limit override for customer '{customer.Name}' ({customer.Code})", "ManagerUser", "Workstation01");
-        await activityHandler.Handle(logCmd, CancellationToken.None);
-
-        // 2. Record payment with ExceedCreditLimitApproved = true
-        var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 150m);
-        var cmd = new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 150m, ExceedCreditLimitApproved: true);
+        var approval = new CreditPaymentTestApproval();
+        using var session = approval.SignIn();
+        var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 150m, approval);
+        var cmd = approval.Approve(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 150m), customer);
 
         var result = await handler.Handle(cmd, CancellationToken.None);
 
@@ -863,13 +943,18 @@ public class PaymentHandlerTests
         Assert.Equal(150m, ledgerEntry.Debit);
         Assert.Equal(550m, ledgerEntry.RunningBalance);
 
-        // Verify the expected override/activity-log record is created with correct success/approval details
-        var activityLogs = activityLogRepository.GetAll();
-        var log = Assert.Single(activityLogs);
-        Assert.Equal("Override", log.Action);
-        Assert.Contains("Authorized credit limit override for customer 'John Doe'", log.Details);
-        Assert.Equal("ManagerUser", log.PerformedBy);
-        Assert.Equal("Workstation01", log.MachineName);
+        var log = Assert.Single(approval.Audit.GetAll());
+        Assert.Equal("CreditLimitOverride", log.Action);
+        Assert.Contains($"Approved by user {approval.ManagerId}", log.Details);
+        Assert.Contains(result.PaymentId.ToString(), log.Details);
+        Assert.Equal(approval.ActorId.ToString(), log.PerformedBy);
+
+        approval.Clock.Advance(TimeSpan.FromMinutes(6));
+        var retry = await handler.Handle(cmd with { ApprovingUserId = null, ApprovalToken = null }, CancellationToken.None);
+        Assert.Equal(result.PaymentId, retry.PaymentId);
+        Assert.Single(await paymentRepository.GetByOrderIdAsync(order.Id));
+        Assert.Single(await ledgerRepository.GetByCustomerIdAsync(customer.Id));
+        Assert.Single(approval.Audit.GetAll());
     }
 
     [Fact]
@@ -1321,8 +1406,10 @@ public class PaymentHandlerTests
         order.SetCustomer(customer.Id);
         orderRepository.Add(order);
 
-        var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 600.00m);
-        var result = await handler.Handle(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 600.00m, ExceedCreditLimitApproved: true), CancellationToken.None);
+        var approval = new CreditPaymentTestApproval();
+        using var actor = approval.SignIn();
+        var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 600.00m, approval);
+        var result = await handler.Handle(approval.Approve(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 600.00m), customer), CancellationToken.None);
 
         Assert.Equal(600.00m, result.Amount);
         Assert.Equal(600.00m, customer.OutstandingBalance);
