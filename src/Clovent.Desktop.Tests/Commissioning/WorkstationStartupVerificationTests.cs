@@ -107,18 +107,76 @@ public sealed class WorkstationStartupVerificationTests
     {
         var tempDir = Path.Combine(Path.GetTempPath(), "cbos_wk_lic_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempDir);
+        var time = new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero);
+        const string machineId = "1111-2222-3333-4444";
         try
         {
+            LicenseService.SetLicenseFilePathForTesting(null);
             LicenseTamperGuard.SetTestingOverrides(Path.Combine(tempDir, "license_guard.dat"));
-            var result = LicenseService.ValidateCurrentLicense();
+            TrialStateManager.SetTestingOverrides(tempDir, () => time, machineId, () => null);
+            var trial = TrialStateManager.StartTrial(machineId, time);
+            Assert.Equal(TrialStateStatus.Active, trial.Status);
 
-            Assert.NotNull(result);
+            var result = LicenseService.ValidateCurrentLicense();
+            Assert.Equal(LicenseStatus.Valid, result.Status);
             Assert.True(result.IsAuthorized, $"License should be authorized: {result.Message}");
+            Assert.True(result.IsEvaluation);
+            Assert.Equal(30, result.DaysRemaining);
         }
         finally
         {
+            TrialStateManager.ResetTestingOverrides();
             LicenseTamperGuard.ResetTestingOverrides();
+            LicenseService.ResetTestingOverrides();
             try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Workstation_License_RejectsInvalidOrExpiredAuthorization(bool invalidSignature)
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"cbos_wk_lic_denied_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var start = new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero);
+        var clock = start;
+        const string machineId = "1111-2222-3333-4444";
+        try
+        {
+            LicenseService.SetLicenseFilePathForTesting(null);
+            LicenseTamperGuard.SetTestingOverrides(Path.Combine(tempDir, "license_guard.dat"));
+            TrialStateManager.SetTestingOverrides(tempDir, () => clock, machineId, () => null);
+            Assert.Equal(TrialStateStatus.Active, TrialStateManager.StartTrial(machineId, start).Status);
+
+            if (invalidSignature)
+            {
+                var path = Path.Combine(tempDir, "clovent.lic");
+                var invalidLicense = new CloventLicense
+                {
+                    IssueDate = start,
+                    ValidFrom = start,
+                    ExpiryDate = start.AddDays(365),
+                    Signature = Convert.ToBase64String(new byte[256])
+                };
+                File.WriteAllText(path, JsonSerializer.Serialize(invalidLicense));
+                LicenseService.SetLicenseFilePathForTesting(path);
+            }
+            else
+            {
+                clock = start.AddDays(31);
+            }
+
+            var result = LicenseService.ValidateCurrentLicense();
+            Assert.Equal(invalidSignature ? LicenseStatus.InvalidSignature : LicenseStatus.Expired, result.Status);
+            Assert.False(result.IsAuthorized);
+        }
+        finally
+        {
+            TrialStateManager.ResetTestingOverrides();
+            LicenseTamperGuard.ResetTestingOverrides();
+            LicenseService.ResetTestingOverrides();
+            Directory.Delete(tempDir, recursive: true);
         }
     }
 
