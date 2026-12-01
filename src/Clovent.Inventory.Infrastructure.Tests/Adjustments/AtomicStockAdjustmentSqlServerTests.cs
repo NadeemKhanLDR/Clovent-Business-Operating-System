@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Clovent.Catalog.Variants;
+using Clovent.Identity.Application.Authorization;
 using Clovent.Inventory.Adjustments;
 using Clovent.Inventory.Application;
 using Clovent.Inventory.Application.Adjustments.Commands;
@@ -13,6 +14,7 @@ using Clovent.Inventory.Infrastructure.Repositories;
 using Clovent.Inventory.Transactions;
 using Clovent.Inventory.WarehouseStocks;
 using Clovent.MasterData.Warehouses;
+using Clovent.Platform.Execution;
 using MediatR;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -27,6 +29,12 @@ namespace Clovent.Inventory.Infrastructure.Tests.Adjustments;
 /// </summary>
 public sealed class AtomicStockAdjustmentSqlServerTests
 {
+    private sealed class StockAdjustmentPolicy(Guid actorId) : IFeatureAuthorizationPolicy
+    {
+        public Task<bool> CanUseFeatureAsync(Guid userId, string featureCode, CancellationToken cancellationToken = default) =>
+            Task.FromResult(userId == actorId && featureCode == "stockadjustments.apply");
+    }
+
     private sealed class FailingTransactionRepository(IInventoryTransactionRepository inner) : IInventoryTransactionRepository
     {
         public Task<InventoryTransaction?> GetByIdAsync(InventoryTransactionId id, CancellationToken ct = default) => inner.GetByIdAsync(id, ct);
@@ -62,6 +70,11 @@ public sealed class AtomicStockAdjustmentSqlServerTests
             }
 
             var services = new ServiceCollection();
+            var actorId = Guid.NewGuid();
+            var accessor = new ExecutionContextAccessor();
+            using var actorScope = accessor.BeginScope(new PlatformExecutionContext { UserId = actorId });
+            services.AddSingleton<IExecutionContextAccessor>(accessor);
+            services.AddSingleton<IFeatureAuthorizationPolicy>(new StockAdjustmentPolicy(actorId));
             services.AddDbContext<InventoryDbContext>(o => o.UseSqlServer(cs));
             services.AddScoped<IWarehouseStockRepository, WarehouseStockRepository>();
             services.AddScoped<IInventoryTransactionRepository, InventoryTransactionRepository>();
@@ -131,7 +144,8 @@ public sealed class AtomicStockAdjustmentSqlServerTests
                     new StockAdjustmentRepository(failDb),
                     new WarehouseStockRepository(failDb),
                     new FailingTransactionRepository(new InventoryTransactionRepository(failDb)),
-                    new UnitOfWork(failDb));
+                    new UnitOfWork(failDb),
+                    serviceProvider: provider);
 
                 await Assert.ThrowsAsync<InvalidOperationException>(() =>
                     failHandler.Handle(new ApplyStockAdjustmentCommand(rollbackAdjId), CancellationToken.None));

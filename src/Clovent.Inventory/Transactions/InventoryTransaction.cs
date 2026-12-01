@@ -15,6 +15,9 @@ namespace Clovent.Inventory.Transactions;
 /// </summary>
 public sealed class InventoryTransaction : AggregateRoot<InventoryTransactionId>
 {
+    /// <summary>Maximum persisted length of <see cref="Notes"/>.</summary>
+    public const int MaxNotesLength = 500;
+
     /// <summary>The warehouse this movement occurred at.</summary>
     public WarehouseId WarehouseId { get; }
 

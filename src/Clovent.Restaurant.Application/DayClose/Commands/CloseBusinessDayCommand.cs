@@ -110,12 +110,16 @@ public sealed class CloseBusinessDayCommandHandler(
                 $"Cannot close business day {request.BusinessDate:yyyy-MM-dd}. {summary.OpenShifts.Count} shift(s) are still open: {openShiftDetails}. All cashier shifts must be closed first.");
         }
 
+        var users = serviceProvider?.GetService<IUserRepository>();
+        var actorLabel = await VerifiedAuditIdentity.ResolveLabelAsync(auth.EffectiveActorId, users, cancellationToken);
+        var approverLabel = await VerifiedAuditIdentity.ResolveApproverLabelAsync(auth, users, cancellationToken);
+
         // 4. Create persistent auditable BusinessDayClose aggregate
         var entity = BusinessDayClose.Close(
             branchId,
             request.BusinessDate,
-            new UserId(request.ClosedByUserId),
-            request.ClosedByUserName,
+            new UserId(auth.EffectiveActorId),
+            actorLabel,
             summary.TotalSales,
             summary.CashSales,
             summary.CardSales,
@@ -133,16 +137,11 @@ public sealed class CloseBusinessDayCommandHandler(
         await dayCloseRepository.AddAsync(entity, cancellationToken);
 
         // 5. Activity Log (Audit trail)
-        var approverLabel = !string.IsNullOrWhiteSpace(request.ApprovingUserName)
-            ? request.ApprovingUserName
-            : (auth.AuthorizingUserId != Guid.Empty && auth.AuthorizingUserId != auth.EffectiveActorId
-                ? auth.AuthorizingUserId.ToString()
-                : null);
         var approvalSuffix = approverLabel is not null ? $" Approved by: {approverLabel}." : string.Empty;
         var activity = ActivityLogEntry.Record(
             "BusinessDayClosed",
             $"Closed business day {request.BusinessDate:yyyy-MM-dd}. Shifts: {entity.ShiftCount}, Orders: {entity.OrderCount}, Total Sales: {entity.TotalSales:N2}, Cash: {entity.CashSales:N2}, Card: {entity.CardSales:N2}, Total Variance: {entity.TotalShiftVariance:N2}.{approvalSuffix}",
-            request.ClosedByUserName,
+            actorLabel,
             Environment.MachineName);
         await activityLogRepository.AddAsync(activity, cancellationToken);
 

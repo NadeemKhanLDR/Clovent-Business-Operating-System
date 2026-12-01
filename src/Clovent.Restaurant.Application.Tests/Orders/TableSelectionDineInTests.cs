@@ -259,6 +259,7 @@ public class TableSelectionDineInTests
 
         Assert.Equal(TableOccupancyStatus.Occupied, table.OccupancyStatus);
 
+        var authorization = new CommandAuthorizationFixture("pos.void");
         var voidHandler = new VoidOrderCommandHandler(
             fixture.Orders,
             fixture.Tables,
@@ -266,7 +267,9 @@ public class TableSelectionDineInTests
             new FakeCustomerRepository(),
             new FakeCustomerLedgerEntryRepository(),
             new FakePaymentMethodRepository(),
-            new FakeCustomerPaymentAllocationRepository());
+            new FakeCustomerPaymentAllocationRepository(),
+            executionContextAccessor: authorization,
+            featureAuthorizationPolicy: authorization);
 
         var voided = await voidHandler.Handle(new VoidOrderCommand(created.OrderId, "Void order"), CancellationToken.None);
 

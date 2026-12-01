@@ -147,8 +147,9 @@ public sealed class FinancialLockGapRegressionTests
             persistenceLocks: recordingProvider,
             orderLineRepository: lineRepo);
 
-        var handler1 = new ApplyDiscountToOrderCommandHandler(orderRepo, discountRepo, lineRepo);
-        var handler2 = new ApplyDiscountToOrderCommandHandler(orderRepo, discountRepo, lineRepo);
+        var authorization = new CommandAuthorizationFixture("pos.discount");
+        var handler1 = new ApplyDiscountToOrderCommandHandler(orderRepo, discountRepo, lineRepo, authorization, authorization);
+        var handler2 = new ApplyDiscountToOrderCommandHandler(orderRepo, discountRepo, lineRepo, authorization, authorization);
 
         var cmd1 = new ApplyDiscountToOrderCommand(order.Id.Value, DiscountType.FixedAmount, 30.00m, "Promo A");
         var cmd2 = new ApplyDiscountToOrderCommand(order.Id.Value, DiscountType.FixedAmount, 30.00m, "Promo B");

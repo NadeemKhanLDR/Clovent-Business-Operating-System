@@ -1,4 +1,6 @@
 using Clovent.Identity.Branches;
+using Clovent.Identity.Application.Authorization;
+using Clovent.Identity.Users;
 using Clovent.MasterData.Warehouses;
 using Clovent.Platform.Execution;
 using Clovent.Restaurant.Application;
@@ -52,6 +54,8 @@ public sealed class ProductionCompositionGuaranteeTests
         Clovent.Platform.Sync.SyncServiceCollectionExtensions.AddTestPlatformSync(services);
 
         // Mirror Clovent.Desktop/Program.cs and Tools/AcceptanceViewRunner/Program.cs
+        Clovent.Identity.Application.DependencyInjection.ApplicationServiceCollectionExtensions.AddApplication(services, config);
+        Clovent.Identity.Infrastructure.DependencyInjection.InfrastructureServiceCollectionExtensions.AddInfrastructure(services, config);
         services.AddApplication(config);
         services.AddInfrastructure(config);
         services.AddPersistence(config);
@@ -61,6 +65,14 @@ public sealed class ProductionCompositionGuaranteeTests
         using var provider = services.BuildServiceProvider(validateScopes: true);
         using var scope = provider.CreateScope();
         var sp = scope.ServiceProvider;
+
+        Assert.IsType<FeatureAuthorizationPolicy>(sp.GetRequiredService<IFeatureAuthorizationPolicy>());
+        Assert.IsType<ManagerApprovalTokenService>(sp.GetRequiredService<IManagerApprovalTokenService>());
+        Assert.IsType<EphemeralApprovalSigningKeyProvider>(sp.GetRequiredService<IApprovalSigningKeyProvider>());
+        Assert.IsType<ExecutionContextAccessor>(sp.GetRequiredService<IExecutionContextAccessor>());
+        Assert.IsType<Clovent.Identity.Infrastructure.Repositories.UserRepository>(sp.GetRequiredService<IUserRepository>());
+        Assert.IsType<VoidOrderCommandHandler>(sp.GetRequiredService<
+            IRequestHandler<VoidOrderCommand, Clovent.Restaurant.Application.Orders.Dtos.OrderDto>>());
 
         Assert.NotNull(sp.GetRequiredService<IUnitOfWork>());
         Assert.NotNull(sp.GetRequiredService<IOutboxRepository>());

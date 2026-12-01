@@ -272,7 +272,8 @@ public class OrderHandlerTests
         var ledgerRepository = new FakeCustomerLedgerEntryRepository();
         var paymentMethodRepository = new FakePaymentMethodRepository();
 
-        var result = await new VoidOrderCommandHandler(orderRepository, tableRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository()).Handle(new VoidOrderCommand(order.Id.Value, "Mistake"), CancellationToken.None);
+        var authorization = new CommandAuthorizationFixture("pos.void");
+        var result = await new VoidOrderCommandHandler(orderRepository, tableRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository(), executionContextAccessor: authorization, featureAuthorizationPolicy: authorization).Handle(new VoidOrderCommand(order.Id.Value, "Mistake"), CancellationToken.None);
 
         Assert.Equal("Voided", result.Status);
         Assert.Equal("Available", table.OccupancyStatus.ToString());
@@ -318,7 +319,8 @@ public class OrderHandlerTests
         Assert.Equal(-350m, customer.OutstandingBalance);
 
         // Void the entire order
-        var handler = new VoidOrderCommandHandler(orderRepository, tableRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository());
+        var authorization = new CommandAuthorizationFixture("pos.void");
+        var handler = new VoidOrderCommandHandler(orderRepository, tableRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository(), executionContextAccessor: authorization, featureAuthorizationPolicy: authorization);
         var result = await handler.Handle(new VoidOrderCommand(order.Id.Value, "Customer cancelled order"), CancellationToken.None);
 
         Assert.Equal("Voided", result.Status);
@@ -385,7 +387,8 @@ public class OrderHandlerTests
         Assert.Equal(0m, customerRepository.GetPersistedBalance(customer.Id));
 
         // Step 2: Void entire order -> reverses remaining active Customer Advance payment (200) -> balance reverts to -200; clears allocations
-        var voidOrderHandler = new VoidOrderCommandHandler(orderRepository, tableRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, allocationRepository);
+        var authorization = new CommandAuthorizationFixture("pos.void");
+        var voidOrderHandler = new VoidOrderCommandHandler(orderRepository, tableRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, allocationRepository, executionContextAccessor: authorization, featureAuthorizationPolicy: authorization);
         await voidOrderHandler.Handle(new VoidOrderCommand(order.Id.Value, "Order aborted"), CancellationToken.None);
         Assert.Equal(-200m, customerRepository.GetPersistedBalance(customer.Id));
         Assert.Empty(await allocationRepository.GetByOrderIdAsync(order.Id));
@@ -440,8 +443,10 @@ public class OrderHandlerTests
 
         var voidPayHandler = new Clovent.Restaurant.Application.Payments.Commands.VoidPaymentCommandHandler(
             paymentRepository, orderRepository, customerRepository, ledgerRepository, paymentMethodRepository, allocationRepository);
+        var authorization = new CommandAuthorizationFixture("pos.void");
         var voidOrderHandler = new VoidOrderCommandHandler(
-            orderRepository, tableRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, allocationRepository);
+            orderRepository, tableRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, allocationRepository,
+            executionContextAccessor: authorization, featureAuthorizationPolicy: authorization);
 
         await Task.WhenAll(
             Task.Run(async () => { try { await voidPayHandler.Handle(new Clovent.Restaurant.Application.Payments.Commands.VoidPaymentCommand(advPay.PaymentId), CancellationToken.None); } catch (InvalidOperationException) { } }),
@@ -536,7 +541,8 @@ public class OrderHandlerTests
         var ledgerRepository = new FakeCustomerLedgerEntryRepository();
         var paymentMethodRepository = new FakePaymentMethodRepository();
 
-        var result = await new VoidOrderCommandHandler(orderRepository, tableRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository())
+        var authorization = new CommandAuthorizationFixture("pos.void");
+        var result = await new VoidOrderCommandHandler(orderRepository, tableRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, new FakeCustomerPaymentAllocationRepository(), executionContextAccessor: authorization, featureAuthorizationPolicy: authorization)
             .Handle(new VoidOrderCommand(order1.Id.Value, "Void Order 1"), CancellationToken.None);
 
         Assert.Equal("Voided", result.Status);

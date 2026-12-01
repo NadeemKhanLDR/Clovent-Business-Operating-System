@@ -2,16 +2,19 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Clovent.Identity.Application.Authorization;
 using Clovent.Identity.Branches;
 using Clovent.Identity.Users;
 using Clovent.MasterData.Terminals;
 using Clovent.MasterData.Warehouses;
+using Clovent.Platform.Execution;
 using Clovent.Restaurant.Application.DayClose.Commands;
 using Clovent.Restaurant.Application.DayClose.Queries;
 using Clovent.Restaurant.Application.Shifts.Services;
 using Clovent.Restaurant.Application.Tests.TestSupport;
 using Clovent.Restaurant.DayClose;
 using Clovent.Restaurant.Shifts;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Clovent.Restaurant.Application.Tests.DayClose;
@@ -30,6 +33,15 @@ public class BusinessDayCloseHandlerTests
     private readonly Guid _terminalId = Guid.NewGuid();
     private readonly Guid _cashierId = Guid.NewGuid();
     private readonly DateOnly _businessDate = DateOnly.FromDateTime(DateTime.Today);
+
+    private ServiceProvider CreateDayCloseAuthorization()
+    {
+        var authorization = new CommandAuthorizationFixture("endofday.close", _cashierId);
+        return new ServiceCollection()
+            .AddSingleton<IFeatureAuthorizationPolicy>(authorization)
+            .AddSingleton<IExecutionContextAccessor>(authorization)
+            .BuildServiceProvider();
+    }
 
     [Fact]
     public async Task GetBusinessDaySummary_WithOpenShift_SetsCanCloseFalse_AndBlockingReason()
@@ -122,7 +134,8 @@ public class BusinessDayCloseHandlerTests
             return null;
         });
 
-        var commandHandler = new CloseBusinessDayCommandHandler(_dayCloseRepo, fakeMediator, _activityLogRepo);
+        using var authorization = CreateDayCloseAuthorization();
+        var commandHandler = new CloseBusinessDayCommandHandler(_dayCloseRepo, fakeMediator, _activityLogRepo, serviceProvider: authorization);
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -160,7 +173,8 @@ public class BusinessDayCloseHandlerTests
             return null;
         });
 
-        var commandHandler = new CloseBusinessDayCommandHandler(_dayCloseRepo, fakeMediator, _activityLogRepo);
+        using var authorization = CreateDayCloseAuthorization();
+        var commandHandler = new CloseBusinessDayCommandHandler(_dayCloseRepo, fakeMediator, _activityLogRepo, serviceProvider: authorization);
 
         // Act
         var result = await commandHandler.Handle(new CloseBusinessDayCommand(_branchId, _businessDate, _cashierId, "Manager", "Shift finished"), CancellationToken.None);
@@ -201,7 +215,8 @@ public class BusinessDayCloseHandlerTests
         await _dayCloseRepo.AddAsync(existingClose);
 
         var fakeMediator = new FakeMediator(req => Task.FromResult<object?>(null));
-        var commandHandler = new CloseBusinessDayCommandHandler(_dayCloseRepo, fakeMediator, _activityLogRepo);
+        using var authorization = CreateDayCloseAuthorization();
+        var commandHandler = new CloseBusinessDayCommandHandler(_dayCloseRepo, fakeMediator, _activityLogRepo, serviceProvider: authorization);
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>

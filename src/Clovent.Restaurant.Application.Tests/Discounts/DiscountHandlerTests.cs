@@ -31,7 +31,9 @@ public class DiscountHandlerTests
             orderLineRepository.Add(line);
         }
 
-        return new ApplyDiscountToOrderCommandHandler(orderRepository, discountRepository, orderLineRepository);
+        var authorization = new CommandAuthorizationFixture("pos.discount");
+        return new ApplyDiscountToOrderCommandHandler(
+            orderRepository, discountRepository, orderLineRepository, authorization, authorization);
     }
 
     [Fact]

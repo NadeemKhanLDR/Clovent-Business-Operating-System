@@ -1,4 +1,5 @@
 using Clovent.Identity.Application.Authorization;
+using Clovent.Identity.Users;
 using Clovent.Platform.Execution;
 using Clovent.Restaurant.ActivityLogs;
 using Clovent.Restaurant.Application.Concurrency;
@@ -98,17 +99,14 @@ public sealed class ApplyDiscountToOrderCommandHandler(
 
         if (activityLogRepository is not null)
         {
-            var actorLabel = auth.EffectiveActorId != Guid.Empty ? auth.EffectiveActorId.ToString() : "System";
-            var approverLabel = !string.IsNullOrWhiteSpace(request.ApprovingUserName)
-                ? request.ApprovingUserName
-                : (auth.AuthorizingUserId != Guid.Empty && auth.AuthorizingUserId != auth.EffectiveActorId
-                    ? auth.AuthorizingUserId.ToString()
-                    : null);
+            var actorLabel = auth.EffectiveActorId.ToString();
+            var approverLabel = await VerifiedAuditIdentity.ResolveApproverLabelAsync(
+                auth, serviceProvider?.GetService<IUserRepository>(), cancellationToken);
             var approvalDetail = approverLabel is not null ? $" Approved by: {approverLabel}." : string.Empty;
             await activityLogRepository.AddAsync(
                 ActivityLogEntry.Record(
                     "DiscountApplied",
-                    $"Applied {request.DiscountType} discount ({request.Value:N2}) to order {order.OrderNumber.Value}. Reason: {request.Reason}.{approvalDetail}",
+                    $"Applied {request.DiscountType} discount ({request.Value:N2}) to order {order.OrderNumber.Value}.{approvalDetail} Reason: {request.Reason}.",
                     actorLabel,
                     Environment.MachineName),
                 cancellationToken);

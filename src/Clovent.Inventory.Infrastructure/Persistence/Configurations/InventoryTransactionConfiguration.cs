@@ -34,7 +34,7 @@ internal sealed class InventoryTransactionConfiguration : IEntityTypeConfigurati
 
         builder.Property(t => t.ReferenceType).HasMaxLength(100);
         builder.Property(t => t.ReferenceId);
-        builder.Property(t => t.Notes).HasMaxLength(500);
+        builder.Property(t => t.Notes).HasMaxLength(InventoryTransaction.MaxNotesLength);
 
         builder.HasIndex(t => new { t.ReferenceType, t.ReferenceId, t.WarehouseId, t.ProductVariantId })
             .HasDatabaseName("IX_InventoryTransactions_Reference_Deduplication")

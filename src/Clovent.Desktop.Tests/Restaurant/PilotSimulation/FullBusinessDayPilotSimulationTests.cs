@@ -21,6 +21,7 @@ using Clovent.Desktop.Commissioning.Database;
 using Clovent.Desktop.Configuration;
 using Clovent.Desktop.Tests.TestSupport;
 using Clovent.Identity.Application.Authorization;
+using Clovent.Platform.Execution;
 using Clovent.Identity.Branches;
 using Clovent.Identity.Branches.ValueObjects;
 using Clovent.Identity.Companies;
@@ -403,6 +404,15 @@ public sealed class FullBusinessDayPilotSimulationTests(ITestOutputHelper output
         await identityDb.Users.AddRangeAsync(managerUser, cashierUser, waiterUser, chefUser);
         await identityDb.SaveChangesAsync();
 
+        var executionContext = provider.GetRequiredService<IExecutionContextAccessor>();
+        using var cashierScope = executionContext.BeginScope(new PlatformExecutionContext
+        {
+            UserId = cashierUser.Id.Value,
+            OrganizationId = org.Id.Value,
+            CompanyId = company.Id.Value,
+            BranchId = branch.Id.Value
+        });
+
         // MasterData: Currency, Warehouse, 2 Terminals
         var currency = Currency.Create(CurrencyCode.Create("PKR"), "Pakistani Rupee", "Rs", 2);
         var warehouse = Warehouse.Create(branch.Id, WarehouseName.Create("Main Kitchen Store"), EntityCode.Create("WH-MAIN"));
@@ -448,6 +458,8 @@ public sealed class FullBusinessDayPilotSimulationTests(ITestOutputHelper output
             notes: "Regular delivery customer",
             isDefault: false,
             isCreditAllowed: false);
+        corpCustomer.AssignCompany(company.Id.Value);
+        deliveryCustomer.AssignCompany(company.Id.Value);
         await restaurantDb.Customers.AddRangeAsync(corpCustomer, deliveryCustomer);
         await restaurantDb.SaveChangesAsync();
 
@@ -874,6 +886,7 @@ public sealed class FullBusinessDayPilotSimulationTests(ITestOutputHelper output
         string recipeFilePath)
     {
         var services = new ServiceCollection();
+        services.AddExecutionContextAccessor();
         services.AddLogging(b => b.SetMinimumLevel(LogLevel.Warning));
 
         services.AddDbContext<IdentityDbContext>(configureStandardDb);

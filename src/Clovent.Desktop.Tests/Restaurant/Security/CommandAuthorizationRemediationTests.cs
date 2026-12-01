@@ -327,29 +327,36 @@ public sealed class CommandAuthorizationRemediationTests
 
         var disc = await mediator.Send(new ApplyDiscountToOrderCommand(
             order.OrderId, DiscountType.Percentage, 10m, "Approved",
-            ApprovingUserId: manager.Id.Value, UserId: cashier.Id.Value, ApprovingUserName: "Manager", ApprovalToken: discToken));
+            ApprovingUserId: manager.Id.Value, UserId: cashier.Id.Value, ApprovingUserName: "Forged approver", ApprovalToken: discToken));
         Assert.Equal(10m, disc.Value);
 
         var appliedAdj = await mediator.Send(new ApplyStockAdjustmentCommand(
-            adj.StockAdjustmentId, UserId: cashier.Id.Value, UserName: "Cashier",
-            ApprovingUserId: manager.Id.Value, ApprovingUserName: "Manager", ApprovalToken: adjToken));
+            adj.StockAdjustmentId, UserId: cashier.Id.Value, UserName: "Forged actor",
+            ApprovingUserId: manager.Id.Value, ApprovingUserName: "Forged approver", ApprovalToken: adjToken));
         Assert.Equal("Applied", appliedAdj.Status);
 
         var voided = await mediator.Send(new VoidOrderCommand(
             order.OrderId, "Approved void",
-            ApprovingUserId: manager.Id.Value, UserId: cashier.Id.Value, ApprovingUserName: "Manager", ApprovalToken: voidToken));
+            ApprovingUserId: manager.Id.Value, UserId: cashier.Id.Value, ApprovingUserName: "Forged approver", ApprovalToken: voidToken));
         Assert.Equal("Voided", voided.Status);
 
         var logs = await restDb.Set<ActivityLogEntry>().AsNoTracking().ToListAsync();
         Assert.Contains(logs, l => l.Action == "DiscountApplied" && l.PerformedBy == cashier.Id.Value.ToString() && l.Details is not null && l.Details.Contains("Approved by: Manager"));
         Assert.Contains(logs, l => l.Action == "OrderVoided" && l.PerformedBy == cashier.Id.Value.ToString() && l.Details is not null && l.Details.Contains("Approved by: Manager"));
+        Assert.DoesNotContain(logs, l => l.Details?.Contains("Forged approver", StringComparison.Ordinal) == true);
 
-        // 5. Positive: authenticated manager closes business day in their own branch
-        using (accessor.BeginScope(new TestExecutionContext(manager.Id.Value, org.Id.Value, company.Id.Value, branch1.Id.Value)))
-        {
-            var dayClose = await mediator.Send(new CloseBusinessDayCommand(branch1.Id.Value, DateOnly.FromDateTime(DateTime.Today), manager.Id.Value, "Manager"));
-            Assert.Equal(branch1.Id.Value, dayClose.BranchId);
-        }
+        var transaction = Assert.Single(await sp.GetRequiredService<IInventoryTransactionRepository>()
+            .GetByReferenceAsync(nameof(StockAdjustment), adj.StockAdjustmentId));
+        Assert.EndsWith(" [AppliedBy: Cashier; ApprovedBy: Manager]", transaction.Notes);
+
+        var closeToken = tokenService.IssueApprovalToken(cashier.Id.Value, manager.Id.Value, "endofday.close", branch1.Id.Value);
+        var dayClose = await mediator.Send(new CloseBusinessDayCommand(
+            branch1.Id.Value, DateOnly.FromDateTime(DateTime.Today), cashier.Id.Value, "Forged actor",
+            ApprovingUserId: manager.Id.Value, ApprovingUserName: "Forged approver", ApprovalToken: closeToken));
+        Assert.Equal(branch1.Id.Value, dayClose.BranchId);
+        var closeLog = await restDb.Set<ActivityLogEntry>().AsNoTracking().SingleAsync(l => l.Action == "BusinessDayClosed");
+        Assert.Equal("Cashier", closeLog.PerformedBy);
+        Assert.EndsWith(" Approved by: Manager.", closeLog.Details);
     }
 
     [Fact]

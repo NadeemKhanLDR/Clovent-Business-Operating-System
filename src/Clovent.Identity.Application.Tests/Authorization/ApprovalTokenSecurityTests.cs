@@ -29,6 +29,30 @@ public sealed class ApprovalTokenSecurityTests
             Task.FromResult(predicate(userId, featureCode));
     }
 
+    [Theory]
+    [InlineData("policy")]
+    [InlineData("token service")]
+    [InlineData("ambient user")]
+    [InlineData("context accessor")]
+    [InlineData("invalid token")]
+    [InlineData("invalid self token")]
+    public async Task Guard_DeniesWhenAnAuthorizationPrerequisiteIsMissingOrInvalid(string missing)
+    {
+        var actor = Guid.NewGuid();
+        var manager = missing == "invalid self token" ? actor : Guid.NewGuid();
+        var order = Guid.NewGuid();
+        var tokens = new ManagerApprovalTokenService();
+        var token = tokens.IssueApprovalToken(actor, manager, "pos.void", order);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            CommandIdentityAuthorizationGuard.AuthorizeAsync(
+                "pos.void", order, actor, manager, missing is "invalid token" or "invalid self token" ? "invalid" : token,
+                missing == "policy" ? null : new StubFeaturePolicy((id, feature) => id == manager && feature == "pos.void"),
+                missing != "context accessor", missing is "ambient user" or "context accessor" ? null : actor,
+                missing == "token service" ? null : tokens, message => new UnauthorizedAccessException(message),
+                CancellationToken.None));
+    }
+
     [Fact]
     public async Task ApprovalToken_EnforcesAll10Phase2SecurityInvariants()
     {
@@ -60,6 +84,7 @@ public sealed class ApprovalTokenSecurityTests
             CancellationToken.None);
         Assert.Equal(requesterId, auth.EffectiveActorId);
         Assert.Equal(managerId, auth.AuthorizingUserId);
+        Assert.True(auth.HasVerifiedApproval);
 
         // 5. Replayed token is rejected (even for identical requester, manager, feature, target)
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>

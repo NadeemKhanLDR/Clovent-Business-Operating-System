@@ -1,5 +1,6 @@
 using Clovent.Identity.Application.Authorization;
 using Clovent.Identity.Branches;
+using Clovent.Identity.Users;
 using Clovent.Inventory.Adjustments;
 using Clovent.Inventory.Application.Adjustments.Dtos;
 using Clovent.Inventory.Transactions;
@@ -99,7 +100,7 @@ public sealed class ApplyStockAdjustmentCommandHandler(
             return await unitOfWork.ExecuteStockMovementAtomicallyAsync(
                 initialAdjustment.WarehouseId.Value,
                 initialAdjustment.ProductVariantId.Value,
-                ct => ApplyCoreAsync(adjustmentId, request, auth, ct),
+                ct => ApplyCoreAsync(adjustmentId, auth, ct),
                 async ct =>
                 {
                     var committed = await adjustmentRepository.GetByIdAsync(adjustmentId, ct).ConfigureAwait(false)
@@ -109,12 +110,11 @@ public sealed class ApplyStockAdjustmentCommandHandler(
                 cancellationToken).ConfigureAwait(false);
         }
 
-        return await ApplyCoreAsync(adjustmentId, request, auth, cancellationToken).ConfigureAwait(false);
+        return await ApplyCoreAsync(adjustmentId, auth, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<StockAdjustmentDto> ApplyCoreAsync(
         StockAdjustmentId adjustmentId,
-        ApplyStockAdjustmentCommand request,
         CommandIdentityAuthorizationGuard.VerifiedAuthorization auth,
         CancellationToken cancellationToken)
     {
@@ -157,22 +157,13 @@ public sealed class ApplyStockAdjustmentCommandHandler(
             stock.Issue(adjustment.Quantity);
         }
 
-        var actorLabel = !string.IsNullOrWhiteSpace(request.UserName)
-            ? request.UserName
-            : (auth.EffectiveActorId != Guid.Empty ? auth.EffectiveActorId.ToString() : null);
-        var approverLabel = !string.IsNullOrWhiteSpace(request.ApprovingUserName)
-            ? request.ApprovingUserName
-            : (auth.AuthorizingUserId != Guid.Empty && auth.AuthorizingUserId != auth.EffectiveActorId
-                ? auth.AuthorizingUserId.ToString()
-                : null);
-
-        var auditSuffix = (actorLabel, approverLabel) switch
-        {
-            (not null, not null) => $" [AppliedBy: {actorLabel}; ApprovedBy: {approverLabel}]",
-            (not null, null) => $" [AppliedBy: {actorLabel}]",
-            (null, not null) => $" [ApprovedBy: {approverLabel}]",
-            _ => string.Empty
-        };
+        var users = serviceProvider?.GetService<IUserRepository>();
+        var actorLabel = await VerifiedAuditIdentity.ResolveLabelAsync(auth.EffectiveActorId, users, cancellationToken);
+        var approverLabel = await VerifiedAuditIdentity.ResolveApproverLabelAsync(auth, users, cancellationToken);
+        var auditSuffix = approverLabel is null
+            ? $" [AppliedBy: {actorLabel}]"
+            : $" [AppliedBy: {actorLabel}; ApprovedBy: {approverLabel}]";
+        var reasonLength = Math.Min(adjustment.Reason.Length, InventoryTransaction.MaxNotesLength - auditSuffix.Length);
 
         var transaction = InventoryTransaction.Create(
             adjustment.WarehouseId,
@@ -181,7 +172,7 @@ public sealed class ApplyStockAdjustmentCommandHandler(
             adjustment.Quantity,
             referenceType: nameof(StockAdjustment),
             referenceId: adjustment.Id.Value,
-            notes: $"{adjustment.Reason}{auditSuffix}");
+            notes: $"{adjustment.Reason[..reasonLength]}{auditSuffix}");
         await transactionRepository.AddAsync(transaction, cancellationToken);
 
         return StockAdjustmentDto.FromDomain(adjustment);

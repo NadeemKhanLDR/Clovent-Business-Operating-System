@@ -66,7 +66,10 @@ public sealed class SecurityAuditRegressionTests
         var cashierId = Guid.NewGuid();
         var policy = new StubFeaturePolicy([]);
 
-        var handler = new CloseBusinessDayCommandHandler(dayCloseRepo, mediator, activityRepo, policy);
+        var accessor = new ExecutionContextAccessor();
+        using var actorScope = accessor.BeginScope(new PlatformExecutionContext { UserId = cashierId });
+        using var services = new ServiceCollection().AddSingleton<IExecutionContextAccessor>(accessor).BuildServiceProvider();
+        var handler = new CloseBusinessDayCommandHandler(dayCloseRepo, mediator, activityRepo, policy, services);
         var cmd = new CloseBusinessDayCommand(Guid.NewGuid(), DateOnly.FromDateTime(DateTime.UtcNow), cashierId, "Cashier");
 
         await Assert.ThrowsAsync<RestaurantDomainException>(() => handler.Handle(cmd, CancellationToken.None));
@@ -114,8 +117,11 @@ public sealed class SecurityAuditRegressionTests
         await Assert.ThrowsAsync<RestaurantDomainException>(() => handler.Handle(cmd, CancellationToken.None));
     }
 
-    [Fact]
-    public async Task VoidOrderCommandHandler_UnauthorizedOrMissingContext_Denies_AndAuthorizedLogsAudit()
+    [Theory]
+    [InlineData("delegated")]
+    [InlineData("self approval")]
+    [InlineData("direct")]
+    public async Task VoidOrderCommandHandler_UnauthorizedOrMissingContext_Denies_AndAuthorizedLogsAudit(string approvalMode)
     {
         var orderRepo = new FakeOrderRepository();
         var order = Order.Create(OrderType.TakeAway, WarehouseId.New());
@@ -158,16 +164,34 @@ public sealed class SecurityAuditRegressionTests
             // Forged ApprovingUserId without valid ApprovalToken -> denied
             await Assert.ThrowsAsync<RestaurantDomainException>(() =>
                 handler.Handle(new VoidOrderCommand(order.Id.Value, "Forged", ApprovingUserId: managerId), CancellationToken.None));
+        }
 
-            // 3. Cashier with valid manager override token -> succeeds and records audit log
-            var voidToken = tokenService.IssueApprovalToken(cashierId, managerId, "pos.void", order.Id.Value);
-            await handler.Handle(new VoidOrderCommand(order.Id.Value, "Customer cancelled", ApprovingUserId: managerId, ApprovalToken: voidToken), CancellationToken.None);
+        var actorId = approvalMode == "delegated" ? cashierId : managerId;
+        var voidToken = approvalMode == "direct"
+            ? null
+            : tokenService.IssueApprovalToken(actorId, managerId, "pos.void", order.Id.Value);
+
+        using (accessor.BeginScope(new PlatformExecutionContext { UserId = actorId }))
+        {
+            var reason = "Customer cancelled. " + new string('x', 1100);
+            await handler.Handle(new VoidOrderCommand(
+                order.Id.Value, reason, ApprovingUserId: managerId, ApprovingUserName: "Forged approver",
+                ApprovalToken: voidToken), CancellationToken.None);
         }
 
         var entry = Assert.Single(await activityRepo.ListRecentAsync(10));
         Assert.Equal("OrderVoided", entry.Action);
-        Assert.Equal(cashierId.ToString(), entry.PerformedBy);
+        Assert.Equal(actorId.ToString(), entry.PerformedBy);
         Assert.Contains("Customer cancelled", entry.Details);
+        if (voidToken is null)
+        {
+            Assert.DoesNotContain("Approved by:", entry.Details);
+        }
+        else
+        {
+            Assert.Contains($". Approved by: {managerId}. Reason:", entry.Details);
+        }
+        Assert.DoesNotContain("Forged approver", entry.Details);
     }
 
     [Fact]

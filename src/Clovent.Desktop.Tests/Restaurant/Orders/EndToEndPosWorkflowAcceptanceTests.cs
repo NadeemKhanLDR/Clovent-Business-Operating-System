@@ -16,6 +16,7 @@ using Clovent.Catalog.TaxProfiles;
 using Clovent.Catalog.UnitsOfMeasure;
 using Clovent.Catalog.Variants;
 using Clovent.Catalog.Variants.ValueObjects;
+using Clovent.Identity.Application.Authorization;
 using Clovent.Identity.Branches;
 using Clovent.Identity.Users;
 using Clovent.Inventory.Application.WarehouseStocks.Commands;
@@ -27,6 +28,7 @@ using Clovent.MasterData.Currencies;
 using Clovent.MasterData.Shared.ValueObjects;
 using Clovent.MasterData.Terminals;
 using Clovent.MasterData.Warehouses;
+using Clovent.Platform.Execution;
 using Clovent.Restaurant;
 using Clovent.Restaurant.ActivityLogs;
 using Clovent.Restaurant.Application.DayClose.Commands;
@@ -79,6 +81,15 @@ namespace Clovent.Desktop.Tests.Restaurant.Orders;
 /// </summary>
 public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
 {
+    private sealed class WorkflowFeaturePolicy : IFeatureAuthorizationPolicy
+    {
+        public Task<bool> CanUseFeatureAsync(Guid userId, string featureCode, CancellationToken cancellationToken = default) =>
+            Task.FromResult(userId != Guid.Empty && featureCode is "pos.discount" or "pos.void" or "pos.refund" or "endofday.close");
+    }
+
+    private static IDisposable BeginWorkflowActor(Guid userId) =>
+        new ExecutionContextAccessor().BeginScope(new PlatformExecutionContext { UserId = userId });
+
     private readonly SqliteConnection _connection;
     private readonly RestaurantDbContext _restaurantDb;
     private readonly CatalogDbContext _catalogDb;
@@ -177,6 +188,8 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
         services.AddScoped<IInventoryTransactionRepository>(_ => new InventoryTransactionRepository(inventoryDb));
 
         // Services & Providers
+        services.AddExecutionContextAccessor();
+        services.AddSingleton<IFeatureAuthorizationPolicy, WorkflowFeaturePolicy>();
         services.AddSingleton<IBusinessDateProvider, BusinessDateProvider>();
         services.AddScoped<Clovent.Restaurant.Application.Security.IFinancialCompanyScope, TestFinancialCompanyScope>();
 
@@ -384,6 +397,7 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
         var drinkLine = await mediator.Send(new AddOrderLineCommand(order.OrderId, drinkVarId, Quantity: 4));
         var naanLine = await mediator.Send(new AddOrderLineCommand(order.OrderId, naanVarId, Quantity: 5));
 
+        using var actorScope = BeginWorkflowActor(cashierId);
         // Apply a 10% Trade Discount on the order (PKR 380.00)
         var discountDto = await mediator.Send(new ApplyDiscountToOrderCommand(
             order.OrderId,
@@ -856,6 +870,7 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
     {
         var warehouseId = Guid.NewGuid();
         var cashierId = Guid.NewGuid();
+        using var actorScope = BeginWorkflowActor(cashierId);
         var branchId = Guid.NewGuid();
         var terminalId = Guid.NewGuid();
 
@@ -914,6 +929,7 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
         var warehouseId = Guid.NewGuid();
         var terminalId = Guid.NewGuid();
         var cashierId = Guid.NewGuid();
+        using var actorScope = BeginWorkflowActor(cashierId);
         var today = DateOnly.FromDateTime(DateTime.Today);
 
         // Open a shift without closing it
@@ -1009,6 +1025,7 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
         var branchId = Guid.NewGuid();
         var terminalId = Guid.NewGuid();
         var cashierId = Guid.NewGuid();
+        using var actorScope = BeginWorkflowActor(cashierId);
         var uom = UnitOfMeasureId.New();
         var pkrCurrencyId = new CurrencyId(Guid.NewGuid());
 
@@ -1110,6 +1127,7 @@ public sealed class EndToEndPosWorkflowAcceptanceTests : IDisposable
         var branchId = Guid.NewGuid();
         var terminalId = Guid.NewGuid();
         var cashierId = Guid.NewGuid();
+        using var actorScope = BeginWorkflowActor(cashierId);
 
         var cashMethod = PaymentMethod.Create(PaymentMethodName.Create("Cash"));
         var customerCreditMethod = PaymentMethod.Create(PaymentMethodName.Create("Customer Credit"));
