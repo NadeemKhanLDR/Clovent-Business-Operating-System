@@ -1,5 +1,7 @@
 using Clovent.Catalog.Variants;
+using Clovent.Identity.Application.Authorization;
 using Clovent.MasterData.Warehouses;
+using Clovent.Platform.Execution;
 using Clovent.Restaurant.Application.Payments.Commands;
 using Clovent.Restaurant.Application.Payments.Dtos;
 using Clovent.Restaurant.Customers;
@@ -30,9 +32,12 @@ public sealed class FailedCommandRecoveryTests : SqliteTestBase
     {
         await using var db = CreateContext();
         var (order, method) = await SeedAsync(db);
-        using var provider = Pipeline(db, new());
+        var actorId = Guid.NewGuid();
+        using var provider = Pipeline(db, new(), voidActorId: actorId);
         var mediator = provider.GetRequiredService<IMediator>();
         await mediator.Send(new RecordPaymentCommand(order.Id.Value, method.Id.Value, 40m, IdempotencyKey: "void-merge"));
+        using var actorScope = provider.GetRequiredService<IExecutionContextAccessor>()
+            .BeginScope(new PlatformExecutionContext { UserId = actorId });
         await mediator.Send(new Clovent.Restaurant.Application.Orders.Commands.VoidOrderCommand(order.Id.Value, "Synthetic erroneous payment"));
         await using var verify = CreateContext();
         Assert.Equal(OrderStatus.Voided, (await verify.Orders.SingleAsync()).Status);
@@ -167,7 +172,7 @@ public sealed class FailedCommandRecoveryTests : SqliteTestBase
         return (order, method);
     }
 
-    internal static ServiceProvider Pipeline(RestaurantDbContext db, FailureGate gate)
+    internal static ServiceProvider Pipeline(RestaurantDbContext db, FailureGate gate, Guid? voidActorId = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<Clovent.Restaurant.Application.Security.IFinancialCompanyScope, Clovent.Restaurant.Infrastructure.Tests.TestSupport.SyntheticFinancialScope>();
@@ -184,6 +189,11 @@ public sealed class FailedCommandRecoveryTests : SqliteTestBase
         services.AddSingleton<ICustomerLedgerEntryRepository>(new CustomerLedgerEntryRepository(db));
         services.AddSingleton<ICustomerPaymentAllocationRepository>(new CustomerPaymentAllocationRepository(db));
         services.AddSingleton<Clovent.Restaurant.Shifts.IShiftRepository>(new ShiftRepository(db));
+        if (voidActorId is { } actorId)
+        {
+            services.AddExecutionContextAccessor();
+            services.AddSingleton<IFeatureAuthorizationPolicy>(new VoidOrderFeaturePolicy(actorId));
+        }
         services.AddMediatR(c => c.RegisterServicesFromAssemblyContaining<RecordPaymentCommand>());
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(UnitOfWorkBehavior<,>));
         services.AddTransient<IPipelineBehavior<RecordPaymentCommand, PaymentDto>, FailureAfterHandler>();
@@ -191,6 +201,13 @@ public sealed class FailedCommandRecoveryTests : SqliteTestBase
     }
 
     internal sealed class FailureGate { public bool Fail; public bool Cancel; }
+
+    private sealed class VoidOrderFeaturePolicy(Guid actorId) : IFeatureAuthorizationPolicy
+    {
+        public Task<bool> CanUseFeatureAsync(Guid userId, string featureCode, CancellationToken cancellationToken = default) =>
+            Task.FromResult(userId == actorId && featureCode == "pos.void");
+    }
+
     private sealed class FailureAfterHandler(FailureGate gate) : IPipelineBehavior<RecordPaymentCommand, PaymentDto>
     {
         public async Task<PaymentDto> Handle(RecordPaymentCommand request, RequestHandlerDelegate<PaymentDto> next, CancellationToken cancellationToken)

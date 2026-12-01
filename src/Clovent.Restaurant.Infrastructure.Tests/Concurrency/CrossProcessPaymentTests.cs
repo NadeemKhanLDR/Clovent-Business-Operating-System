@@ -10,10 +10,11 @@ using Clovent.Restaurant.PaymentMethods;
 using Clovent.Restaurant.PaymentMethods.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Clovent.Restaurant.Infrastructure.Tests.Concurrency;
 
-public sealed class CrossProcessPaymentTests
+public sealed class CrossProcessPaymentTests(ITestOutputHelper output)
 {
     [Theory]
     [InlineData("different-keys")]
@@ -28,7 +29,8 @@ public sealed class CrossProcessPaymentTests
         var directory = Path.Combine(Path.GetTempPath(), $"cbos-process-barrier-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
         await using var db = new RestaurantDbContext(options);
-        Process? first = null, second = null;
+        var workers = new List<(Process Process, Task<string> Stdout, Task<string> Stderr)>();
+        var elapsed = Stopwatch.StartNew();
         try
         {
             await db.Database.EnsureCreatedAsync();
@@ -65,28 +67,30 @@ public sealed class CrossProcessPaymentTests
                 var info = new ProcessStartInfo("dotnet") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
                 foreach (var argument in new[] { Path.Combine(AppContext.BaseDirectory, "TransactionWorker", "Clovent.Transaction.TestWorker.dll"), database,
                     targetId.ToString(), method.Id.Value.ToString(), key, directory, mode, shiftId?.ToString() ?? "" }) info.ArgumentList.Add(argument);
-                return Process.Start(info)!;
+                var child = Process.Start(info) ?? throw new InvalidOperationException("Could not start the transaction worker.");
+                workers.Add((child, child.StandardOutput.ReadToEndAsync(), child.StandardError.ReadToEndAsync()));
+                output.WriteLine($"Worker {child.Id} ({mode}) started at {elapsed.Elapsed} in {database}.");
+                return child;
             }
-            first = Start(shiftId ?? order.Id.Value, "first", scenario == "closing-shift" ? "close-pause" : "pause");
+            var first = Start(shiftId ?? order.Id.Value, "first", scenario == "closing-shift" ? "close-pause" : "pause");
             using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
-                while (!File.Exists(Path.Combine(directory, "ready"))) await Task.Delay(20, timeout.Token);
-            second = Start(secondOrderId, sameKey ? "first" : "second", "run");
+            {
+                while (!File.Exists(Path.Combine(directory, "ready")))
+                {
+                    Assert.False(first.HasExited, "The first worker exited before staging its changes.");
+                    await Task.Delay(20, timeout.Token);
+                }
+            }
+            var second = Start(secondOrderId, sameKey ? "first" : "second", "run");
             Assert.NotEqual(first.Id, second.Id);
-            // First request is staged but not committed; another OS process
-            // cannot share the in-process semaphores.
-            using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
-                while (!File.Exists(Path.Combine(directory, "second-ready"))) await Task.Delay(20, timeout.Token);
-            var deadline = Stopwatch.StartNew();
-            while (!File.Exists(Path.Combine(directory, "second-staged")) && !second.HasExited && deadline.Elapsed < TimeSpan.FromSeconds(3))
-                await Task.Delay(20);
-            Assert.False(File.Exists(Path.Combine(directory, "second-staged")));
-            Assert.False(second.HasExited);
-            await File.WriteAllTextAsync(Path.Combine(directory, "release"), "commit");
+            // The first worker must observe the real database wait before committing.
+            // The parent can leave both workers running independently until they exit.
             await Task.WhenAll(first.WaitForExitAsync(), second.WaitForExitAsync()).WaitAsync(TimeSpan.FromSeconds(25));
-            var firstText = await first.StandardOutput.ReadToEndAsync();
-            var secondText = await second.StandardOutput.ReadToEndAsync();
+            var firstText = await workers[0].Stdout;
+            var secondText = await workers[1].Stdout;
             Assert.Equal(0, first.ExitCode);
             Assert.Equal(0, second.ExitCode);
+            Assert.True(File.Exists(Path.Combine(directory, "contender-waiting")), "No SQL application-lock wait was observed before the first worker committed.");
             using var firstResult = JsonDocument.Parse(firstText);
             using var secondResult = JsonDocument.Parse(secondText);
             Assert.Equal("committed", firstResult.RootElement.GetProperty("outcome").GetString());
@@ -103,19 +107,57 @@ public sealed class CrossProcessPaymentTests
                 Assert.Single(await verify.CustomerLedgerEntries.ToListAsync());
             }
             Assert.Equal(sameKey ? "committed" : "rejected", secondResult.RootElement.GetProperty("outcome").GetString());
-            if (sameKey) Assert.Equal(firstResult.RootElement.GetProperty("PaymentId").GetGuid(), secondResult.RootElement.GetProperty("PaymentId").GetGuid());
+            if (sameKey)
+            {
+                Assert.Equal(firstResult.RootElement.GetProperty("PaymentId").GetGuid(), secondResult.RootElement.GetProperty("PaymentId").GetGuid());
+            }
+            else
+            {
+                var (type, reason) = scenario switch
+                {
+                    "closing-shift" => (nameof(Clovent.Restaurant.RestaurantDomainException), "is closed or no longer exists"),
+                    "shared-customer" => (nameof(InvalidOperationException), "but the credit limit is"),
+                    _ => (nameof(InvalidOperationException), "still outstanding on this bill")
+                };
+                Assert.Equal(type, secondResult.RootElement.GetProperty("error").GetString());
+                Assert.Contains(reason, secondResult.RootElement.GetProperty("message").GetString());
+            }
         }
         finally
         {
-            foreach (var child in new[] { first, second })
+            try
             {
-                if (child is null) continue;
-                if (!child.HasExited) { child.Kill(entireProcessTree: true); await child.WaitForExitAsync(); }
-                child.Dispose();
+                // Stop every worker before draining its diagnostics or dropping the database.
+                foreach (var (child, _, _) in workers)
+                {
+                    if (!child.HasExited)
+                    {
+                        try { child.Kill(entireProcessTree: true); }
+                        catch (InvalidOperationException) when (child.HasExited) { }
+                    }
+                }
+
+                foreach (var (child, stdout, stderr) in workers)
+                {
+                    await Task.WhenAll(child.WaitForExitAsync(), stdout, stderr).WaitAsync(TimeSpan.FromSeconds(5));
+                    output.WriteLine($"Worker {child.Id} exit={child.ExitCode}, elapsed={elapsed.Elapsed}.");
+                    output.WriteLine($"stdout: {await stdout}");
+                    output.WriteLine($"stderr: {await stderr}");
+                }
             }
-            await SqlTestDatabaseGuard.DeleteAndVerifyAsync(db);
-            if (!Path.GetFullPath(directory).StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Unsafe cleanup path");
-            Directory.Delete(directory, recursive: true);
+            finally
+            {
+                foreach (var (child, _, _) in workers) child.Dispose();
+                try
+                {
+                    await SqlTestDatabaseGuard.DeleteAndVerifyAsync(db);
+                    output.WriteLine($"Cleanup verified for {database} at {elapsed.Elapsed}.");
+                }
+                finally
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+            }
         }
     }
 }

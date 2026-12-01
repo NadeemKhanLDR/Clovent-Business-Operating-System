@@ -10,6 +10,7 @@ using System.Windows.Forms;
 using Clovent.Desktop.Commissioning.Database;
 using Clovent.Desktop.Commissioning.UI;
 using Clovent.Desktop.Configuration;
+using Clovent.Desktop.Forms.Base;
 using Clovent.Desktop.Forms.Identity;
 using Clovent.Desktop.Inventory.Recipes;
 using Clovent.Desktop.Login;
@@ -373,6 +374,7 @@ public sealed class CriticalScreenRegressionAndAccessibilityTests
         Assert.NotNull(dialog.CancelButton);
         Assert.True(dialog.MinimumSize.Width >= 540, $"Expected MinimumSize.Width >= 540, got {dialog.MinimumSize.Width}");
         Assert.True(dialog.MinimumSize.Height >= 480, $"Expected MinimumSize.Height >= 480, got {dialog.MinimumSize.Height}");
+        Assert.Equal(AutoScaleMode.Dpi, dialog.AutoScaleMode);
 
         var txtServer = GetField<TextEdit>(dialog, "txtServer");
         var btnCancel = GetField<SimpleButton>(dialog, "btnCancel");
@@ -382,6 +384,34 @@ public sealed class CriticalScreenRegressionAndAccessibilityTests
         Assert.False(string.IsNullOrWhiteSpace(btnCancel.AccessibleName));
         Assert.NotEqual(btnElevate.TabIndex, btnCancel.TabIndex);
         AssertNoZeroSizeVisibleControls(dialog);
+    }
+
+    [Fact]
+    public void DatabaseConnectionDialog_MinimumSizeTracksDpiAcrossGlobalFontChanges()
+    {
+        var originalFont = DevExpress.XtraEditors.WindowsFormsSettings.DefaultFont;
+        using var smallerFont = new Font("Segoe UI", 8F);
+        using var largerFont = new Font("Segoe UI", 11F);
+        try
+        {
+            foreach (var font in new[] { smallerFont, largerFont, smallerFont })
+            {
+                DevExpress.XtraEditors.WindowsFormsSettings.DefaultFont = font;
+                using var dialog = new DatabaseConnectionDialog();
+                ShowOffscreen(dialog);
+                dialog.PerformLayout();
+
+                var expected = new Size(DesktopDpi.Scale(540, dialog), DesktopDpi.Scale(480, dialog));
+                Assert.Equal(expected, dialog.MinimumSize);
+                Assert.True(dialog.Width >= expected.Width);
+                Assert.True(dialog.Height >= expected.Height);
+                AssertNoZeroSizeVisibleControls(dialog);
+            }
+        }
+        finally
+        {
+            DevExpress.XtraEditors.WindowsFormsSettings.DefaultFont = originalFont;
+        }
     }
 
     [Fact]

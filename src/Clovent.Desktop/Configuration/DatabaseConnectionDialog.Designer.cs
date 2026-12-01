@@ -247,11 +247,10 @@ partial class DatabaseConnectionDialog
         // DatabaseConnectionDialog
         // 
         this.AcceptButton = this.btnSave;
-        this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
-        this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
+        this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
+        this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
         this.CancelButton = this.btnCancel;
         this.ClientSize = new System.Drawing.Size(540, 444);
-        this.MinimumSize = new System.Drawing.Size(540, 480);
         this.Controls.Add(this.panelBottom);
         this.Controls.Add(this.lblStatus);
         this.Controls.Add(this.txtPassword);

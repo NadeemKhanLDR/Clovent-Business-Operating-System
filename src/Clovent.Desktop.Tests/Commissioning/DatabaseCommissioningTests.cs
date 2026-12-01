@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using Clovent.Desktop.Commissioning.Database;
 using Clovent.Desktop.Configuration;
+using Clovent.Desktop.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -196,15 +198,18 @@ public sealed class DatabaseCommissioningTests
         var targetDll = Clovent.Desktop.Tests.TestSupport.RepositoryPaths.ResolveProvisionerAssembly();
         Assert.True(File.Exists(targetDll), $"Expected compiled provisioner assembly at '{targetDll}'.");
 
-        var tempLogPath = Path.Combine(Path.GetTempPath(), $"cbos-prov-should-not-exist-{Guid.NewGuid():N}.log");
-        var argsWithLog = invalidArgs.Concat(["--log-file", tempLogPath]).ToArray();
+        var testRoot = Directory.CreateTempSubdirectory("cbos-prov-");
+        var tempLogPath = Path.Combine(testRoot.FullName, "provisioner.log");
+        var qaRoot = Path.Combine(testRoot.FullName, "qa");
+        var argsWithLog = new[] { "--qa-root", qaRoot, "--database", $"CBOS_QA_{Guid.NewGuid():N}",
+            "--server", @"(localdb)\MSSQLLocalDB", "--log-file", tempLogPath }.Concat(invalidArgs);
 
         try
         {
             var targetExe = Path.ChangeExtension(targetDll, ".exe");
             var psi = File.Exists(targetExe)
-                ? new System.Diagnostics.ProcessStartInfo(targetExe)
-                : new System.Diagnostics.ProcessStartInfo("dotnet");
+                ? new ProcessStartInfo(targetExe)
+                : new ProcessStartInfo("dotnet");
             if (!File.Exists(targetExe))
             {
                 psi.ArgumentList.Add(targetDll);
@@ -215,24 +220,16 @@ public sealed class DatabaseCommissioningTests
                 psi.ArgumentList.Add(arg);
             }
 
-            psi.UseShellExecute = false;
-            psi.RedirectStandardOutput = true;
-            psi.RedirectStandardError = true;
-            psi.CreateNoWindow = true;
-
-            using var process = System.Diagnostics.Process.Start(psi)
-                ?? throw new InvalidOperationException($"Failed to start Provisioner CLI process for '{targetDll}'.");
-            await process.WaitForExitAsync();
-
-            Assert.Equal(64, process.ExitCode);
+            var result = await CliProcess.RunAsync(psi, TimeSpan.FromSeconds(30));
+            Assert.True(result.ExitCode == 64, result.ToString());
+            Assert.Contains("Invalid provisioner arguments:", result.StandardError);
             Assert.False(File.Exists(tempLogPath), "Provisioner must fail before creating log files or touching disk when arguments are invalid.");
+            Assert.False(Directory.Exists(qaRoot), "Provisioner must fail before creating a QA instance directory.");
+            Assert.Empty(testRoot.EnumerateFileSystemInfos());
         }
         finally
         {
-            if (File.Exists(tempLogPath))
-            {
-                File.Delete(tempLogPath);
-            }
+            testRoot.Delete(recursive: true);
         }
     }
 

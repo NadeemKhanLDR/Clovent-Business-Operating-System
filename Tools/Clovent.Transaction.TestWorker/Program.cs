@@ -38,14 +38,14 @@ services.AddScoped<ICustomerPaymentAllocationRepository, CustomerPaymentAllocati
 services.AddScoped<Clovent.Restaurant.Shifts.IShiftRepository, ShiftRepository>();
 services.AddScoped<Clovent.Restaurant.ActivityLogs.IActivityLogEntryRepository, ActivityLogEntryRepository>();
 services.AddScoped(sp => new UnitOfWork(sp.GetRequiredService<RestaurantDbContext>()));
-services.AddScoped<IUnitOfWork>(sp => new BarrierUnitOfWork(sp.GetRequiredService<UnitOfWork>(), args[4], args[5].Contains("pause")));
+services.AddScoped<IUnitOfWork>(sp => new BarrierUnitOfWork(
+    sp.GetRequiredService<UnitOfWork>(), sp.GetRequiredService<RestaurantDbContext>(), args[4], args[5].Contains("pause")));
 services.AddMediatR(c => c.RegisterServicesFromAssemblyContaining<RecordPaymentCommand>());
 services.AddScoped(typeof(IPipelineBehavior<,>), typeof(TransactionSerializationBehavior<,>));
 services.AddScoped(typeof(IPipelineBehavior<,>), typeof(UnitOfWorkBehavior<,>));
 using var provider = services.BuildServiceProvider();
 using var scope = provider.CreateScope();
 await scope.ServiceProvider.GetRequiredService<RestaurantDbContext>().Orders.AsNoTracking().FirstAsync();
-if (!args[5].Contains("pause")) await File.WriteAllTextAsync(Path.Combine(args[4], "second-ready"), "ready");
 try
 {
     if (args[5] == "close-pause")
@@ -61,19 +61,42 @@ try
 }
 catch (Exception ex)
 {
+    Console.Error.WriteLine(ex);
     Console.WriteLine(JsonSerializer.Serialize(new { outcome = "rejected", error = ex.GetType().Name, message = ex.Message, processId = Environment.ProcessId }));
 }
 
-sealed class BarrierUnitOfWork(UnitOfWork inner, string directory, bool pause) : IUnitOfWork
+sealed class BarrierUnitOfWork(UnitOfWork inner, RestaurantDbContext db, string directory, bool pause) : IUnitOfWork
 {
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        if (!pause) await File.WriteAllTextAsync(Path.Combine(directory, "second-staged"), "staged", cancellationToken);
         if (pause)
         {
             await File.WriteAllTextAsync(Path.Combine(directory, "ready"), "staged", cancellationToken);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            while (!File.Exists(Path.Combine(directory, "release"))) await Task.Delay(20, timeout.Token);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(20));
+            // The production lock provider keeps this SQL session open while the
+            // handler and unit of work run. Wait for contention on a lock it owns.
+            await using var command = db.Database.GetDbConnection().CreateCommand();
+            command.CommandText = """
+                SELECT TOP (1) CONVERT(int, waiter.request_session_id)
+                FROM sys.dm_tran_locks AS owner
+                INNER JOIN sys.dm_tran_locks AS waiter
+                    ON waiter.resource_database_id = owner.resource_database_id
+                    AND waiter.resource_type = owner.resource_type
+                    AND waiter.resource_description = owner.resource_description
+                WHERE owner.resource_database_id = DB_ID()
+                    AND owner.resource_type = N'APPLICATION'
+                    AND owner.request_session_id = @@SPID
+                    AND owner.request_status = N'GRANT'
+                    AND waiter.request_session_id <> @@SPID
+                    AND waiter.request_status = N'WAIT';
+                """;
+            object? contenderSession;
+            while ((contenderSession = await command.ExecuteScalarAsync(timeout.Token)) is null)
+                await Task.Delay(20, timeout.Token);
+            var evidence = $"SQL session {contenderSession} is waiting on an application lock held by the first worker.";
+            Console.Error.WriteLine(evidence);
+            await File.WriteAllTextAsync(Path.Combine(directory, "contender-waiting"), evidence, cancellationToken);
         }
         await inner.SaveChangesAsync(cancellationToken);
     }

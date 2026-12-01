@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Windows.Forms;
 using Clovent.Desktop.Authorization;
 using Clovent.Desktop.Commissioning.Security;
+using Clovent.Desktop.Forms.Base;
 using DevExpress.XtraEditors;
 
 namespace Clovent.Desktop.Configuration;
@@ -47,6 +48,8 @@ public partial class DatabaseConnectionDialog : XtraForm
 
     private void DatabaseConnectionDialog_Load(object? sender, EventArgs e)
     {
+        // XtraForm clamps designer minimum sizes during its initial scaling pass.
+        MinimumSize = new Size(DesktopDpi.Scale(540, this), DesktopDpi.Scale(480, this));
         txtServer.Text = _currentSettings.Server;
 
         var isQaMode = Clovent.Platform.Configuration.CbosInstanceScope.Current.IsQaMode;

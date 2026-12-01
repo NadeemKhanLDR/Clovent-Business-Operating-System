@@ -1,18 +1,16 @@
 using System.Diagnostics;
 using System.Reflection;
+using Clovent.Desktop.Tests.TestSupport;
 using Xunit;
 
 namespace Clovent.Desktop.Tests.Commissioning;
 
 public sealed class ReleaseGuardAndProvisionerTests
 {
-    private static string GetRepoRoot() =>
-        Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-
     [Fact]
     public void ProvisionerCli_UpgradeFlag_ParsesAndRejectsVerifyOnlyCombination()
     {
-        var targetDll = Clovent.Desktop.Tests.TestSupport.RepositoryPaths.ResolveProvisionerAssembly();
+        var targetDll = RepositoryPaths.ResolveProvisionerAssembly();
         Assert.True(File.Exists(targetDll), $"Expected compiled provisioner assembly at '{targetDll}'.");
 
         var asm = System.Runtime.Loader.AssemblyLoadContext.Default.Assemblies
@@ -38,9 +36,9 @@ public sealed class ReleaseGuardAndProvisionerTests
     }
 
     [Fact]
-    public void ReleaseGuard_ScanReleasePackage_PassesCleanPackage_AndDetectsViolations()
+    public async Task ReleaseGuard_ScanReleasePackage_PassesCleanPackage_AndDetectsViolations()
     {
-        var repoRoot = GetRepoRoot();
+        var repoRoot = RepositoryPaths.FindRepositoryRoot();
         var scriptPath = Path.Combine(repoRoot, "Tools", "ReleaseGuard", "ScanReleasePackage.ps1");
         Assert.True(File.Exists(scriptPath), $"ReleaseGuard script not found at '{scriptPath}'.");
 
@@ -68,11 +66,11 @@ public sealed class ReleaseGuardAndProvisionerTests
             Directory.CreateDirectory(dirtyBakDir);
             File.WriteAllText(Path.Combine(dirtyBakDir, "customer.bak"), "bak");
 
-            Assert.Equal(0, RunScanScript(scriptPath, cleanDir));
-            Assert.Equal(1, RunScanScript(scriptPath, dirtyPdbDir));
-            Assert.Equal(1, RunScanScript(scriptPath, dirtyDevJsonDir));
-            Assert.Equal(1, RunScanScript(scriptPath, dirtySecretDir));
-            Assert.Equal(1, RunScanScript(scriptPath, dirtyBakDir));
+            await AssertScanExitCodeAsync(scriptPath, cleanDir, 0);
+            await AssertScanExitCodeAsync(scriptPath, dirtyPdbDir, 1);
+            await AssertScanExitCodeAsync(scriptPath, dirtyDevJsonDir, 1);
+            await AssertScanExitCodeAsync(scriptPath, dirtySecretDir, 1);
+            await AssertScanExitCodeAsync(scriptPath, dirtyBakDir, 1);
         }
         finally
         {
@@ -84,9 +82,9 @@ public sealed class ReleaseGuardAndProvisionerTests
     }
 
     [Fact]
-    public void SignReleaseArtifacts_RequireSigningWithoutCert_FailsWithExitCode1()
+    public async Task SignReleaseArtifacts_RequireSigningWithoutCert_FailsWithExitCode1()
     {
-        var repoRoot = GetRepoRoot();
+        var repoRoot = RepositoryPaths.FindRepositoryRoot();
         var signScript = Path.Combine(repoRoot, "Tools", "ReleaseGuard", "SignReleaseArtifacts.ps1");
         Assert.True(File.Exists(signScript), $"Signing script not found at '{signScript}'.");
 
@@ -98,18 +96,14 @@ public sealed class ReleaseGuardAndProvisionerTests
             var psi = new ProcessStartInfo
             {
                 FileName = "powershell",
-                Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{signScript}\" -TargetPaths \"{dummyExe}\" -RequireSigning",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
+                ArgumentList = { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", signScript,
+                    "-TargetPaths", dummyExe, "-RequireSigning" }
             };
             psi.Environment["CBOS_SIGN_PFX_PATH"] = string.Empty;
             psi.Environment["CBOS_SIGN_THUMBPRINT"] = string.Empty;
 
-            using var proc = Process.Start(psi)!;
-            Assert.True(proc.WaitForExit(60000), "SignReleaseArtifacts.ps1 timed out after 60s.");
-            Assert.Equal(1, proc.ExitCode);
+            var result = await CliProcess.RunAsync(psi, TimeSpan.FromSeconds(60));
+            Assert.True(result.ExitCode == 1, result.ToString());
         }
         finally
         {
@@ -117,20 +111,15 @@ public sealed class ReleaseGuardAndProvisionerTests
         }
     }
 
-    private static int RunScanScript(string scriptPath, string targetDir)
+    private static async Task AssertScanExitCodeAsync(string scriptPath, string targetDir, int expectedExitCode)
     {
         var psi = new ProcessStartInfo
         {
             FileName = "powershell",
-            Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{scriptPath}\" -ReleaseDir \"{targetDir}\"",
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
+            ArgumentList = { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath, "-ReleaseDir", targetDir }
         };
 
-        using var proc = Process.Start(psi)!;
-        Assert.True(proc.WaitForExit(60000), "ScanReleasePackage.ps1 timed out after 60s.");
-        return proc.ExitCode;
+        var result = await CliProcess.RunAsync(psi, TimeSpan.FromSeconds(60));
+        Assert.True(result.ExitCode == expectedExitCode, result.ToString());
     }
 }
