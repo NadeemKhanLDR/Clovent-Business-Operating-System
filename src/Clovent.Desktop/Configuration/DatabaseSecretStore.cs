@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Clovent.Platform.Configuration;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using System.Linq;
@@ -100,24 +101,12 @@ public static class DatabaseSecretStore
     }
 
     /// <summary>
-    /// Gets the effective path to the database configuration file.
-    /// Prefers the user-level configuration if it exists, otherwise machine-level.
+    /// Gets the commissioned path when present, otherwise the user fallback path.
     /// </summary>
     public static string GetConfigFilePath()
     {
-        var userPath = GetUserConfigFilePath();
-        if (File.Exists(userPath))
-        {
-            return userPath;
-        }
-
         var machinePath = GetMachineConfigFilePath();
-        if (File.Exists(machinePath))
-        {
-            return machinePath;
-        }
-
-        return userPath;
+        return File.Exists(machinePath) ? machinePath : GetUserConfigFilePath();
     }
 
     /// <summary>
@@ -169,93 +158,58 @@ public static class DatabaseSecretStore
     }
 
     /// <summary>
-    /// Loads custom database connection settings from user or machine config if present.
-    /// User-level configuration overrides machine-level configuration.
+    /// Loads the commissioned database settings or, when absent, the user fallback.
     /// </summary>
     public static DatabaseConnectionSettings? Load()
     {
-        var userPath = GetUserConfigFilePath();
-        if (File.Exists(userPath))
-        {
-            try
-            {
-                var json = File.ReadAllText(userPath);
-                var settings = JsonSerializer.Deserialize<DatabaseConnectionSettings>(json);
-                if (settings != null)
-                {
-                    return settings;
-                }
-            }
-            catch
-            {
-                // Fall through to machine configuration
-            }
-        }
-
         var machinePath = GetMachineConfigFilePath();
         if (File.Exists(machinePath))
         {
             try
             {
-                var json = File.ReadAllText(machinePath);
-                var settings = JsonSerializer.Deserialize<DatabaseConnectionSettings>(json);
-                if (settings != null)
-                {
-                    return settings;
-                }
+                return JsonSerializer.Deserialize<DatabaseConnectionSettings>(File.ReadAllText(machinePath))
+                    ?? throw new InvalidDataException("The machine database configuration is empty.");
             }
-            catch
+            catch (JsonException ex)
             {
-                return null;
+                throw new InvalidDataException("The machine database configuration contains invalid JSON.", ex);
             }
         }
 
-        return null;
+        var userPath = GetUserConfigFilePath();
+        if (!File.Exists(userPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<DatabaseConnectionSettings>(File.ReadAllText(userPath));
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
-    /// Saves custom database connection settings to user-level (or optionally machine-level) config,
-    /// securely encrypting passwords with DPAPI and guaranteeing plain text passwords are never stored.
+    /// Atomically saves database settings using the commissioned path if one exists,
+    /// or the explicitly selected scope. Passwords are protected with the corresponding DPAPI scope.
     /// </summary>
-    public static void Save(DatabaseConnectionSettings settings, bool machineLevel = false)
+    public static void Save(DatabaseConnectionSettings settings, bool? machineLevel = null)
     {
+        var useMachine = machineLevel ?? File.Exists(GetMachineConfigFilePath());
         var toSave = settings.Clone();
-        var scope = machineLevel ? DataProtectionScope.LocalMachine : DataProtectionScope.CurrentUser;
+        var scope = useMachine ? DataProtectionScope.LocalMachine : DataProtectionScope.CurrentUser;
 
         if (!string.IsNullOrEmpty(toSave.PlainTextPassword))
         {
             toSave.EncryptedPassword = Protect(toSave.PlainTextPassword, scope);
-            toSave.PlainTextPassword = null;
         }
 
-        // Guarantee plain text password is null before persisting
         toSave.PlainTextPassword = null;
-
-        var path = machineLevel ? GetMachineConfigFilePath() : GetUserConfigFilePath();
-        var dir = Path.GetDirectoryName(path);
-        try
-        {
-            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            var json = JsonSerializer.Serialize(toSave, JsonOptions);
-            File.WriteAllText(path, json);
-        }
-        catch (Exception ex) when (machineLevel && (ex is UnauthorizedAccessException || ex is System.Security.SecurityException))
-        {
-            // Fallback to user-level config if machine-level access is restricted (e.g. non-elevated user or test harness)
-            path = GetUserConfigFilePath();
-            dir = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            var json = JsonSerializer.Serialize(toSave, JsonOptions);
-            File.WriteAllText(path, json);
-        }
+        var path = useMachine ? GetMachineConfigFilePath() : GetUserConfigFilePath();
+        AtomicFileWriter.WriteJsonAtomic(path, toSave, JsonOptions);
     }
 
     /// <summary>
