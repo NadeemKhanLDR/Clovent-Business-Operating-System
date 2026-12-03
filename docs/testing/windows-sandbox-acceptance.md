@@ -115,7 +115,7 @@ Upon successful completion of all 10 steps, QA Lead signs off on the release can
     - Size: 115,604,288 bytes (110.25 MB)
     - SHA-256: `AA90C2EC0CB8D14D9A47649E0E62D1419681438E274ED9F43F4EAF048D5A3E6F`
     - Build Timestamp: 2026-10-07 10:19:18
-  - Standalone Database Provisioner: `Tools\Clovent.Installer.Provisioner\bin\publish\Clovent.Installer.Provisioner.exe`
+  - Standalone Database Provisioner: `installer\Clovent.Installer.Provisioner\bin\publish\Clovent.Installer.Provisioner.exe`
     - Size: 44,632,790 bytes (42.57 MB)
     - SHA-256: `287A98DFA31E7B0101C10AC02272C21B276CFB034D763B01941F973130DADFA6`
   - Release Archive: `artifacts\release\Clovent.BusinessOperatingSystem-1.2.2-win-x64.zip`

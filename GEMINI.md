@@ -32,8 +32,8 @@ Specialized domain rule files in `.agents/rules/` contain deep engineering speci
 
 4. **Command & Build Protocol:**
    - Execute builds using the canonical commands:
-     - `dotnet build Clovent.BusinessOperatingSystem.slnx -c Debug`
-     - `dotnet build Clovent.BusinessOperatingSystem.slnx -c Release`
+     - `dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug`
+     - `dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Release`
    - When running asynchronous background tasks (such as solution builds or test suites), do NOT poll `status` in a loop; await reactive notification messages from the environment.
    - Always run targeted tests before running full regression suites.
 

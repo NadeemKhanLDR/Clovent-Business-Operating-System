@@ -30,19 +30,29 @@ public sealed class BackupHistoryStore
     private static readonly Lock FileLock = new();
 
     private readonly string _filePath;
+    private readonly string? _fallbackPath;
 
+    /// <summary>Initializes a store with an optional backup history file override.</summary>
     public BackupHistoryStore(string? filePath = null)
     {
-        _filePath = string.IsNullOrWhiteSpace(filePath)
-            ? GetDefaultFilePath()
-            : filePath;
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            _filePath = GetDefaultFilePath();
+            _fallbackPath = GetFallbackPath();
+        }
+        else
+        {
+            _filePath = filePath;
+        }
     }
 
+    /// <summary>Returns the machine-level backup history file path.</summary>
     public static string GetDefaultFilePath()
     {
         return Path.Combine(ProgramDataAclManager.ConfigDirectory, "backup_history.json");
     }
 
+    /// <summary>Loads the recorded backup history.</summary>
     public IReadOnlyList<BackupHistoryEntry> LoadAll()
     {
         lock (FileLock)
@@ -68,6 +78,7 @@ public sealed class BackupHistoryStore
         }
     }
 
+    /// <summary>Returns the latest successful backup, if one exists.</summary>
     public BackupHistoryEntry? GetLastSuccessfulBackup()
     {
         return LoadAll().FirstOrDefault(e =>
@@ -75,6 +86,7 @@ public sealed class BackupHistoryStore
             e.Success);
     }
 
+    /// <summary>Adds an entry to the persisted backup history.</summary>
     public void Record(BackupHistoryEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -89,7 +101,7 @@ public sealed class BackupHistoryStore
             }
 
             var json = JsonSerializer.Serialize(entries, JsonOptions);
-            TryWriteAtomic(_filePath, json);
+            WriteHistory(json);
         }
     }
 
@@ -100,8 +112,7 @@ public sealed class BackupHistoryStore
             return _filePath;
         }
 
-        var fallback = GetFallbackPath();
-        return File.Exists(fallback) ? fallback : null;
+        return File.Exists(_fallbackPath) ? _fallbackPath : null;
     }
 
     private static string GetFallbackPath()
@@ -110,19 +121,15 @@ public sealed class BackupHistoryStore
         return Path.Combine(localAppData, "Clovent", "Clovent.BusinessOperatingSystem", "backup_history.json");
     }
 
-    private static void TryWriteAtomic(string primaryPath, string json)
+    private void WriteHistory(string json)
     {
         try
         {
-            AtomicFileWriter.WriteStringAtomic(primaryPath, json);
+            AtomicFileWriter.WriteStringAtomic(_filePath, json);
         }
-        catch (UnauthorizedAccessException)
+        catch (Exception ex) when (_fallbackPath is not null && ex is (UnauthorizedAccessException or IOException))
         {
-            AtomicFileWriter.WriteStringAtomic(GetFallbackPath(), json);
-        }
-        catch (IOException)
-        {
-            AtomicFileWriter.WriteStringAtomic(GetFallbackPath(), json);
+            AtomicFileWriter.WriteStringAtomic(_fallbackPath, json);
         }
     }
 }

@@ -71,10 +71,10 @@ Upon first launch after installation:
 
 ## 4. SQL Server Express Prerequisite & Integrity Verification
 
-`Tools\installer\cbos-setup.iss` automatically detects existing local SQL Server instances (`CLOVENT`, `MSSQLSERVER`, `SQLEXPRESS`). If none is found, it:
+`installer\legacy\cbos-setup.iss` automatically detects existing local SQL Server instances (`CLOVENT`, `MSSQLSERVER`, `SQLEXPRESS`). If none is found, it:
 1. Checks `{src}\SQLEXPR_x64_ENU.exe` or `{src}\prerequisites\SQLEXPR_x64_ENU.exe` for a pre-staged offline installer, or downloads Microsoft SQL Server 2022 Express (`16.0.1000.6`) from the official Microsoft CDN.
 2. Verifies the file against the pinned SHA-256 checksum (`SqlExpressExpectedSha256 = 2e61c8bbde6021f9026c54ad9db4bbb1227e68761d4c00a6a50a2c70fe7afe05`) via `GetSHA256OfFile` before execution, aborting safely on mismatch.
-3. **Maintaining Prerequisite Hashes:** When upgrading the SQL Server Express prerequisite package, verify the Microsoft Authenticode signature (`Get-AuthenticodeSignature`), compute `(Get-FileHash SQLEXPR_x64_ENU.exe -Algorithm SHA256).Hash.ToLowerInvariant()`, and update `SqlExpressVersion` and `SqlExpressExpectedSha256` in `Tools\installer\cbos-setup.iss`.
+3. **Maintaining Prerequisite Hashes:** When upgrading the SQL Server Express prerequisite package, verify the Microsoft Authenticode signature (`Get-AuthenticodeSignature`), compute `(Get-FileHash SQLEXPR_x64_ENU.exe -Algorithm SHA256).Hash.ToLowerInvariant()`, and update `SqlExpressVersion` and `SqlExpressExpectedSha256` in `installer\legacy\cbos-setup.iss`.
 
 ---
 

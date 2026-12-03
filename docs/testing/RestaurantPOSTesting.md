@@ -10,7 +10,7 @@ This document records the results of the automated compilation build and solutio
 
 ### Command
 ```powershell
-dotnet build "d:/Clovent Business Operating System/Clovent.BusinessOperatingSystem.slnx" -c Release
+dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Release
 ```
 
 ### Build Environment
@@ -28,7 +28,7 @@ dotnet build "d:/Clovent Business Operating System/Clovent.BusinessOperatingSyst
 
 ### Command
 ```powershell
-dotnet test "d:/Clovent Business Operating System/Clovent.BusinessOperatingSystem.slnx" -c Release
+dotnet test solution/Clovent.BusinessOperatingSystem.slnx -c Release
 ```
 
 ### Metrics Summary (final, 2026-08-13, after this pass's fixes)

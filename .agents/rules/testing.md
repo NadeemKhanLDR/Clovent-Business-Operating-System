@@ -11,7 +11,7 @@ Every substantial implementation or bug-fixing task must follow this eight-step 
 1. **Investigate Existing Behavior:** Inspect relevant code, database configurations, and existing tests.
 2. **Identify Root Cause:** Document the precise mechanism causing the bug or failure.
 3. **Implement Targeted Fix:** Make minimal, clean modifications adhering to bounded-context architecture and WinForms/High-DPI rules.
-4. **Compile Debug Build:** Run `dotnet build Clovent.BusinessOperatingSystem.slnx -c Debug` and confirm 0 errors.
+4. **Compile Debug Build:** Run `dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug` and confirm 0 errors.
 5. **Run Targeted Tests:** Execute tests directly covering the altered component.
 6. **Run Regression Tests:** Run broader test suites for related bounded contexts.
 7. **Update Documentation:** Update authoritative guides in `docs/` if business logic or deployment behavior changed.
@@ -26,12 +26,12 @@ Do not run the entire solution's test suites for minor, localized changes. Use p
 ### A. Targeted Feature Tests First
 Run tests matching the specific namespace or class:
 ```powershell
-dotnet test src\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~<FeatureName>"
+dotnet test tests\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~<FeatureName>"
 ```
 Examples:
-- `dotnet test src\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~BusinessFormatters"`
-- `dotnet test src\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~EndOfDay"`
-- `dotnet test src\Clovent.Restaurant.Application.Tests\Clovent.Restaurant.Application.Tests.csproj`
+- `dotnet test tests\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~BusinessFormatters"`
+- `dotnet test tests\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~EndOfDay"`
+- `dotnet test tests\Clovent.Restaurant.Application.Tests\Clovent.Restaurant.Application.Tests.csproj`
 
 ### B. Affected Regression Suites Second
 Execute the full test project of the affected module (e.g. `Clovent.Desktop.Tests`, `Clovent.Inventory.Tests`).

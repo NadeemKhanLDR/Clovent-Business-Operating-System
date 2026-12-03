@@ -14,6 +14,7 @@ public sealed class DatabaseBackupService : IDatabaseBackupService
     private readonly ILogger<DatabaseBackupService>? _logger;
     private readonly BackupHistoryStore _historyStore;
 
+    /// <summary>Initializes the SQL Server backup service with optional logging and history storage.</summary>
     public DatabaseBackupService(
         ILogger<DatabaseBackupService>? logger = null,
         BackupHistoryStore? historyStore = null)

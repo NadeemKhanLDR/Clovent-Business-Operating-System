@@ -23,6 +23,7 @@ public sealed class SystemDiagnosticsService
     private readonly BackupConfigurationStore _backupConfigStore;
     private readonly string _userLogsDirectory;
 
+    /// <summary>Initializes the diagnostics service with optional storage overrides.</summary>
     public SystemDiagnosticsService(
         BackupHistoryStore? backupHistoryStore = null,
         BackupConfigurationStore? backupConfigStore = null,
@@ -35,6 +36,7 @@ public sealed class SystemDiagnosticsService
             : userLogsDirectory;
     }
 
+    /// <summary>Builds the support report with operational and workstation health information.</summary>
     public async Task<string> BuildDiagnosticsReportAsync(int deviceDpi = 96, CancellationToken ct = default)
     {
         var sb = new StringBuilder();

@@ -68,7 +68,7 @@ Executed `WorkstationStartupVerificationTests`:
 ---
 
 ## 5. Full Solution Regression Results
-Executed: `dotnet test Clovent.BusinessOperatingSystem.slnx -c Debug`
+Executed: `dotnet test solution/Clovent.BusinessOperatingSystem.slnx -c Debug`
 - **Total Passed:** 1,824
 - **Total Failed:** 0
 - **Total Skipped:** 7 (Live visual automation and screenshot fixtures)
@@ -94,14 +94,14 @@ Executed: `dotnet test Clovent.BusinessOperatingSystem.slnx -c Debug`
 ---
 
 ## 6. Build Verification
-- **Debug:** `dotnet build Clovent.BusinessOperatingSystem.slnx -c Debug` -> 0 Warning(s), 0 Error(s).
-- **Release:** `dotnet build Clovent.BusinessOperatingSystem.slnx -c Release` -> 0 Warning(s), 0 Error(s).
+- **Debug:** `dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug` -> 0 Warning(s), 0 Error(s).
+- **Release:** `dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Release` -> 0 Warning(s), 0 Error(s).
 
 ---
 
 ## 7. Version Consistency Verification
 - `src/Clovent.Desktop/Clovent.Desktop.csproj`: `<Version>1.2.2</Version>`, `<AssemblyVersion>1.2.2.0</AssemblyVersion>`
-- `Tools/Clovent.Installer.Provisioner/Clovent.Installer.Provisioner.csproj`: `<Version>1.2.2</Version>`, `<AssemblyVersion>1.2.2.0</AssemblyVersion>`
+- `installer/Clovent.Installer.Provisioner/Clovent.Installer.Provisioner.csproj`: `<Version>1.2.2</Version>`, `<AssemblyVersion>1.2.2.0</AssemblyVersion>`
 - `installer/Clovent.BusinessOperatingSystem.iss`: `#define MyAppVersion "1.2.2"`, `OutputBaseFilename=Clovent.BusinessOperatingSystem-1.2.2-Setup`
 
 ---
@@ -115,7 +115,7 @@ Executed: `dotnet test Clovent.BusinessOperatingSystem.slnx -c Debug`
    - SHA-256: `FBA4AB399B1ADAD0411F8CD6D98222F100F86B8958F0E11C5D67933D2849AA90`
 
 2. **Single-File Database Provisioner:**
-   - Path: `Tools\Clovent.Installer.Provisioner\bin\publish\Clovent.Installer.Provisioner.exe`
+   - Path: `installer\Clovent.Installer.Provisioner\bin\publish\Clovent.Installer.Provisioner.exe`
    - Size: 44,632,790 bytes (42.57 MB)
    - SHA-256: `287A98DFA31E7B0101C10AC02272C21B276CFB034D763B01941F973130DADFA6`
    - Test execution (valid SQL): exit code 0 (`Compatible`).

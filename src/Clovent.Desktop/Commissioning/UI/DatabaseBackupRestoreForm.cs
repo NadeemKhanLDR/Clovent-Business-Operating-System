@@ -27,6 +27,7 @@ public sealed class DatabaseBackupRestoreForm : XtraForm
     private SimpleButton _btnVerify = null!;
     private SimpleButton _btnRestore = null!;
 
+    /// <summary>Initializes the administrative backup and restore dialog.</summary>
     public DatabaseBackupRestoreForm(
         IDatabaseBackupService? backupService = null,
         BackupHistoryStore? historyStore = null,

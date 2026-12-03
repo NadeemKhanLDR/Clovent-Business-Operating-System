@@ -28,6 +28,8 @@ coverlet.collector/
 # Obsidian workspace/local state (keep vault content, ignore local UI state)
 .obsidian/workspace.json
 .obsidian/workspace-mobile.json
+obsidian/.obsidian/workspace.json
+obsidian/.obsidian/workspace-mobile.json
 
 # OS files
 Thumbs.db

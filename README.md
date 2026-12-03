@@ -25,7 +25,7 @@
 
 - **Primary Language:** C# 13
 - **Target Runtime & Frameworks:**
-  - `net10.0-windows` for Desktop shell and Desktop UI tests (`src/Clovent.Desktop`, `src/Clovent.Desktop.Tests`)
+  - `net10.0-windows` for Desktop shell and Desktop UI tests (`src/Clovent.Desktop`, `tests/Clovent.Desktop.Tests`)
   - `net10.0` for Domain, Application, Infrastructure, Platform, and CLI Provisioner
 - **Desktop UI Framework:** Windows Forms with **DevExpress 26.1** (`DevExpress.Win`, `DevExpress.Reporting.Core`, `DevExpress.Images`)
 - **Database Engine:** Microsoft SQL Server (2019 / 2022 / Express / LocalDB)
@@ -49,10 +49,13 @@ src/
 ├── Clovent.Catalog/             # Categories, brands, products, product variants, pricing tiers
 ├── Clovent.Inventory/           # Stocks, inventory movements, adjustments, reservations
 ├── Clovent.Restaurant/          # Dining areas, tables, orders, kitchen tickets, settlements, shifts
-├── Clovent.Desktop/             # WinForms presentation shell, DevExpress ribbon, forms, dialogs
-├── Clovent.Installer.Provisioner# Standalone database creation and schema provisioning utility
-└── *.Tests/                     # Comprehensive xUnit test suites for each bounded context
+└── Clovent.Desktop/             # WinForms presentation shell, DevExpress ribbon, forms, dialogs
 ```
+
+The [canonical solution](solution/Clovent.BusinessOperatingSystem.slnx) is in `solution/`.
+Application tests are in `tests/`, engineering documentation is in `docs/`,
+and the Obsidian vault opens from `obsidian/`. Installer sources and the
+provisioner are in `installer/`. The tools retain their own separate solutions.
 
 ### Database Persistence Model
 - **Single Physical Database:** Exactly one physical SQL Server database: `Clovent_BusinessOperatingSystem`.
@@ -75,16 +78,17 @@ src/
 
 ```powershell
 # 1. Restore NuGet dependencies
-dotnet restore Clovent.BusinessOperatingSystem.slnx
+dotnet restore solution/Clovent.BusinessOperatingSystem.slnx
 
 # 2. Compile Debug configuration
-dotnet build Clovent.BusinessOperatingSystem.slnx -c Debug
+dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug
 
-# 3. Execute all automated test suites
-dotnet test Clovent.BusinessOperatingSystem.slnx -c Debug
+# 3. Compile the parser test dependency, then run the automated suites
+dotnet build installer/Clovent.Installer.Provisioner/Clovent.Installer.Provisioner.csproj -c Debug
+dotnet test solution/Clovent.BusinessOperatingSystem.slnx -c Debug
 
 # 4. Compile Release configuration
-dotnet build Clovent.BusinessOperatingSystem.slnx -c Release
+dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Release
 
 # 5. Publish self-contained Win-x64 client
 dotnet publish src\Clovent.Desktop\Clovent.Desktop.csproj -c Release -r win-x64 --self-contained true -o artifacts\release\Clovent.BusinessOperatingSystem-win-x64

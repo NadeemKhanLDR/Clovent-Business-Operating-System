@@ -52,7 +52,7 @@ dotnet nuget add source "https://nuget.devexpress.com/<YOUR_API_KEY>/api" -n "De
 
 ### Step 3: Restore Solution Dependencies
 ```powershell
-dotnet restore Clovent.BusinessOperatingSystem.slnx
+dotnet restore solution/Clovent.BusinessOperatingSystem.slnx
 ```
 
 ---
@@ -61,13 +61,13 @@ dotnet restore Clovent.BusinessOperatingSystem.slnx
 
 ### Step 1: Compile Debug Solution
 ```powershell
-dotnet build Clovent.BusinessOperatingSystem.slnx -c Debug
+dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug
 ```
 *Expected Result:* `Build succeeded. 0 Warning(s). 0 Error(s).`
 
 ### Step 2: Run Targeted Test Suite
 ```powershell
-dotnet test src\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~BusinessFormatters"
+dotnet test tests\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~BusinessFormatters"
 ```
 *Expected Result:* All tests pass with 100% workstation test isolation.
 

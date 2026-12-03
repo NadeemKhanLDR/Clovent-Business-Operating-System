@@ -16,6 +16,7 @@ public sealed class ScheduledBackupHostedService(
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(15);
 
+    /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(PollInterval);

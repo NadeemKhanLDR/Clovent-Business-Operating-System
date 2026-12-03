@@ -22,11 +22,11 @@ if (Test-Path "artifacts\release") {
 }
 
 # 2. Build Debug configuration and execute test suites
-dotnet build Clovent.BusinessOperatingSystem.slnx -c Debug
-dotnet test src\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~Security"
+dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug
+dotnet test tests\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~Security"
 
 # 3. Build Release configuration
-dotnet build Clovent.BusinessOperatingSystem.slnx -c Release
+dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Release
 
 # 4. Publish self-contained win-x64 binary tree
 dotnet publish "src\Clovent.Desktop\Clovent.Desktop.csproj" `

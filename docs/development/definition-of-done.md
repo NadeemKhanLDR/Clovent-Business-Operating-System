@@ -14,7 +14,7 @@
 
 Before any commit or pull request is eligible for review, it must satisfy:
 1. **Source Safety:** Modifies only permitted files within the designated bounded context or layer. Zero unintended edits to unrelated files.
-2. **Build Cleanliness:** Builds with zero errors and zero new compiler warnings in both `Debug` and `Release` configurations via `dotnet build Clovent.BusinessOperatingSystem.slnx`.
+2. **Build Cleanliness:** Builds with zero errors and zero new compiler warnings in both `Debug` and `Release` configurations via `dotnet build solution/Clovent.BusinessOperatingSystem.slnx`.
 3. **Automated Testing:** All targeted unit and integration tests execute and pass cleanly. Regression suites for affected contexts pass.
 4. **Workstation & Test Isolation:** SQLite is an available fast-test provider, not mandatory for all tests. SQL Server tests execute against explicitly isolated disposable databases/environments. Tests leave zero residual state in host operational databases, `%ProgramData%`, `%LocalAppData%`, the Windows registry, or developer machine operational SQL instances.
 5. **No Hardcoded Secrets:** Zero embedded credentials, development passwords (`Admin123!`), API tokens, or private keys.

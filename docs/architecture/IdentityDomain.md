@@ -67,7 +67,7 @@ src/Clovent.Identity/
     Events/        BranchCreated
 ```
 
-`src/Clovent.Domain.Tests` and `src/Clovent.Identity.Tests` mirror these one-for-one, following the pattern already established by `Clovent.Platform` / `Clovent.Platform.Tests`.
+`tests/Clovent.Domain.Tests` and `tests/Clovent.Identity.Tests` mirror these one-for-one, following the pattern already established by `Clovent.Platform` / `Clovent.Platform.Tests`.
 
 Each aggregate owns its own `ValueObjects/` and `Events/` subfolder - no folder mixes concerns, and no aggregate's model is split across folders, mirroring the discipline documented in `PlatformFoundation.md` Section 2.
 

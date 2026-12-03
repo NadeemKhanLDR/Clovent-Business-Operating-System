@@ -75,7 +75,7 @@ src/Clovent.Authentication.Application/        (Application)
     Dtos/      RefreshSessionDto
 ```
 
-`src/Clovent.Authentication.Tests` and `src/Clovent.Authentication.Application.Tests` mirror these one-for-one. Command and its handler are co-located in one file per use case (a common, deliberate MediatR convention - the two are never used independently, and vertical-slice-per-file keeps a whole use case readable in one place instead of split across a request file and a handler file).
+`tests/Clovent.Authentication.Tests` and `tests/Clovent.Authentication.Application.Tests` mirror these one-for-one. Command and its handler are co-located in one file per use case (a common, deliberate MediatR convention - the two are never used independently, and vertical-slice-per-file keeps a whole use case readable in one place instead of split across a request file and a handler file).
 
 ---
 

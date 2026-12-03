@@ -59,7 +59,7 @@ src/Clovent.Platform/
     ModuleServiceCollectionExtensions.cs - AddModule<TModule>()
 ```
 
-`src/Clovent.Platform.Tests` (sibling project) mirrors this structure one-for-one: `Bootstrap/`, `Configuration/`, `Execution/`, `Modules/`, plus `TestSupport/` for shared test fixtures.
+`tests/Clovent.Platform.Tests` (sibling project) mirrors this structure one-for-one: `Bootstrap/`, `Configuration/`, `Execution/`, `Modules/`, plus `TestSupport/` for shared test fixtures.
 
 Each folder corresponds to exactly one of the six capabilities in Section 1 — there is no folder that mixes concerns, and no capability is split across folders.
 

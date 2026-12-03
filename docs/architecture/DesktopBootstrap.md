@@ -88,7 +88,7 @@ src/Clovent.Desktop/                    (WinExe, net10.0-windows, UseWindowsForm
   DependencyInjection/
     DesktopServiceCollectionExtensions.cs - AddDesktopHost(services, configuration)
 
-src/Clovent.Desktop.Tests/              (net10.0-windows, UseWindowsForms - Control-typed test doubles need it)
+tests/Clovent.Desktop.Tests/              (net10.0-windows, UseWindowsForms - Control-typed test doubles need it)
   Navigation/NavigationServiceTests.cs
   Modules/DesktopModuleLoaderTests.cs
 ```

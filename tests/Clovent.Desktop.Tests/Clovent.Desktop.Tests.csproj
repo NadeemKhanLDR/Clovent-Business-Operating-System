@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Clovent.Desktop\Clovent.Desktop.csproj" />
+  </ItemGroup>
+
+  <!--
+    Copies the desktop host's real shipped configuration files into a
+    Config\ subfolder of the test output so SeedConfigurationTests can
+    assert against the exact files a client installation would resolve
+    (placed in a subfolder to not collide with the transitively copied
+    appsettings.json in the output root).
+  -->
+  <ItemGroup>
+    <None Include="..\..\src\Clovent.Desktop\appsettings.json" Link="Config\appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\Clovent.Desktop\appsettings.Development.json" Link="Config\appsettings.Development.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.10" />
+  </ItemGroup>
+
+</Project>

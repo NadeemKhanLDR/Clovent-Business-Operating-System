@@ -52,15 +52,15 @@ Scope: commit `f91b159` only (see scope note above). 28 files changed: 1 modifie
 | `src/Clovent.Platform/Bootstrap/IPersistenceInitializer.cs` | New | Extension point for a module's persistence initialization, run during bootstrap. |
 | `src/Clovent.Platform/Bootstrap/IStartupTask.cs` | New | Extension point for arbitrary future startup work, run during bootstrap. |
 | `src/Clovent.Platform/Bootstrap/ApplicationBootstrapper.cs` | New | The single bootstrap entry point: loads configuration, builds DI (via `HostApplicationBuilder`), registers logging/modules, runs persistence/startup-task pipelines. |
-| `src/Clovent.Platform.Tests/Clovent.Platform.Tests.csproj` | New | Test project file. |
-| `src/Clovent.Platform.Tests/TestSupport/TempDirectory.cs` | New | Test helper: isolated temp directory for appsettings.json fixtures. |
-| `src/Clovent.Platform.Tests/TestSupport/FakeModules.cs` | New | Test-only fake `IModule`/`IPersistenceInitializer`/`IStartupTask` implementations. |
-| `src/Clovent.Platform.Tests/Configuration/PlatformConfigurationTests.cs` | New | 4 tests verifying configuration source precedence. |
-| `src/Clovent.Platform.Tests/Execution/ExecutionContextAccessorTests.cs` | New | 4 tests verifying ambient-context scoping, including async-flow isolation. |
-| `src/Clovent.Platform.Tests/Modules/ModuleRegistryTests.cs` | New | 4 tests verifying module registration and duplicate-name detection. |
-| `src/Clovent.Platform.Tests/Bootstrap/ApplicationBootstrapperTests.cs` | New | 5 tests verifying end-to-end bootstrap, startup validation, and the persistence/startup-task pipeline. |
+| `tests/Clovent.Platform.Tests/Clovent.Platform.Tests.csproj` | New | Test project file. |
+| `tests/Clovent.Platform.Tests/TestSupport/TempDirectory.cs` | New | Test helper: isolated temp directory for appsettings.json fixtures. |
+| `tests/Clovent.Platform.Tests/TestSupport/FakeModules.cs` | New | Test-only fake `IModule`/`IPersistenceInitializer`/`IStartupTask` implementations. |
+| `tests/Clovent.Platform.Tests/Configuration/PlatformConfigurationTests.cs` | New | 4 tests verifying configuration source precedence. |
+| `tests/Clovent.Platform.Tests/Execution/ExecutionContextAccessorTests.cs` | New | 4 tests verifying ambient-context scoping, including async-flow isolation. |
+| `tests/Clovent.Platform.Tests/Modules/ModuleRegistryTests.cs` | New | 4 tests verifying module registration and duplicate-name detection. |
+| `tests/Clovent.Platform.Tests/Bootstrap/ApplicationBootstrapperTests.cs` | New | 5 tests verifying end-to-end bootstrap, startup validation, and the persistence/startup-task pipeline. |
 
-No file outside `src/Clovent.Platform`, `src/Clovent.Platform.Tests`, and the one line in `Clovent.CLI.slnx` was touched. No file was deleted in this milestone.
+No file outside `src/Clovent.Platform`, `tests/Clovent.Platform.Tests`, and the one line in `Clovent.CLI.slnx` was touched. No file was deleted in this milestone.
 
 ---
 
@@ -230,7 +230,7 @@ Every decision below was made without further architect sign-off at the time it 
 - *Alternatives considered:* Hand-roll `IServiceCollection` + `IConfigurationBuilder` + manual `BuildServiceProvider()` with zero `Microsoft.Extensions.Hosting` dependency — rejected as reinventing already-adopted functionality.
 - *Documentation support:* The specification's instruction is "do not couple it to ASP.NET" — interpreted narrowly as "no `Microsoft.AspNetCore.*` package," not "no `Microsoft.Extensions.Hosting` package." **This interpretation is not confirmed by any document and should be explicitly ratified or corrected** (see Questions §13.4).
 
-**Decision 9 — Test project at `src/Clovent.Platform.Tests`**, not `Tools/Clovent.CLI/tests/Clovent.Platform.Tests` (the existing convention for `Clovent.Core.Tests`/`Clovent.Generator.Tests`) and not a new repo-root `tests/` folder.
+**Decision 9 — Test project at `tests/Clovent.Platform.Tests`**, not `Tools/Clovent.CLI/tests/Clovent.Platform.Tests` (the existing convention for `Clovent.Core.Tests`/`Clovent.Generator.Tests`) and not a new repo-root `tests/` folder.
 - *Reasoning:* `Clovent.Platform` itself lives in `src/`, not inside the internal CLI tooling; tests placed alongside the code they test.
 - *Alternatives considered:* Follow the `Tools/Clovent.CLI/tests/` convention exactly — rejected because that convention is specifically for the CLI tooling's own tests, and `Clovent.Platform` is product code.
 - *Documentation support:* None; required interpretation, and a genuinely different structural choice than what already exists elsewhere in the repo (see Questions §13.5).
@@ -322,7 +322,7 @@ This is **identical** to the error recorded at the original Repository Stabiliza
 
 # 10. Test Verification
 
-**Tests added this milestone:** 17, all in `src/Clovent.Platform.Tests`:
+**Tests added this milestone:** 17, all in `tests/Clovent.Platform.Tests`:
 
 | Test class | Count | Verifies |
 |---|---|---|
@@ -402,7 +402,7 @@ Nothing below is hidden or minimized:
 2. Is renaming away from the literal "ExecutionContext" (to `Clovent.Platform.Execution` namespace / `PlatformExecutionContext` class, avoiding the `System.Threading.ExecutionContext` collision) acceptable, or should the literal name be preserved some other way?
 3. Should `IExecutionContextAccessor.Current` remain publicly settable (current implementation, familiar `IHttpContextAccessor` shape) or be restricted to mutation only via `ExecutionContextScope`?
 4. Is `Microsoft.Extensions.Hosting.HostApplicationBuilder` an acceptable interpretation of "support future desktop and web hosts, do not couple to ASP.NET," or was a dependency-free custom bootstrapper intended?
-5. Is `src/Clovent.Platform.Tests` the correct convention for this and future `src/`-level test projects, versus following the existing `Tools/Clovent.CLI/tests/` pattern or a new repo-root `tests/` folder?
+5. Is `tests/Clovent.Platform.Tests` the correct convention for this and future `src/`-level test projects, versus following the existing `Tools/Clovent.CLI/tests/` pattern or a new repo-root `tests/` folder?
 6. Is the identifiers-only shape of `IExecutionContext` (bare `Guid?` for User/Tenant/Organization/Company/Branch) the intended long-term design, or should it be expected to change once Identity/Organization modules exist?
 7. Should `IPersistenceInitializer` and `IStartupTask` remain two separate interfaces, or be unified now before any real module implements either?
 8. Does "no hardcoded values" extend to disallowing default values on every Options property (as implemented — hard startup failure if any value is missing), or was a default-with-override model intended for some settings?

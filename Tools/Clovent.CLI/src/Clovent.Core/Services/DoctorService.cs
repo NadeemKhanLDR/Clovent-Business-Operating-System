@@ -29,7 +29,8 @@ public sealed class DoctorService : IDoctorService
 
         // 3. Check Obsidian Vault Folders
         var obsidianDir = Path.Combine(rootPath, ".obsidian");
-        var hasObsidian = Directory.Exists(obsidianDir);
+        var hasObsidian = Directory.Exists(obsidianDir)
+            || Directory.Exists(Path.Combine(rootPath, "obsidian", ".obsidian"));
         result.Checks.Add(new DoctorCheckItem
         {
             Name = "Obsidian Documentation Vault",

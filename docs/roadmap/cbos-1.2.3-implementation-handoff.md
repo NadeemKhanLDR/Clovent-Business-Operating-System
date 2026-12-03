@@ -23,7 +23,7 @@ The general governance review is closed for the agreed scope. This handoff speci
 2. **Workstation State Isolation:** All automated tests must run against disposable databases or temporary folders. Tests must never modify `%ProgramData%`, `%LocalAppData%`, or operational databases.
 3. **Multi-Stream Ownership Model:**
    - **Stream A:** Lead financial/security/configuration/messaging implementation (`src/Clovent.Restaurant*`, `src/Clovent.Identity*`, `src/Clovent.Authentication*`, `src/Clovent.Desktop`).
-   - **Stream B:** Installer/signing/release engineering, without business-code edits (`installer/**`, `tools/ReleaseGuard/**`, `Tools/Clovent.Installer.Provisioner/**`).
+   - **Stream B:** Installer/signing/release engineering, without business-code edits (`installer/**`, `tools/ReleaseGuard/**`, `installer/Clovent.Installer.Provisioner/**`).
    - **Stream C:** Tests, synchronized with Stream A (`src/Clovent.*.Tests/**`).
    - **High-Conflict File Ownership Table (Strict Single Active Owner):**
      | High-Conflict Path | Single Active Owner | Rationale |
@@ -36,8 +36,8 @@ The general governance review is closed for the agreed scope. This handoff speci
      | `src/Clovent.Desktop/Seed/DevelopmentUserSeedStartupTask.cs` | **Stream A** | Startup seed task gating and credential protection |
      | `installer/Clovent.BusinessOperatingSystem.iss` | **Stream B** | Installer bundling and package metadata |
      | `tools/ReleaseGuard/ScanReleasePackage.ps1` | **Stream B** | Release packaging integrity and Authenticode verification |
-     | `Tools/Clovent.Installer.Provisioner/Clovent.Installer.Provisioner.csproj` | **Stream B** | First-party provisioner signing and build pipeline |
-     | `src/Clovent.Desktop.Tests/**` & `src/Clovent.Restaurant*.Tests/**` | **Stream C** | Authoring unit and integration regression fixtures synchronized with Stream A |
+     | `installer/Clovent.Installer.Provisioner/Clovent.Installer.Provisioner.csproj` | **Stream B** | First-party provisioner signing and build pipeline |
+     | `tests/Clovent.Desktop.Tests/**` & `src/Clovent.Restaurant*.Tests/**` | **Stream C** | Authoring unit and integration regression fixtures synchronized with Stream A |
    - **Implementation Launch Invariant:** Implementation is strictly not launched within governance closure. Workstreams remain ready for authorized branch work.
 4. **Credential Investigation Scope:** In this current correction pass, no operational databases were queried, no account or credential tables were inspected, no password hashes were extracted, and no candidate credentials were tested. Findings and credential values from prior diagnostic passes have been completely removed from deliverable documents and exported review packages. (This qualification applies to the current correction pass; it does not claim that earlier diagnostic investigation never occurred).
 
@@ -64,8 +64,8 @@ The general governance review is closed for the agreed scope. This handoff speci
   - Remove fallback in `ManagerAuthorizationForm.cs` lines 281-285; fail closed if `_authService` is null.
 - **Dependencies:** None.
 - **Existing Tests to Extend & Regression Cases:**
-  - Extend: `src/Clovent.Desktop.Tests/Security/SecurityAndLicensingHardeningTests.cs`
-  - Extend: `src/Clovent.Desktop.Tests/Restaurant/Shared/ManagerAuthorizationFormTests.cs`
+  - Extend: `tests/Clovent.Desktop.Tests/Security/SecurityAndLicensingHardeningTests.cs`
+  - Extend: `tests/Clovent.Desktop.Tests/Restaurant/Shared/ManagerAuthorizationFormTests.cs`
   - Regression cases:
     - User with username "admin" lacking Administrator role is denied administrative privileges.
     - User with custom username having Administrator role is granted administrative privileges.
@@ -103,7 +103,7 @@ The general governance review is closed for the agreed scope. This handoff speci
   - Modify `DevelopmentUserSeedStartupTask.cs`: if an existing user is found, never alter their password; only seed if no user exists and environment is explicitly non-production (`#if DEBUG`).
 - **Dependencies:** TASK-01.
 - **Existing Tests to Extend & Regression Cases:**
-  - Extend: `src/Clovent.Desktop.Tests/Login/LoginServiceTests.cs`
+  - Extend: `tests/Clovent.Desktop.Tests/Login/LoginServiceTests.cs`
   - Regression cases:
     - Rapid invalid PIN submissions trigger delay and lockout at the service boundary.
     - Valid PIN resets the failure counter upon successful login.
@@ -183,8 +183,8 @@ The general governance review is closed for the agreed scope. This handoff speci
   - Refactor `OrderTotalsCalculator` and calculation paths to route through `MoneyRoundingPolicy`.
 - **Dependencies:** None.
 - **Existing Tests to Extend & Regression Cases:**
-  - Extend: `src/Clovent.Restaurant.Tests/Orders/OrderTests.cs`
-  - Extend: `src/Clovent.Restaurant.Tests/OrderLines/OrderLineTests.cs`
+  - Extend: `tests/Clovent.Restaurant.Tests/Orders/OrderTests.cs`
+  - Extend: `tests/Clovent.Restaurant.Tests/OrderLines/OrderLineTests.cs`
   - Regression cases:
     - Apportioning odd discounts across multiple items preserves penny-exact balance without floating-point error.
     - Inclusive and exclusive tax calculations match receipt totals to the penny.
@@ -228,8 +228,8 @@ The general governance review is closed for the agreed scope. This handoff speci
   - In `RestaurantPosForm.cs`: lock void button for completed orders or orders with posted payments.
 - **Dependencies:** TASK-03.
 - **Existing Tests to Extend & Regression Cases:**
-  - Extend: `src/Clovent.Restaurant.Tests/Orders/OrderTests.cs`
-  - Extend: `src/Clovent.Desktop.Tests/Restaurant/Orders/PosPaymentRulesTests.cs`
+  - Extend: `tests/Clovent.Restaurant.Tests/Orders/OrderTests.cs`
+  - Extend: `tests/Clovent.Desktop.Tests/Restaurant/Orders/PosPaymentRulesTests.cs`
   - Regression cases:
     - Attempting to void a `Completed` order throws domain exception and fails.
     - Attempting to void an `Open` order with posted payments throws domain exception and fails.
@@ -291,8 +291,8 @@ The general governance review is closed for the agreed scope. This handoff speci
   - In `RecordPaymentCommandHandler`: validate trusted manager authorization token; verify manager permission, order context, amount excess, and single-use status before applying credit sale.
 - **Dependencies:** TASK-01, TASK-04.
 - **Existing Tests to Extend & Regression Cases:**
-  - Extend: `src/Clovent.Restaurant.Application.Tests/Payments/PaymentHandlerTests.cs`
-  - Extend: `src/Clovent.Restaurant.Application.Tests/Payments/PaymentIdempotencyTests.cs`
+  - Extend: `tests/Clovent.Restaurant.Application.Tests/Payments/PaymentHandlerTests.cs`
+  - Extend: `tests/Clovent.Restaurant.Application.Tests/Payments/PaymentIdempotencyTests.cs`
   - Regression cases:
     - Simultaneous submissions with identical `IdempotencyKey` produce exactly one payment and return identical results.
     - Tests for different attempt IDs competing against the same remaining order balance, verifying overpayment rejection and balance consistency.
@@ -331,7 +331,7 @@ The general governance review is closed for the agreed scope. This handoff speci
   - Ensure shift drawer reconciliation terms match non-overlapping definitions.
 - **Dependencies:** TASK-03, TASK-04.
 - **Existing Tests to Extend & Regression Cases:**
-  - Extend: `src/Clovent.Restaurant.Application.Tests/DayClose/BusinessDayCloseHandlerTests.cs`
+  - Extend: `tests/Clovent.Restaurant.Application.Tests/DayClose/BusinessDayCloseHandlerTests.cs`
   - Regression cases:
     - Day close summary correctly reflects non-zero tax and discount totals from orders.
     - Refund is reported as $0.00 with pilot explanation.
@@ -352,7 +352,7 @@ The general governance review is closed for the agreed scope. This handoff speci
   - `src/Clovent.Restaurant.Application/Outbox/IOutboxProcessor.cs`
   - `src/Clovent.Desktop/Restaurant/OperationsHealthForm.cs`
 - **Proposed Components:**
-  - `[Proposed New Test File] src/Clovent.Desktop.Tests/Startup/OutboxStartupLifecycleTests.cs`
+  - `[Proposed New Test File] tests/Clovent.Desktop.Tests/Startup/OutboxStartupLifecycleTests.cs`
 - **Current Defect / Required Behavior:**
   - `OutboxProcessor` is currently started on-demand when the operator opens `OperationsHealthForm` or enters the POS, rather than automatically at application boot.
   - Required behavior: Background outbox processing must begin automatically upon application startup as a hosted service or managed startup task, and shut down cleanly on application exit without requiring the operator to open Operations Health.
@@ -361,7 +361,7 @@ The general governance review is closed for the agreed scope. This handoff speci
   - Implement graceful cancellation token handling during desktop form close.
 - **Dependencies:** None.
 - **Existing Tests to Extend & Regression Cases:**
-  - Add: `src/Clovent.Desktop.Tests/Startup/OutboxStartupLifecycleTests.cs` [Proposed]
+  - Add: `tests/Clovent.Desktop.Tests/Startup/OutboxStartupLifecycleTests.cs` [Proposed]
   - Regression cases:
     - Outbox processor begins polling upon application host start.
     - Outbox processor gracefully stops without deadlocks or leaked threads when host shuts down.
@@ -381,9 +381,9 @@ The general governance review is closed for the agreed scope. This handoff speci
   - `src/Clovent.Restaurant.Application/Outbox/Handlers/QuickBooksSyncOutboxHandler.cs`
   - `src/Clovent.Restaurant/Orders/Order.cs` (`ReceiptSnapshotJson`)
   - `src/Clovent.Restaurant/Continuity/EmergencyTransaction.cs`
-  - `src/Clovent.Restaurant.Application.Tests/Outbox/FailureInjectionMatrixTests.cs`
+  - `tests/Clovent.Restaurant.Application.Tests/Outbox/FailureInjectionMatrixTests.cs`
 - **Proposed Components:**
-  - `[Proposed New Test File] src/Clovent.Restaurant.Application.Tests/Outbox/InventoryPostingOutboxHandlerTests.cs`
+  - `[Proposed New Test File] tests/Clovent.Restaurant.Application.Tests/Outbox/InventoryPostingOutboxHandlerTests.cs`
 - **Current Defect / Required Behavior:**
   - Payloads generated by `EmergencyJournalReplayer.cs` for `InventoryPosting` use an anonymous object `{ OrderId, WarehouseId, Lines }` which mismatches `InventoryPostingPayload` (`Items` property containing `Sku`, `Name`, `Quantity`). This causes JSON deserialization failure in `InventoryPostingOutboxHandler`, sending replayed transactions to DeadLetter.
   - `EmergencyJournalReplayer.cs` omits sale-time SKU and product name snapshots needed for historical receipt reprints.
@@ -397,9 +397,9 @@ The general governance review is closed for the agreed scope. This handoff speci
   - In Outbox handlers: enforce version-aware validation and preserve raw payload on dead-lettering.
 - **Dependencies:** TASK-03, TASK-07.
 - **Existing Tests to Extend & Regression Cases:**
-  - Extend: `src/Clovent.Restaurant.Application.Tests/Continuity/EmergencyJournalReplayerTests.cs`
-  - Extend: `src/Clovent.Restaurant.Application.Tests/Outbox/FailureInjectionMatrixTests.cs`
-  - Add: `src/Clovent.Restaurant.Application.Tests/Outbox/InventoryPostingOutboxHandlerTests.cs` [Proposed]
+  - Extend: `tests/Clovent.Restaurant.Application.Tests/Continuity/EmergencyJournalReplayerTests.cs`
+  - Extend: `tests/Clovent.Restaurant.Application.Tests/Outbox/FailureInjectionMatrixTests.cs`
+  - Add: `tests/Clovent.Restaurant.Application.Tests/Outbox/InventoryPostingOutboxHandlerTests.cs` [Proposed]
   - Regression cases:
     - Offline emergency transaction replays cleanly into primary database.
     - Replayed outbox message successfully deserializes in `InventoryPostingOutboxHandler` without entering DeadLetter.
@@ -413,7 +413,7 @@ The general governance review is closed for the agreed scope. This handoff speci
 
 #### Main solution verification — 3 December 2026
 
-The canonical solution is `D:/CBOS/Repository/Clovent.BusinessOperatingSystem.slnx`. Release built from `4963204` on `fix/refund-allocation-and-ui-acceptance`, with zero warnings and errors. The Desktop executable is `C:/CBOSBuild/Main-Solution-Task08-20261203/build/bin/Clovent.Desktop/release/Clovent.Desktop.exe`. Its SHA-256 is `A6178B91858769292DEF79F72E54CBCB05C770891FACBA7F75E6C8A8D0703110`.
+The canonical solution is `D:/CBOS/Repository/solution/Clovent.BusinessOperatingSystem.slnx`. Release built from `4963204` on `fix/refund-allocation-and-ui-acceptance`, with zero warnings and errors. The Desktop executable is `C:/CBOSBuild/Main-Solution-Task08-20261203/build/bin/Clovent.Desktop/release/Clovent.Desktop.exe`. Its SHA-256 is `A6178B91858769292DEF79F72E54CBCB05C770891FACBA7F75E6C8A8D0703110`.
 
 The existing Desktop shortcut and the new taskbar pin both target `C:/CBOSBuild/Exact-POS-Settlement-20261202/build/bin/Clovent.Desktop/release/Clovent.Desktop.exe` with the same QA isolation arguments. Opening the saved taskbar shortcut initially took longer than 12.5 seconds to expose its window. PID 61632 then reached Sign in, and its live SQL session confirmed `CBOS_QA_08_2601` on `(localdb)\CBOS08QA2601`. This verifies the saved pin launch through the Windows shell. A physical taskbar click and the new cashier sign-in require attended verification. The user previously confirmed that the cashier account works. No password or account change was made.
 
@@ -430,7 +430,7 @@ The main checkout lacks the shortcut's QA isolation switches and four migration 
   - `src/Clovent.Desktop/Program.cs`
 - **Proposed Components:**
   - `[Proposed New Class] src/Clovent.Desktop/Configuration/AtomicFileWriter.cs`
-  - `[Proposed New Test File] src/Clovent.Desktop.Tests/Configuration/AtomicConfigurationWriterTests.cs`
+  - `[Proposed New Test File] tests/Clovent.Desktop.Tests/Configuration/AtomicConfigurationWriterTests.cs`
 - **Current Defect / Required Behavior:**
   - `DatabaseSecretStore.GetConfigFilePath()` checks user-level config in `%LocalAppData%` *first*, allowing stale user settings to override commissioned `%ProgramData%` machine settings.
   - `DatabaseSecretStore.Save()` uses direct `File.WriteAllText()`, risking corruption or 0-byte truncation if the process or power terminates during write.
@@ -442,8 +442,8 @@ The main checkout lacks the shortcut's QA isolation switches and four migration 
   - In `DatabaseSecretStore.Save()`: implement atomic replacement routine `AtomicFileWriter.WriteJsonAtomic(path, toSave, JsonOptions)`.
 - **Dependencies:** TASK-01.
 - **Existing Tests to Extend & Regression Cases:**
-  - Extend: `src/Clovent.Desktop.Tests/Configuration/DatabaseConnectionSettingsTests.cs`
-  - Add: `src/Clovent.Desktop.Tests/Configuration/AtomicConfigurationWriterTests.cs` [Proposed]
+  - Extend: `tests/Clovent.Desktop.Tests/Configuration/DatabaseConnectionSettingsTests.cs`
+  - Add: `tests/Clovent.Desktop.Tests/Configuration/AtomicConfigurationWriterTests.cs` [Proposed]
   - Regression cases:
     - When both ProgramData and LocalAppData configs exist, ProgramData config is loaded.
     - Simulated process interruption during write leaves existing valid configuration intact.
@@ -465,7 +465,7 @@ Three regressions reproduced user precedence, silent fallback from invalid machi
 - **Existing Source Paths & Classes:**
   - `tools/ReleaseGuard/ScanReleasePackage.ps1`
   - `installer/Clovent.BusinessOperatingSystem.iss`
-  - `Tools/Clovent.Installer.Provisioner/Clovent.Installer.Provisioner.csproj`
+  - `installer/Clovent.Installer.Provisioner/Clovent.Installer.Provisioner.csproj`
   - `src/Clovent.Desktop/Clovent.Desktop.csproj`
   - `docs/release/release-checklist.md`
 - **Current Defect / Required Behavior:**
@@ -496,20 +496,20 @@ Identified commands for testing and validating implementation changes once autho
 
 ```powershell
 # 1. Clean Build in Debug and Release Configurations
-dotnet build Clovent.BusinessOperatingSystem.slnx -c Debug
-dotnet build Clovent.BusinessOperatingSystem.slnx -c Release
+dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug
+dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Release
 
 # 2. Targeted Test Execution by Task
-dotnet test src/Clovent.Desktop.Tests/Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~SecurityAndLicensingHardeningTests"
-dotnet test src/Clovent.Desktop.Tests/Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~ManagerAuthorizationFormTests"
-dotnet test src/Clovent.Restaurant.Tests/Clovent.Restaurant.Tests.csproj --filter "FullyQualifiedName~OrderTests"
-dotnet test src/Clovent.Restaurant.Application.Tests/Clovent.Restaurant.Application.Tests.csproj --filter "FullyQualifiedName~PaymentHandlerTests|FullyQualifiedName~PaymentIdempotencyTests"
-dotnet test src/Clovent.Restaurant.Application.Tests/Clovent.Restaurant.Application.Tests.csproj --filter "FullyQualifiedName~BusinessDayCloseHandlerTests"
-dotnet test src/Clovent.Restaurant.Application.Tests/Clovent.Restaurant.Application.Tests.csproj --filter "FullyQualifiedName~EmergencyJournalReplayerTests"
-dotnet test src/Clovent.Desktop.Tests/Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~DatabaseConnectionSettingsTests"
+dotnet test tests/Clovent.Desktop.Tests/Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~SecurityAndLicensingHardeningTests"
+dotnet test tests/Clovent.Desktop.Tests/Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~ManagerAuthorizationFormTests"
+dotnet test tests/Clovent.Restaurant.Tests/Clovent.Restaurant.Tests.csproj --filter "FullyQualifiedName~OrderTests"
+dotnet test tests/Clovent.Restaurant.Application.Tests/Clovent.Restaurant.Application.Tests.csproj --filter "FullyQualifiedName~PaymentHandlerTests|FullyQualifiedName~PaymentIdempotencyTests"
+dotnet test tests/Clovent.Restaurant.Application.Tests/Clovent.Restaurant.Application.Tests.csproj --filter "FullyQualifiedName~BusinessDayCloseHandlerTests"
+dotnet test tests/Clovent.Restaurant.Application.Tests/Clovent.Restaurant.Application.Tests.csproj --filter "FullyQualifiedName~EmergencyJournalReplayerTests"
+dotnet test tests/Clovent.Desktop.Tests/Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~DatabaseConnectionSettingsTests"
 
 # 3. Full Solution Regression Execution
-dotnet test Clovent.BusinessOperatingSystem.slnx -c Debug
+dotnet test solution/Clovent.BusinessOperatingSystem.slnx -c Debug
 
 # 4. Self-Contained Release Publish
 dotnet publish src/Clovent.Desktop/Clovent.Desktop.csproj -c Release -r win-x64 --self-contained true -o artifacts/release/Clovent.BusinessOperatingSystem-win-x64

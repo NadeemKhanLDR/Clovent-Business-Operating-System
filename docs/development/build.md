@@ -12,36 +12,43 @@
 
 ## 1. Canonical Build Commands Reference
 
-All commands listed below have been verified against the CBOS repository and solution file (`Clovent.BusinessOperatingSystem.slnx`). Execute these commands from the root directory of the repository:
+All commands listed below have been verified against the CBOS repository and solution file (`solution/Clovent.BusinessOperatingSystem.slnx`). Execute these commands from the root directory of the repository:
 
 ### 1.1 Dependency Restoration
 ```powershell
-dotnet restore Clovent.BusinessOperatingSystem.slnx
+dotnet restore solution/Clovent.BusinessOperatingSystem.slnx
 ```
 
 ### 1.2 Debug Build (Local Development & Incremental Testing)
 ```powershell
-dotnet build Clovent.BusinessOperatingSystem.slnx -c Debug
+dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug
 ```
 - **Policy:** Zero warnings and zero errors tolerated (`TreatWarningsAsErrors = true`).
 
 ### 1.3 Release Build (Optimization & Pre-Publish Verification)
 ```powershell
-dotnet build Clovent.BusinessOperatingSystem.slnx -c Release
+dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Release
 ```
 - **Policy:** Optimized compiler IL emission, dead code elimination, 0 warnings, 0 errors.
 
 ### 1.4 Automated Test Suite Execution
 ```powershell
-# Run complete test suite across all 42 projects in Release configuration:
-dotnet test Clovent.BusinessOperatingSystem.slnx -c Release --no-build
+# Provisioner parser tests require a compiled assembly. This only builds the tool.
+dotnet build installer/Clovent.Installer.Provisioner/Clovent.Installer.Provisioner.csproj -c Release
+
+# Run the 21 test projects in the canonical solution.
+dotnet test solution/Clovent.BusinessOperatingSystem.slnx -c Release --no-build
 
 # Run targeted Desktop tests:
-dotnet test src\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj -c Release
+dotnet test tests\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj -c Release
 
 # Run startup verification & workstation test isolation tests:
-dotnet test src\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~WorkstationStartupVerificationTests"
+dotnet test tests\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~WorkstationStartupVerificationTests"
 ```
+
+When using external build output for the provisioner, set
+CBOS_TEST_PROVISIONER_ASSEMBLY to the built Clovent.Installer.Provisioner.dll.
+Leave CBOS_TEST_SQL_CONNECTION unset unless it names an explicitly disposable, seeded database.
 
 ### 1.5 Publishing Self-Contained Desktop Client (`win-x64`)
 Publishes a self-contained executable package requiring zero pre-installed .NET runtimes on target workstations:

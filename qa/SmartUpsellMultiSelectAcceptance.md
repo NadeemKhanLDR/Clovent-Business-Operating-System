@@ -8,10 +8,10 @@ Date: 2026-09-18. **STATUS: NOT READY** — implementation and focused automated
    - `src/Clovent.Desktop/Restaurant/SmartPos/SuggestedAddOnsDialog.cs`
    - `src/Clovent.Desktop/Restaurant/Orders/RestaurantPosForm.cs`
    - `src/Clovent.Restaurant.Application/SmartRecommendations/Queries/GetBasketRecommendationsQuery.cs`
-   - `src/Clovent.Desktop.Tests/Restaurant/SmartPos/SuggestedAddOnsDialogTests.cs`
-   - `src/Clovent.Desktop.Tests/Restaurant/SmartPos/SuggestedAddOnsPipelineTests.cs` (new)
-   - `src/Clovent.Desktop.Tests/LiveAcceptanceQaRun.cs`
-   - `src/Clovent.Restaurant.Application.Tests/SmartRecommendations/GetBasketRecommendationsQueryHandlerTests.cs`
+   - `tests/Clovent.Desktop.Tests/Restaurant/SmartPos/SuggestedAddOnsDialogTests.cs`
+   - `tests/Clovent.Desktop.Tests/Restaurant/SmartPos/SuggestedAddOnsPipelineTests.cs` (new)
+   - `tests/Clovent.Desktop.Tests/LiveAcceptanceQaRun.cs`
+   - `tests/Clovent.Restaurant.Application.Tests/SmartRecommendations/GetBasketRecommendationsQueryHandlerTests.cs`
    - `12 Restaurant POS/12.01 Restaurant POS Overview.md`
    - `docs/architecture/RestaurantPOSArchitecture.md`
    - `scratch/AddOnsReadOnlyCheck/Program.cs` and its project file (new diagnostic)

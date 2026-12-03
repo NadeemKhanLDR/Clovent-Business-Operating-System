@@ -15,7 +15,7 @@
 To execute all 1,824+ automated unit, integration, and UI tests across all 42 projects in the CBOS solution:
 
 ```powershell
-dotnet test Clovent.BusinessOperatingSystem.slnx -c Release --verbosity normal
+dotnet test solution/Clovent.BusinessOperatingSystem.slnx -c Release --verbosity normal
 ```
 
 - **Execution Time:** ~30–45 seconds on modern multi-core workstations.
@@ -29,30 +29,30 @@ For rapid feedback during targeted feature development, execute specific project
 
 ### 2.1 Domain Primitives & Shared Core
 ```powershell
-dotnet test src\Clovent.Domain.Tests\Clovent.Domain.Tests.csproj -c Debug
+dotnet test tests\Clovent.Domain.Tests\Clovent.Domain.Tests.csproj -c Debug
 ```
 
 ### 2.2 Restaurant POS Domain & Application Tests
 ```powershell
-dotnet test src\Clovent.Restaurant.Tests\Clovent.Restaurant.Tests.csproj -c Debug
-dotnet test src\Clovent.Restaurant.Application.Tests\Clovent.Restaurant.Application.Tests.csproj -c Debug
+dotnet test tests\Clovent.Restaurant.Tests\Clovent.Restaurant.Tests.csproj -c Debug
+dotnet test tests\Clovent.Restaurant.Application.Tests\Clovent.Restaurant.Application.Tests.csproj -c Debug
 ```
 
 ### 2.3 Identity & Authorization Tests
 ```powershell
-dotnet test src\Clovent.Identity.Tests\Clovent.Identity.Tests.csproj -c Debug
-dotnet test src\Clovent.Identity.Application.Tests\Clovent.Identity.Application.Tests.csproj -c Debug
+dotnet test tests\Clovent.Identity.Tests\Clovent.Identity.Tests.csproj -c Debug
+dotnet test tests\Clovent.Identity.Application.Tests\Clovent.Identity.Application.Tests.csproj -c Debug
 ```
 
 ### 2.4 Catalog & Inventory Tests
 ```powershell
-dotnet test src\Clovent.Catalog.Tests\Clovent.Catalog.Tests.csproj -c Debug
-dotnet test src\Clovent.Inventory.Tests\Clovent.Inventory.Tests.csproj -c Debug
+dotnet test tests\Clovent.Catalog.Tests\Clovent.Catalog.Tests.csproj -c Debug
+dotnet test tests\Clovent.Inventory.Tests\Clovent.Inventory.Tests.csproj -c Debug
 ```
 
 ### 2.5 Outbox Atomicity & Persistence Integration Tests
 ```powershell
-dotnet test src\Clovent.Restaurant.Infrastructure.Tests\Clovent.Restaurant.Infrastructure.Tests.csproj `
+dotnet test tests\Clovent.Restaurant.Infrastructure.Tests\Clovent.Restaurant.Infrastructure.Tests.csproj `
     --filter "FullyQualifiedName~OutboxAtomicityIntegrationTests"
 ```
 
@@ -63,7 +63,7 @@ dotnet test src\Clovent.Restaurant.Infrastructure.Tests\Clovent.Restaurant.Infra
 To verify that running tests does not leak files into host workstation configuration directories:
 
 ```powershell
-dotnet test src\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj `
+dotnet test tests\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj `
     --filter "FullyQualifiedName~WorkstationStartupVerificationTests" `
     -c Release
 ```
@@ -91,7 +91,7 @@ powershell -ExecutionPolicy Bypass -File tools\ReleaseGuard\ScanReleasePackage.p
 To generate cross-platform code coverage metrics:
 
 ```powershell
-dotnet test Clovent.BusinessOperatingSystem.slnx -c Release `
+dotnet test solution/Clovent.BusinessOperatingSystem.slnx -c Release `
     --collect:"XPlat Code Coverage" `
     --results-directory ./TestResults
 ```

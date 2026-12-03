@@ -8,13 +8,23 @@ using Xunit;
 
 public class ModuleGeneratorTests
 {
-    [Fact]
-    public void Generate_ShouldCreateDirectoryStructureAndReadme()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Generate_ShouldCreateDirectoryStructureAndReadme(bool nestedVault)
     {
         var tempDir = Path.Combine(Path.GetTempPath(), "CloventTests_" + Guid.NewGuid().ToString("N"));
         try
         {
-            Directory.CreateDirectory(tempDir);
+            var vaultPath = nestedVault ? Path.Combine(tempDir, "obsidian") : tempDir;
+            if (nestedVault)
+            {
+                Directory.CreateDirectory(Path.Combine(vaultPath, ".obsidian"));
+            }
+            else
+            {
+                Directory.CreateDirectory(tempDir);
+            }
             var templateEngine = new TemplateEngine();
             var vaultManager = new ObsidianVaultManager();
             var docGen = new DocumentGenerator(vaultManager);
@@ -36,6 +46,7 @@ public class ModuleGeneratorTests
             Assert.True(Directory.Exists(Path.Combine(moduleDir, "Application")));
             Assert.True(Directory.Exists(Path.Combine(moduleDir, "Infrastructure")));
             Assert.True(File.Exists(Path.Combine(moduleDir, "README.md")));
+            Assert.True(File.Exists(Path.Combine(vaultPath, "05 Software Architecture", "Inventory Module.md")));
         }
         finally
         {

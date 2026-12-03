@@ -327,7 +327,7 @@ A follow-up pass triggered by continued reports that the POS/Login screens still
 
 ### 16.6 Verified
 
-- `dotnet build "Clovent.BusinessOperatingSystem.slnx" -c Release`: 0 warnings, 0 errors (previously 2 pre-existing warnings, both fixed per Section 16.4).
+- `dotnet build "solution/Clovent.BusinessOperatingSystem.slnx" -c Release`: 0 warnings, 0 errors (previously 2 pre-existing warnings, both fixed per Section 16.4).
 - Full solution test suite run via `dotnet test` - see the final report for the pass/fail count captured for this pass.
 
 ---
@@ -372,7 +372,7 @@ Resizing to the form's enforced minimum (1280x720 DIP → ~3226x1813 physical at
 
 ### 17.6 Verified
 
-- `dotnet build "Clovent.BusinessOperatingSystem.slnx" -c Release`: 0 warnings, 0 errors.
+- `dotnet build "solution/Clovent.BusinessOperatingSystem.slnx" -c Release`: 0 warnings, 0 errors.
 - `dotnet test` (full solution): all tests passing. One `SerializedMediatorConcurrencyTests` failure was observed mid-pass while the app was under heavy concurrent screenshot/input load from this same verification session; re-ran isolated and it passed, and a subsequent full-suite run (after the final fix) was clean with no failures - logged here as flaky-under-load, not a regression, per Section 16 (same test, same conclusion).
 - Runtime-verified on the built `Clovent.Desktop.exe` via screenshot + synthetic input: Login → POS → customer search/select/create → quantity change → keypad digit/decimal/backspace/clear/Exact → Logout → re-login → reload, all end to end, all against the real dev database (not design-time sample data - order `ORD-15`, customer "John Smith", persisted across process restarts).
 - **Visual Studio's actual WinForms Designer was not opened** - Designer-compatibility here means "no DI/async/business logic added to `InitializeComponent`, only field/property assignments and object-initializer syntax already used elsewhere in this file," verified by successful compilation, not by an interactive Designer session.
@@ -407,7 +407,7 @@ Fixed by raising `pnlTotals.Height` from `220` to `250` - the minimum needed for
 
 ### 18.4 Verified
 
-- `dotnet build "Clovent.BusinessOperatingSystem.slnx" -c Release`: 0 warnings, 0 errors.
+- `dotnet build "solution/Clovent.BusinessOperatingSystem.slnx" -c Release`: 0 warnings, 0 errors.
 - `dotnet test` (full solution, 21 projects): 0 failed, including a new `ProductTileWrappingTests` (Section 17.4's follow-up).
 - Runtime-verified on the built `Clovent.Desktop.exe`, real dev database, order `ORD-17`: logged in, resized the live window to the physical-pixel equivalents of 1366x768, 1280x768, 1366x900, and ~1536x864 (Section 18.3's DPI note), and to the environment's actual maximized size. At every size: header (logo/cashier/order status/Print/History/More Actions/Logout) stayed on one row with no overlap; product categories, search, and both seeded tiles rendered at full `160x150` size with no shrinking; customer picker, table, and Dine In/Take Away stayed visible; the cart grid, ~~totals,~~ and (after the Section 18.3 fix) all seven lifecycle buttons rendered with no clipping and no unwanted scrollbar; the full numeric keypad, Quick Cash grid, and Record Payment button were visible at every size tested, including 1366x768. **The "totals ... no clipping" part of this claim was wrong** — the independent QA pass of 2026-08-13 measured `ervice Charge: $0.0` and `AND TOTAL: $172` at 1366x768, and worse at the minimum (defect D3). Fixed in Section 21.3; current status **PENDING CLAUDE QA**.
 - Re-ran the Section 18.1 keypad script (Clear → 5/0/0 → 500/$400 change; Clear → Exact → 100; Clear → Quick Cash 500 → 500/$400 change; digit `5` over a preset value → `5`) at 1366x768 specifically, not just at the environment's native/maximized size - all five steps matched.

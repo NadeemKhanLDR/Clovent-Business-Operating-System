@@ -22,12 +22,12 @@ public sealed class ObsidianVaultManager : IObsidianVaultManager
 
     public bool IsVaultInitialized(string vaultPath)
     {
-        var obsidianDir = Path.Combine(vaultPath, ".obsidian");
-        return Directory.Exists(obsidianDir);
+        return Directory.Exists(Path.Combine(ResolveVaultPath(vaultPath), ".obsidian"));
     }
 
     public void EnsureVaultStructure(string vaultPath)
     {
+        vaultPath = ResolveVaultPath(vaultPath);
         var obsidianDir = Path.Combine(vaultPath, ".obsidian");
         if (!Directory.Exists(obsidianDir))
         {
@@ -46,9 +46,16 @@ public sealed class ObsidianVaultManager : IObsidianVaultManager
 
     public void WriteNote(string vaultPath, string category, string fileName, string content)
     {
+        vaultPath = ResolveVaultPath(vaultPath);
         EnsureVaultStructure(vaultPath);
         var targetDir = Path.Combine(vaultPath, category);
         var fullPath = Path.Combine(targetDir, fileName.EndsWith(".md") ? fileName : $"{fileName}.md");
         File.WriteAllText(fullPath, content);
+    }
+
+    private static string ResolveVaultPath(string path)
+    {
+        var nestedVault = Path.Combine(path, "obsidian");
+        return Directory.Exists(Path.Combine(nestedVault, ".obsidian")) ? nestedVault : path;
     }
 }

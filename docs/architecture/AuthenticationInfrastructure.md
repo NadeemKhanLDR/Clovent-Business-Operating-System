@@ -36,7 +36,7 @@ src/Clovent.Authentication.Infrastructure/
     PersistenceServiceCollectionExtensions.cs   - AddPersistence(services, configuration)
     InfrastructureServiceCollectionExtensions.cs - AddInfrastructure(services, configuration)
 
-src/Clovent.Authentication.Infrastructure.Tests/
+tests/Clovent.Authentication.Infrastructure.Tests/
   TestSupport/  SqliteTestBase.cs, InMemoryTestBase.cs
   Repositories/ one test class per repository (+ a filtering-only class, see Section 10)
   Persistence/  UnitOfWorkTests.cs
@@ -53,7 +53,7 @@ src/Clovent.Authentication.Application/
   IUnitOfWork.cs
 ```
 
-Plus `src/Clovent.Authentication.Tests/Credentials/UserCredentialsTests.cs`.
+Plus `tests/Clovent.Authentication.Tests/Credentials/UserCredentialsTests.cs`.
 
 ---
 

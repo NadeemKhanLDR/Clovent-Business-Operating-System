@@ -12,16 +12,18 @@
 
 ## 1. Solution Root Organization
 
-The CBOS repository is structured using the modern XML-based Visual Studio solution format: `Clovent.BusinessOperatingSystem.slnx`. The repository layout enforces strict separation between domain code, presentation hosts, build utilities, installers, and documentation:
+The CBOS repository is structured using the modern XML-based Visual Studio solution format: `solution/Clovent.BusinessOperatingSystem.slnx`. The repository layout enforces strict separation between domain code, presentation hosts, build utilities, installers, and documentation:
 
 ```text
-d:\Clovent Business Operating System\
+D:\CBOS\Repository\
 ├── .agents/                 # AI coding agent operational guidelines and domain rules
 ├── docs/                    # Authoritative technical, architectural, and operational documentation
-├── installer/               # Inno Setup production installer script (Clovent.BusinessOperatingSystem.iss)
-├── src/                     # Production source code organized by bounded context
-├── tools/                   # Build security tools (ReleaseGuard) and licensing utilities
-├── Clovent.BusinessOperatingSystem.slnx # Canonical solution file
+├── installer/               # Inno Setup sources, templates, provisioner and candidate scripts
+├── obsidian/                # Vault notes, templates, images and local settings
+├── solution/                # Clovent.BusinessOperatingSystem.slnx
+├── src/                     # Application projects organized by bounded context
+├── tests/                   # Automated test projects
+├── Tools/                   # Independent CLI, build security and licensing tools
 ├── README.md                # Master repository overview
 ├── CHANGELOG.md             # Semantic version history and release notes
 └── AGENTS.md                # Single authoritative source of truth for engineering agents
@@ -60,9 +62,9 @@ $$\mathbf{src/Clovent.\{Context\}} \quad \longrightarrow \quad \mathbf{src/Clove
 
 ---
 
-## 3. Test Suites Structure
+## 3. Test Suites Structure (tests/)
 
-Each bounded context maintains matching unit, application, and infrastructure test suites:
+Test projects live under tests/. Each bounded context maintains matching unit, application, and infrastructure suites:
 - `Clovent.<Context>.Tests`: Fast, in-memory domain aggregate tests.
 - `Clovent.<Context>.Application.Tests`: MediatR handler pipeline and business rule tests.
 - `Clovent.<Context>.Infrastructure.Tests`: SQLite in-memory integration tests and Outbox atomicity verification.

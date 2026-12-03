@@ -131,7 +131,7 @@ WHERE TABLE_NAME IN ('Refunds', 'RefundLines');
 | **Production Setup Executable** | `artifacts/installer/Clovent.BusinessOperatingSystem-1.3.0-Setup.exe` | 115,894,297 bytes | `20DAA111999FFBBE966901C30DF72835E45CBCC270EB73788721192622A0FBFB` |
 | **SHA-256 Manifest** | `artifacts/installer/SHA256SUMS.txt` | 100 bytes | N/A |
 | **Self-Contained Binaries** | `artifacts/release/Clovent.BusinessOperatingSystem-win-x64/` | 473 files | Verified via ReleaseGuard |
-| **Database Provisioner CLI** | `tools/Clovent.Installer.Provisioner/bin/publish/Clovent.Installer.Provisioner.exe` | 64,888 bytes | First-Party Deliverable |
+| **Database Provisioner CLI** | `installer/Clovent.Installer.Provisioner/bin/publish/Clovent.Installer.Provisioner.exe` | 64,888 bytes | First-Party Deliverable |
 
 ### 5.2 ReleaseGuard Package Hygiene Scan
 The automated ReleaseGuard scan script (`tools/ReleaseGuard/ScanReleasePackage.ps1`) executed against `artifacts/release/Clovent.BusinessOperatingSystem-win-x64`:

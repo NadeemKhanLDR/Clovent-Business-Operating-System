@@ -37,7 +37,7 @@ powershell -ExecutionPolicy Bypass -File tools\ReleaseGuard\ScanReleasePackage.p
 To scan an arbitrary target folder and additional staging directories (such as `Provisioner` or `templates`):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File Tools\ReleaseGuard\ScanReleasePackage.ps1 -ReleaseDir "artifacts\release\Clovent.BusinessOperatingSystem-win-x64" -AdditionalPaths @("Tools\installer\templates")
+powershell -ExecutionPolicy Bypass -File Tools\ReleaseGuard\ScanReleasePackage.ps1 -ReleaseDir "artifacts\release\Clovent.BusinessOperatingSystem-win-x64" -AdditionalPaths @("installer\legacy\templates")
 ```
 
 ### 2.3 Exit Code Semantics
