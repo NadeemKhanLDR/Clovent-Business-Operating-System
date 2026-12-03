@@ -11,6 +11,34 @@
 
 ---
 
+## Main repository layout and verification — 3 December 2026
+
+The layout change is commit `b805495` on `fix/refund-allocation-and-ui-acceptance`. The canonical solution is `D:/CBOS/Repository/solution/Clovent.BusinessOperatingSystem.slnx`. The solution still contains 42 projects, including 21 test projects under `tests/`. Application projects remain in `src/`. Project documentation, backlog, and historical reports are under `docs/`. Open the existing Obsidian vault from `obsidian/`. Its notes, templates, images, settings and local workspace were moved together. The installer scripts, templates and provisioner source are under `installer/`. The separate CLI and vendor solutions remain under `Tools/`.
+
+Static verification resolved 85 project references, found no duplicate canonical solution or broken links to moved tracked files, and parsed the four moved package scripts without executing them. The repository has no tracked CI workflow paths to update. Source-based Desktop checks now locate the canonical solution from their test source paths, including the table designer check that failed with external artifacts. Twenty previously recorded CS1591 warnings were fixed with XML documentation at the affected backup and diagnostics declarations. Compiler and analyzer settings were preserved.
+
+Run these commands from the repository root to reproduce the build and suite. The provisioner build supplies the existing parser-only tests.
+
+```powershell
+$out = 'C:/CBOSBuild/Repository-Layout-20261203'
+dotnet restore solution/Clovent.BusinessOperatingSystem.slnx --artifacts-path "$out/verified"
+dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug --no-restore --artifacts-path "$out/verified"
+dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Release --no-restore --artifacts-path "$out/verified"
+dotnet build installer/Clovent.Installer.Provisioner/Clovent.Installer.Provisioner.csproj -c Debug --artifacts-path "$out/provisioner"
+$env:CBOS_TEST_PROVISIONER_ASSEMBLY = (Get-ChildItem "$out/provisioner/bin/Clovent.Installer.Provisioner" -Filter Clovent.Installer.Provisioner.dll -File -Recurse | Select-Object -First 1).FullName
+$env:CBOS_TEST_SQL_CONNECTION = $null
+dotnet test solution/Clovent.BusinessOperatingSystem.slnx -c Debug --no-build --artifacts-path "$out/verified" --results-directory "$out/tests" --logger 'trx;LogFilePrefix=solution-final' --blame-hang-timeout 90s --blame-hang-dump-type none
+```
+
+Debug and Release each reported zero warnings and zero errors. The Debug solution run reported 2517 passed, 0 failed and 7 skipped out of 2524 across 21 test projects. The interactive and diagnostic skips remain. The opted-in runtime SQL checks require an explicitly disposable seeded database. SQL suites with self-provisioning used disposable catalogs. Explicit backup configuration and history paths now stay isolated from workstation fallbacks. All four focused path and backup checks and all five CLI document-generator tests passed. One earlier build attempt hit an active test host's file lock. Rebuilding in a separate artifacts directory cleared it.
+
+The final Release Desktop process started with no arguments and reached **Software Update Required** on `localhost|Clovent_BusinessOperatingSystem`. The normal catalog contains four migrations absent from this branch. Its migration history was identical before and after startup. The existing verified **CBOS QA** taskbar shortcut remains available. TASK-08 passed all 27 focused automated continuity checks, including receipt details and duplicate-replay prevention with the existing SQLite relational fixture. The Desktop cashier sale, restarted journal replay and SQL Server receipt and stock counts remain open. The next task is to establish a compatible, isolated Desktop startup path on this branch, then complete the walkthrough with attended cashier sign-in.
+
+Evidence is under `C:/CBOSBuild/Repository-Layout-20261203` in `logs/repository-layout.json`, `logs/debug-final-verified.log`, `logs/release-final-verified.log`, `logs/solution-final-tests.log`, `logs/normal-final-startup.json`, `tests/path-and-backup-verified.trx` and the two `tests/task08-final-*.trx` files.
+
+---
+
+
 ## 1. Executive Summary & Architectural Invariants
 
 This handoff document provides the detailed technical specification for the ten canonical hardening tasks required to deliver **CBOS 1.2.3** as a controlled, attended, single-terminal commercial pilot release.
