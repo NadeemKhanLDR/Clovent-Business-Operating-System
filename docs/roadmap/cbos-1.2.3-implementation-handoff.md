@@ -411,6 +411,14 @@ The general governance review is closed for the agreed scope. This handoff speci
   - Sale-time snapshots captured immutably for normal and replayed orders.
 - **Zero-Migration Compliance:** 100% compliant (`OutboxMessage.Payload` is an existing `nvarchar(max)` column).
 
+#### Main solution verification — 3 December 2026
+
+The canonical solution is `D:/CBOS/Repository/Clovent.BusinessOperatingSystem.slnx`. Release built from `4963204` on `fix/refund-allocation-and-ui-acceptance`, with zero warnings and errors. The Desktop executable is `C:/CBOSBuild/Main-Solution-Task08-20261203/build/bin/Clovent.Desktop/release/Clovent.Desktop.exe`. Its SHA-256 is `A6178B91858769292DEF79F72E54CBCB05C770891FACBA7F75E6C8A8D0703110`.
+
+The existing Desktop shortcut and the new taskbar pin both target `C:/CBOSBuild/Exact-POS-Settlement-20261202/build/bin/Clovent.Desktop/release/Clovent.Desktop.exe` with the same QA isolation arguments. Opening the saved taskbar shortcut initially took longer than 12.5 seconds to expose its window. PID 61632 then reached Sign in, and its live SQL session confirmed `CBOS_QA_08_2601` on `(localdb)\CBOS08QA2601`. This verifies the saved pin launch through the Windows shell. A physical taskbar click and the new cashier sign-in require attended verification. The user previously confirmed that the cashier account works. No password or account change was made.
+
+The main checkout lacks the shortcut's QA isolation switches and four migration IDs applied on the QA catalog: `20261128180000_AddRecipesTable`, `20261017170000_AddSupportScriptExecutionAudit`, `20261111220000_AddCustomerCompanyOwnership` and `20261112010000_PreventCompanyOwnershipReassignment`. The pin was preserved and the main binary was not pointed at the QA catalog. Twenty-seven existing continuity tests passed from the main solution, covering application replay, failure injection, journal protection and SQLite relational stress. No main-solution Desktop sale, receipt comparison or SQL Server posting test was executed. TASK-08 Desktop acceptance needs a main-repository revision with isolated launch support and a disposable database of matching schema. Evidence is under `C:/CBOSBuild/Main-Solution-Task08-20261203`, including `logs/solution-release.log`, `logs/qa-applied-migrations.log`, `logs/existing-qa-shortcut.json`, `logs/qa-pin-sql.log` and `logs/main-continuity.log`.
+
 ---
 
 ### TASK-09: DB Config Precedence + Atomic Critical Config Writes
@@ -443,6 +451,12 @@ The general governance review is closed for the agreed scope. This handoff speci
   - ProgramData machine config takes strict precedence.
   - Critical configuration writes are fully atomic and corruption-safe.
 - **Zero-Migration Compliance:** 100% compliant (filesystem configuration management).
+
+#### Main repository verification — 3 December 2026
+
+Commit `a93471b` gives the commissioned machine database settings precedence over the user fallback. A malformed machine file fails with a configuration error. The normal save path updates the commissioned file when it exists, uses DPAPI for secrets and reuses the platform atomic JSON writer. An explicitly requested machine save surfaces an error if it cannot complete.
+
+Three regressions reproduced user precedence, silent fallback from invalid machine JSON and overwrite through a Windows handle that allows writes but blocks replacement. After the fix, the last case left the original file intact, removed the temporary file and saved successfully when the handle was released. Fifteen focused Desktop Release tests passed. The canonical Debug build passed with 20 warnings in unchanged files and zero errors. The tests used temporary configuration paths. A live host configuration change was outside this verification. See `C:/CBOSBuild/Main-Solution-Task08-20261203/tests/task09-before.trx`, `task09-after.trx` and `logs/solution-debug.log`.
 
 ---
 
