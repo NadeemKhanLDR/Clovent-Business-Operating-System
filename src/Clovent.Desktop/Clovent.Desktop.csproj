@@ -62,6 +62,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Update="Forms\Shell\MainForm.cs" />
+    <Compile Update="Forms\Shell\MainForm.Designer.cs;Forms\Shell\MainForm.Ribbon.cs">
+      <DependentUpon>MainForm.cs</DependentUpon>
+    </Compile>
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Clovent.Desktop.Tests" />
   </ItemGroup>
 

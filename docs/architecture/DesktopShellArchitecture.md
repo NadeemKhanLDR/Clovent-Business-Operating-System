@@ -69,7 +69,7 @@ flowchart TB
     TV -- "DocumentActivated" --> StatusSync["Push active document's StatusText / caption to StatusBar"]
 ```
 
-**Key wiring** (`Forms/Shell/MainForm.cs` / `MainForm.Designer.cs`):
+**Key wiring** (`Forms/Shell/MainForm.cs`, `MainForm.Designer.cs` and `MainForm.Ribbon.cs`):
 
 - `MainForm : RibbonForm, IWorkspaceHost` - same base as before (`RibbonForm` is required to host a `RibbonControl`/`RibbonStatusBar` and has nothing to do with MDI).
 - `DocumentManager.ContainerControl = this;` and `DocumentManager.View = tabbedView;` - **`DocumentManager.MdiParent` is never set anywhere.** This is the load-bearing line: it is what lets the DocumentManager render tabs directly inside `MainForm` with no MDI parent/child relationship at all.
@@ -77,7 +77,8 @@ flowchart TB
 - `TabbedView.DocumentClosing`: if the closing document's `Control` is a `BaseForm` that declines to close (`ConfirmClose()` returns `false`, e.g. unsaved changes), the close is cancelled.
 - `TabbedView.DocumentActivated`: subscribes to the newly-active document's `BaseForm.StatusTextChanged` (unsubscribing from the previous one) and pushes its `StatusText` to the status bar; non-`BaseForm` documents fall back to `"Viewing: {tab caption}"`.
 - `MainForm.ProcessCmdKey` intercepts **Ctrl+S** (`BaseForm.SaveAsync()`) and **F5** (`BaseForm.RefreshAsync()`) for whichever document is active - centralized in the Shell because a hosted `UserControl` doesn't get its own command-key routing the way a top-level `Form` does.
-- The Ribbon's ~30 navigation buttons remain built from `MainForm.Designer.cs`'s `NavigationItems` data table (`(Key, Page, Group, Caption)` per row) - this is Shell chrome, not a business screen, and is inherently permission-gated per signed-in user (`RefreshNavigationAsync`); re-declaring 30 static Designer fields would be pure churn with zero benefit. This is a deliberate, bounded exception to Section 3's "no runtime construction" rule, scoped to the Shell's own navigation chrome only.
+- Select **View Designer** on `MainForm.cs` to edit the window properties, ribbon container, document host and status bar. The Designer opens these fixed controls without a signed-in session or service initialization.
+- `MainForm.Ribbon.cs` builds the pages, groups and buttons from `NavigationRegistry` at startup and adds the session, notification and settings items. `RefreshNavigationAsync` applies the signed-in user's permissions. Document tabs appear as the user opens views, and the status bar reflects the active session and document.
 
 ---
 

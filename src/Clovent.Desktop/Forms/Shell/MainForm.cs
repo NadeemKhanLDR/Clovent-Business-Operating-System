@@ -24,8 +24,8 @@ namespace Clovent.Desktop.Forms.Shell;
 /// The application's main window: a professional DevExpress
 /// <see cref="RibbonControl"/> + non-MDI <see cref="DevExpress.XtraBars.Docking2010.DocumentManager"/>/
 /// <see cref="DevExpress.XtraBars.Docking2010.Views.Tabbed.TabbedView"/>
-/// shell (see <c>MainForm.Designer.cs</c> for the Ribbon's page/group/button
-/// structure and how the document host is wired up). Every screen opens as a
+/// shell. The fixed layout is in <c>MainForm.Designer.cs</c> and the runtime
+/// ribbon is in <c>MainForm.Ribbon.cs</c>. Every screen opens as a
 /// document tab - multiple can stay open at once, and re-navigating to an
 /// already-open key activates its existing tab instead of rebuilding it (see
 /// <see cref="ShowDocument"/>). Every navigation command routes through one
@@ -39,7 +39,6 @@ namespace Clovent.Desktop.Forms.Shell;
 /// <c>IMenuAuthorizationPolicy</c>; this class only decides how to *display*
 /// the result (show/hide Ribbon buttons and collapse empty groups/pages).
 /// </summary>
-[System.ComponentModel.DesignerCategory("Code")]
 public sealed partial class MainForm : RibbonForm, IWorkspaceHost
 {
     private readonly INavigationService _navigationService;
@@ -98,7 +97,16 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
         _applicationModeNavigator = applicationModeNavigator;
         _logger = logger;
 
-        Text = "Clovent Business Operating System";
+        InitializeComponent();
+
+        if (DesignModeHelper.IsInDesignMode)
+            return;
+
+        InitializeRuntime();
+    }
+
+    private void ApplyRuntimeIcon()
+    {
         try
         {
             var iconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Resources", "cbos.ico");
@@ -119,23 +127,13 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
         {
             // Gracefully ignore icon loading errors
         }
-        StartPosition = FormStartPosition.CenterScreen;
-        Width = 1366;
-        Height = 800;
-        MinimumSize = new Size(1024, 640);
-        AutoScroll = false;
-        AutoScrollMinSize = Size.Empty;
-
-        InitializeComponent();
-
-        if (DesignModeHelper.IsInDesignMode)
-            return;
-
-        InitializeRuntime();
     }
 
     private void InitializeRuntime()
     {
+        ApplyRuntimeIcon();
+        InitializeRibbon();
+
 #if DEBUG
         Clovent.Desktop.Restaurant.SmartPos.SmartPosLayoutTelemetry.LogAppBuildIdentity();
 #endif
@@ -207,7 +205,7 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
 
     /// <summary>
     /// Shared handler for every navigation <see cref="BarButtonItem"/> built
-    /// from <c>MainForm.Designer.cs</c>'s <c>NavigationItems</c> table - the
+    /// from <see cref="NavigationRegistry"/>. The
     /// destination key travels on <see cref="BarItem.Tag"/>, the tab caption
     /// travels on the clicked item's own <see cref="BarItem.Caption"/> (set
     /// from the same table row). Unlike the old single-panel Shell, clicking
@@ -894,6 +892,7 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
                 _tabbedView.DocumentActivated -= TabbedView_DocumentActivated;
             }
             _openDocumentsByKey.Clear();
+            components?.Dispose();
         }
 
         base.Dispose(disposing);

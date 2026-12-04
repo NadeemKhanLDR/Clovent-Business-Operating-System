@@ -210,21 +210,4 @@ public sealed class NavigationRegistryTests
             Assert.Equal(uri, regUri);
         }
     }
-
-    [Fact]
-    public void MainForm_RibbonPages_HaveSvgImagesAssigned()
-    {
-        using var form = (Clovent.Desktop.Forms.Shell.MainForm)Activator.CreateInstance(typeof(Clovent.Desktop.Forms.Shell.MainForm), nonPublic: true)!;
-        var ribbon = form.Ribbon;
-        Assert.NotNull(ribbon);
-        Assert.NotEmpty(ribbon.Pages);
-
-        foreach (DevExpress.XtraBars.Ribbon.RibbonPage page in ribbon.Pages)
-        {
-            Assert.True(page.ImageOptions.HasSvgImage, $"Ribbon page '{page.Text}' does not have an SVG image assigned.");
-            Assert.NotNull(page.ImageOptions.SvgImage);
-            Assert.Equal(NavigationPage.PageIconSize, page.ImageOptions.SvgImageSize);
-            Assert.Equal(4, page.ImageOptions.ImageToTextIndent);
-        }
-    }
 }

@@ -92,14 +92,14 @@ partial class LoginForm
         tlpModules = new TableLayoutPanel();
         cardPos = new DevExpress.XtraEditors.PanelControl();
         tlpCardPos = new TableLayoutPanel();
-        lblPosSubtitle = new DevExpress.XtraEditors.LabelControl();
-        lblPosTitle = new DevExpress.XtraEditors.LabelControl();
         lblPosIcon = new DevExpress.XtraEditors.LabelControl();
+        lblPosTitle = new DevExpress.XtraEditors.LabelControl();
+        lblPosSubtitle = new DevExpress.XtraEditors.LabelControl();
         cardBackOffice = new DevExpress.XtraEditors.PanelControl();
         tlpCardBackOffice = new TableLayoutPanel();
-        lblBackOfficeSubtitle = new DevExpress.XtraEditors.LabelControl();
-        lblBackOfficeTitle = new DevExpress.XtraEditors.LabelControl();
         lblBackOfficeIcon = new DevExpress.XtraEditors.LabelControl();
+        lblBackOfficeTitle = new DevExpress.XtraEditors.LabelControl();
+        lblBackOfficeSubtitle = new DevExpress.XtraEditors.LabelControl();
         btnCancelHidden = new DevExpress.XtraEditors.SimpleButton();
         ((System.ComponentModel.ISupportInitialize)pnlBranding).BeginInit();
         pnlBranding.SuspendLayout();
@@ -131,7 +131,7 @@ partial class LoginForm
         pnlBranding.Controls.Add(tlpBranding);
         pnlBranding.Dock = DockStyle.Left;
         pnlBranding.Location = new Point(0, 0);
-        pnlBranding.Margin = new Padding(4, 4, 4, 4);
+        pnlBranding.Margin = new Padding(4);
         pnlBranding.Name = "pnlBranding";
         pnlBranding.Size = new Size(260, 580);
         pnlBranding.TabIndex = 0;
@@ -144,7 +144,7 @@ partial class LoginForm
         tlpBranding.Controls.Add(lblTagline, 0, 2);
         tlpBranding.Dock = DockStyle.Fill;
         tlpBranding.Location = new Point(0, 0);
-        tlpBranding.Margin = new Padding(4, 4, 4, 4);
+        tlpBranding.Margin = new Padding(4);
         tlpBranding.Name = "tlpBranding";
         tlpBranding.Padding = new Padding(20, 0, 20, 0);
         tlpBranding.RowCount = 4;
@@ -165,11 +165,11 @@ partial class LoginForm
         lblLogo.Appearance.Options.UseTextOptions = true;
         lblLogo.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblLogo.Dock = DockStyle.Top;
-        lblLogo.Location = new Point(20, 110);
-        lblLogo.Margin = new Padding(4, 4, 4, 4);
+        lblLogo.Location = new Point(24, 219);
+        lblLogo.Margin = new Padding(4);
         lblLogo.Name = "lblLogo";
         lblLogo.Padding = new Padding(0, 20, 0, 10);
-        lblLogo.Size = new Size(220, 120);
+        lblLogo.Size = new Size(96, 80);
         lblLogo.TabIndex = 0;
         lblLogo.Text = "CBOS";
         // 
@@ -182,11 +182,11 @@ partial class LoginForm
         lblTagline.Appearance.Options.UseTextOptions = true;
         lblTagline.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblTagline.Dock = DockStyle.Top;
-        lblTagline.Location = new Point(20, 240);
-        lblTagline.Margin = new Padding(4, 4, 4, 4);
+        lblTagline.Location = new Point(24, 307);
+        lblTagline.Margin = new Padding(4);
         lblTagline.Name = "lblTagline";
         lblTagline.Padding = new Padding(0, 0, 0, 20);
-        lblTagline.Size = new Size(220, 80);
+        lblTagline.Size = new Size(104, 54);
         lblTagline.TabIndex = 1;
         lblTagline.Text = "Clovent Business\nOperating System";
         // 
@@ -196,7 +196,7 @@ partial class LoginForm
         pnlForm.Controls.Add(tlpForm);
         pnlForm.Dock = DockStyle.Fill;
         pnlForm.Location = new Point(260, 0);
-        pnlForm.Margin = new Padding(4, 4, 4, 4);
+        pnlForm.Margin = new Padding(4);
         pnlForm.Name = "pnlForm";
         pnlForm.Size = new Size(540, 580);
         pnlForm.TabIndex = 1;
@@ -223,7 +223,7 @@ partial class LoginForm
         tlpForm.Controls.Add(tlpModules, 0, 16);
         tlpForm.Dock = DockStyle.Fill;
         tlpForm.Location = new Point(0, 0);
-        tlpForm.Margin = new Padding(4, 4, 4, 4);
+        tlpForm.Margin = new Padding(4);
         tlpForm.Name = "tlpForm";
         tlpForm.Padding = new Padding(40, 0, 40, 0);
         tlpForm.RowCount = 18;
@@ -253,7 +253,7 @@ partial class LoginForm
         lblTitle.Appearance.Font = new Font("Segoe UI", 14F, FontStyle.Bold);
         lblTitle.Appearance.Options.UseFont = true;
         lblTitle.Dock = DockStyle.Fill;
-        lblTitle.Location = new Point(40, 10);
+        lblTitle.Location = new Point(40, 67);
         lblTitle.Margin = new Padding(0, 8, 0, 6);
         lblTitle.Name = "lblTitle";
         lblTitle.Size = new Size(460, 25);
@@ -263,119 +263,124 @@ partial class LoginForm
         // lblUsername
         // 
         lblUsername.Dock = DockStyle.Fill;
-        lblUsername.Location = new Point(40, 42);
+        lblUsername.Location = new Point(40, 102);
         lblUsername.Margin = new Padding(0, 4, 0, 2);
         lblUsername.Name = "lblUsername";
-        lblUsername.Size = new Size(460, 15);
+        lblUsername.Size = new Size(460, 13);
         lblUsername.TabIndex = 1;
         lblUsername.Text = "&Username";
         // 
         // txtUsername
         // 
         txtUsername.Dock = DockStyle.Fill;
-        txtUsername.Location = new Point(40, 60);
+        txtUsername.Location = new Point(40, 119);
         txtUsername.Margin = new Padding(0, 2, 0, 4);
         txtUsername.Name = "txtUsername";
-        txtUsername.Font = new Font("Segoe UI", 9.5F);
         txtUsername.Properties.AccessibleName = "Username";
-        txtUsername.Size = new Size(460, 26);
+        txtUsername.Properties.Appearance.Font = new Font("Segoe UI", 9.5F);
+        txtUsername.Properties.Appearance.Options.UseFont = true;
+        txtUsername.Size = new Size(460, 24);
         txtUsername.TabIndex = 2;
         // 
         // lblPassword
         // 
         lblPassword.Dock = DockStyle.Fill;
-        lblPassword.Location = new Point(40, 92);
+        lblPassword.Location = new Point(40, 151);
         lblPassword.Margin = new Padding(0, 4, 0, 2);
         lblPassword.Name = "lblPassword";
-        lblPassword.Size = new Size(460, 15);
+        lblPassword.Size = new Size(460, 13);
         lblPassword.TabIndex = 3;
         lblPassword.Text = "&Password";
         // 
         // txtPassword
         // 
         txtPassword.Dock = DockStyle.Fill;
-        txtPassword.Location = new Point(40, 110);
+        txtPassword.Location = new Point(40, 168);
         txtPassword.Margin = new Padding(0, 2, 0, 4);
         txtPassword.Name = "txtPassword";
-        txtPassword.Font = new Font("Segoe UI", 9.5F);
         txtPassword.Properties.AccessibleName = "Password";
-        txtPassword.Size = new Size(460, 26);
+        txtPassword.Properties.Appearance.Font = new Font("Segoe UI", 9.5F);
+        txtPassword.Properties.Appearance.Options.UseFont = true;
+        txtPassword.Size = new Size(460, 24);
         txtPassword.TabIndex = 4;
         // 
         // lblPin
         // 
         lblPin.Dock = DockStyle.Fill;
-        lblPin.Location = new Point(40, 142);
+        lblPin.Location = new Point(40, 200);
         lblPin.Margin = new Padding(0, 4, 0, 2);
         lblPin.Name = "lblPin";
-        lblPin.Size = new Size(460, 15);
+        lblPin.Size = new Size(460, 13);
         lblPin.TabIndex = 5;
         lblPin.Text = "P&IN";
         // 
         // txtPin
         // 
         txtPin.Dock = DockStyle.Fill;
-        txtPin.Location = new Point(40, 160);
+        txtPin.Location = new Point(40, 217);
         txtPin.Margin = new Padding(0, 2, 0, 4);
         txtPin.Name = "txtPin";
-        txtPin.Font = new Font("Segoe UI", 9.5F);
         txtPin.Properties.AccessibleName = "PIN";
+        txtPin.Properties.Appearance.Font = new Font("Segoe UI", 9.5F);
+        txtPin.Properties.Appearance.Options.UseFont = true;
         txtPin.Properties.MaxLength = 8;
-        txtPin.Size = new Size(460, 26);
+        txtPin.Size = new Size(460, 24);
         txtPin.TabIndex = 6;
         // 
         // chkRememberMe
         // 
         chkRememberMe.Dock = DockStyle.Fill;
-        chkRememberMe.Location = new Point(40, 192);
+        chkRememberMe.Location = new Point(40, 247);
         chkRememberMe.Margin = new Padding(0, 2, 0, 4);
         chkRememberMe.Name = "chkRememberMe";
         chkRememberMe.Properties.Caption = "Remember me";
-        chkRememberMe.Size = new Size(460, 24);
+        chkRememberMe.Size = new Size(460, 20);
         chkRememberMe.TabIndex = 7;
         // 
         // lblLanguage
         // 
         lblLanguage.Dock = DockStyle.Fill;
-        lblLanguage.Location = new Point(40, 222);
+        lblLanguage.Location = new Point(40, 275);
         lblLanguage.Margin = new Padding(0, 4, 0, 2);
         lblLanguage.Name = "lblLanguage";
-        lblLanguage.Size = new Size(460, 15);
+        lblLanguage.Size = new Size(460, 13);
         lblLanguage.TabIndex = 8;
         lblLanguage.Text = "&Language";
         // 
         // cmbLanguage
         // 
         cmbLanguage.Dock = DockStyle.Fill;
-        cmbLanguage.Location = new Point(40, 240);
+        cmbLanguage.Location = new Point(40, 292);
         cmbLanguage.Margin = new Padding(0, 2, 0, 4);
         cmbLanguage.Name = "cmbLanguage";
-        cmbLanguage.Font = new Font("Segoe UI", 9.5F);
         cmbLanguage.Properties.AccessibleName = "Language";
+        cmbLanguage.Properties.Appearance.Font = new Font("Segoe UI", 9.5F);
+        cmbLanguage.Properties.Appearance.Options.UseFont = true;
         cmbLanguage.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
-        cmbLanguage.Size = new Size(460, 26);
+        cmbLanguage.Size = new Size(460, 24);
         cmbLanguage.TabIndex = 9;
         // 
         // lblTheme
         // 
         lblTheme.Dock = DockStyle.Fill;
-        lblTheme.Location = new Point(40, 272);
+        lblTheme.Location = new Point(40, 324);
         lblTheme.Margin = new Padding(0, 4, 0, 2);
         lblTheme.Name = "lblTheme";
-        lblTheme.Size = new Size(460, 15);
+        lblTheme.Size = new Size(460, 13);
         lblTheme.TabIndex = 10;
         lblTheme.Text = "&Theme";
         // 
         // cmbTheme
         // 
         cmbTheme.Dock = DockStyle.Fill;
-        cmbTheme.Location = new Point(40, 290);
+        cmbTheme.Location = new Point(40, 341);
         cmbTheme.Margin = new Padding(0, 2, 0, 4);
         cmbTheme.Name = "cmbTheme";
-        cmbTheme.Font = new Font("Segoe UI", 9.5F);
         cmbTheme.Properties.AccessibleName = "Theme";
+        cmbTheme.Properties.Appearance.Font = new Font("Segoe UI", 9.5F);
+        cmbTheme.Properties.Appearance.Options.UseFont = true;
         cmbTheme.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
-        cmbTheme.Size = new Size(460, 26);
+        cmbTheme.Size = new Size(460, 24);
         cmbTheme.TabIndex = 11;
         cmbTheme.SelectedIndexChanged += CmbTheme_SelectedIndexChanged;
         // 
@@ -386,17 +391,17 @@ partial class LoginForm
         lblError.Appearance.Options.UseTextOptions = true;
         lblError.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
         lblError.Dock = DockStyle.Fill;
-        lblError.Location = new Point(40, 322);
+        lblError.Location = new Point(40, 371);
         lblError.Margin = new Padding(0, 2, 0, 2);
         lblError.Name = "lblError";
-        lblError.Size = new Size(460, 10);
+        lblError.Size = new Size(460, 1);
         lblError.TabIndex = 12;
         lblError.Visible = false;
         // 
         // prgLoading
         // 
         prgLoading.Dock = DockStyle.Fill;
-        prgLoading.Location = new Point(40, 336);
+        prgLoading.Location = new Point(40, 375);
         prgLoading.Margin = new Padding(0, 2, 0, 2);
         prgLoading.Name = "prgLoading";
         prgLoading.Size = new Size(460, 12);
@@ -410,11 +415,11 @@ partial class LoginForm
         lblSelectModule.Appearance.Options.UseFont = true;
         lblSelectModule.Appearance.Options.UseForeColor = true;
         lblSelectModule.Dock = DockStyle.Fill;
-        lblSelectModule.Location = new Point(40, 352);
+        lblSelectModule.Location = new Point(40, 397);
         lblSelectModule.Margin = new Padding(0, 8, 0, 4);
         lblSelectModule.Name = "lblSelectModule";
         lblSelectModule.Padding = new Padding(0, 2, 0, 2);
-        lblSelectModule.Size = new Size(460, 15);
+        lblSelectModule.Size = new Size(460, 19);
         lblSelectModule.TabIndex = 14;
         lblSelectModule.Text = "SELECT MODULE";
         // 
@@ -426,17 +431,16 @@ partial class LoginForm
         tlpModules.Controls.Add(cardPos, 0, 0);
         tlpModules.Controls.Add(cardBackOffice, 1, 0);
         tlpModules.Dock = DockStyle.Fill;
-        tlpModules.Location = new Point(40, 375);
+        tlpModules.Location = new Point(40, 422);
         tlpModules.Margin = new Padding(0, 2, 0, 0);
         tlpModules.Name = "tlpModules";
         tlpModules.RowCount = 1;
         tlpModules.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        tlpModules.Size = new Size(460, 96);
+        tlpModules.Size = new Size(460, 98);
         tlpModules.TabIndex = 15;
         // 
         // cardPos
         // 
-        cardPos.Appearance.BackColor = PosAccentColor;
         cardPos.Appearance.Options.UseBackColor = true;
         cardPos.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
         cardPos.Controls.Add(tlpCardPos);
@@ -445,7 +449,7 @@ partial class LoginForm
         cardPos.Location = new Point(0, 0);
         cardPos.Margin = new Padding(0, 0, 10, 0);
         cardPos.Name = "cardPos";
-        cardPos.Size = new Size(220, 96);
+        cardPos.Size = new Size(220, 98);
         cardPos.TabIndex = 0;
         cardPos.TabStop = true;
         cardPos.KeyDown += Card_KeyDown;
@@ -473,7 +477,7 @@ partial class LoginForm
         tlpCardPos.RowStyles.Add(new RowStyle(SizeType.Percent, 35F));
         tlpCardPos.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
         tlpCardPos.RowStyles.Add(new RowStyle(SizeType.Percent, 40F));
-        tlpCardPos.Size = new Size(220, 96);
+        tlpCardPos.Size = new Size(220, 98);
         tlpCardPos.TabIndex = 0;
         tlpCardPos.Tag = cardPos;
         tlpCardPos.Click += CardPos_Click;
@@ -481,6 +485,52 @@ partial class LoginForm
         tlpCardPos.MouseEnter += Card_MouseEnter;
         tlpCardPos.MouseLeave += Card_MouseLeave;
         tlpCardPos.MouseUp += Card_MouseUp;
+        // 
+        // lblPosIcon
+        // 
+        lblPosIcon.Appearance.Font = new Font("Segoe UI Emoji", 16F);
+        lblPosIcon.Appearance.ForeColor = Color.White;
+        lblPosIcon.Appearance.Options.UseFont = true;
+        lblPosIcon.Appearance.Options.UseForeColor = true;
+        lblPosIcon.Appearance.Options.UseTextOptions = true;
+        lblPosIcon.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
+        lblPosIcon.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        lblPosIcon.Cursor = Cursors.Hand;
+        lblPosIcon.Dock = DockStyle.Fill;
+        lblPosIcon.Location = new Point(3, 3);
+        lblPosIcon.Name = "lblPosIcon";
+        lblPosIcon.Size = new Size(214, 28);
+        lblPosIcon.TabIndex = 0;
+        lblPosIcon.Tag = cardPos;
+        lblPosIcon.Text = "🍴";
+        lblPosIcon.Click += CardPos_Click;
+        lblPosIcon.MouseDown += Card_MouseDown;
+        lblPosIcon.MouseEnter += Card_MouseEnter;
+        lblPosIcon.MouseLeave += Card_MouseLeave;
+        lblPosIcon.MouseUp += Card_MouseUp;
+        // 
+        // lblPosTitle
+        // 
+        lblPosTitle.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+        lblPosTitle.Appearance.ForeColor = Color.White;
+        lblPosTitle.Appearance.Options.UseFont = true;
+        lblPosTitle.Appearance.Options.UseForeColor = true;
+        lblPosTitle.Appearance.Options.UseTextOptions = true;
+        lblPosTitle.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
+        lblPosTitle.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        lblPosTitle.Cursor = Cursors.Hand;
+        lblPosTitle.Dock = DockStyle.Fill;
+        lblPosTitle.Location = new Point(3, 37);
+        lblPosTitle.Name = "lblPosTitle";
+        lblPosTitle.Size = new Size(214, 18);
+        lblPosTitle.TabIndex = 1;
+        lblPosTitle.Tag = cardPos;
+        lblPosTitle.Text = "POS";
+        lblPosTitle.Click += CardPos_Click;
+        lblPosTitle.MouseDown += Card_MouseDown;
+        lblPosTitle.MouseEnter += Card_MouseEnter;
+        lblPosTitle.MouseLeave += Card_MouseLeave;
+        lblPosTitle.MouseUp += Card_MouseUp;
         // 
         // lblPosSubtitle
         // 
@@ -495,10 +545,9 @@ partial class LoginForm
         lblPosSubtitle.AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.None;
         lblPosSubtitle.Cursor = Cursors.Hand;
         lblPosSubtitle.Dock = DockStyle.Fill;
-        lblPosSubtitle.Location = new Point(3, 60);
-        lblPosSubtitle.Margin = new Padding(3);
+        lblPosSubtitle.Location = new Point(3, 61);
         lblPosSubtitle.Name = "lblPosSubtitle";
-        lblPosSubtitle.Size = new Size(214, 33);
+        lblPosSubtitle.Size = new Size(214, 34);
         lblPosSubtitle.TabIndex = 2;
         lblPosSubtitle.Tag = cardPos;
         lblPosSubtitle.Text = "Restaurant Point of Sale";
@@ -508,66 +557,17 @@ partial class LoginForm
         lblPosSubtitle.MouseLeave += Card_MouseLeave;
         lblPosSubtitle.MouseUp += Card_MouseUp;
         // 
-        // lblPosTitle
-        // 
-        lblPosTitle.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        lblPosTitle.Appearance.ForeColor = Color.White;
-        lblPosTitle.Appearance.Options.UseFont = true;
-        lblPosTitle.Appearance.Options.UseForeColor = true;
-        lblPosTitle.Appearance.Options.UseTextOptions = true;
-        lblPosTitle.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        lblPosTitle.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        lblPosTitle.Cursor = Cursors.Hand;
-        lblPosTitle.Dock = DockStyle.Fill;
-        lblPosTitle.Location = new Point(3, 36);
-        lblPosTitle.Margin = new Padding(3);
-        lblPosTitle.Name = "lblPosTitle";
-        lblPosTitle.Size = new Size(214, 18);
-        lblPosTitle.TabIndex = 1;
-        lblPosTitle.Tag = cardPos;
-        lblPosTitle.Text = "POS";
-        lblPosTitle.Click += CardPos_Click;
-        lblPosTitle.MouseDown += Card_MouseDown;
-        lblPosTitle.MouseEnter += Card_MouseEnter;
-        lblPosTitle.MouseLeave += Card_MouseLeave;
-        lblPosTitle.MouseUp += Card_MouseUp;
-        // 
-        // lblPosIcon
-        // 
-        lblPosIcon.Appearance.Font = new Font("Segoe UI Emoji", 16F);
-        lblPosIcon.Appearance.ForeColor = Color.White;
-        lblPosIcon.Appearance.Options.UseFont = true;
-        lblPosIcon.Appearance.Options.UseForeColor = true;
-        lblPosIcon.Appearance.Options.UseTextOptions = true;
-        lblPosIcon.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        lblPosIcon.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        lblPosIcon.Cursor = Cursors.Hand;
-        lblPosIcon.Dock = DockStyle.Fill;
-        lblPosIcon.Location = new Point(3, 3);
-        lblPosIcon.Margin = new Padding(3);
-        lblPosIcon.Name = "lblPosIcon";
-        lblPosIcon.Size = new Size(214, 27);
-        lblPosIcon.TabIndex = 0;
-        lblPosIcon.Tag = cardPos;
-        lblPosIcon.Text = "🍴";
-        lblPosIcon.Click += CardPos_Click;
-        lblPosIcon.MouseDown += Card_MouseDown;
-        lblPosIcon.MouseEnter += Card_MouseEnter;
-        lblPosIcon.MouseLeave += Card_MouseLeave;
-        lblPosIcon.MouseUp += Card_MouseUp;
-        // 
         // cardBackOffice
         // 
-        cardBackOffice.Appearance.BackColor = BackOfficeAccentColor;
         cardBackOffice.Appearance.Options.UseBackColor = true;
         cardBackOffice.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
         cardBackOffice.Controls.Add(tlpCardBackOffice);
         cardBackOffice.Cursor = Cursors.Hand;
         cardBackOffice.Dock = DockStyle.Fill;
-        cardBackOffice.Location = new Point(230, 0);
+        cardBackOffice.Location = new Point(240, 0);
         cardBackOffice.Margin = new Padding(10, 0, 0, 0);
         cardBackOffice.Name = "cardBackOffice";
-        cardBackOffice.Size = new Size(230, 96);
+        cardBackOffice.Size = new Size(220, 98);
         cardBackOffice.TabIndex = 1;
         cardBackOffice.TabStop = true;
         cardBackOffice.KeyDown += Card_KeyDown;
@@ -595,7 +595,7 @@ partial class LoginForm
         tlpCardBackOffice.RowStyles.Add(new RowStyle(SizeType.Percent, 35F));
         tlpCardBackOffice.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
         tlpCardBackOffice.RowStyles.Add(new RowStyle(SizeType.Percent, 40F));
-        tlpCardBackOffice.Size = new Size(230, 96);
+        tlpCardBackOffice.Size = new Size(220, 98);
         tlpCardBackOffice.TabIndex = 0;
         tlpCardBackOffice.Tag = cardBackOffice;
         tlpCardBackOffice.Click += CardBackOffice_Click;
@@ -603,6 +603,52 @@ partial class LoginForm
         tlpCardBackOffice.MouseEnter += Card_MouseEnter;
         tlpCardBackOffice.MouseLeave += Card_MouseLeave;
         tlpCardBackOffice.MouseUp += Card_MouseUp;
+        // 
+        // lblBackOfficeIcon
+        // 
+        lblBackOfficeIcon.Appearance.Font = new Font("Segoe UI Emoji", 16F);
+        lblBackOfficeIcon.Appearance.ForeColor = Color.White;
+        lblBackOfficeIcon.Appearance.Options.UseFont = true;
+        lblBackOfficeIcon.Appearance.Options.UseForeColor = true;
+        lblBackOfficeIcon.Appearance.Options.UseTextOptions = true;
+        lblBackOfficeIcon.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
+        lblBackOfficeIcon.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        lblBackOfficeIcon.Cursor = Cursors.Hand;
+        lblBackOfficeIcon.Dock = DockStyle.Fill;
+        lblBackOfficeIcon.Location = new Point(3, 3);
+        lblBackOfficeIcon.Name = "lblBackOfficeIcon";
+        lblBackOfficeIcon.Size = new Size(214, 28);
+        lblBackOfficeIcon.TabIndex = 0;
+        lblBackOfficeIcon.Tag = cardBackOffice;
+        lblBackOfficeIcon.Text = "🏢";
+        lblBackOfficeIcon.Click += CardBackOffice_Click;
+        lblBackOfficeIcon.MouseDown += Card_MouseDown;
+        lblBackOfficeIcon.MouseEnter += Card_MouseEnter;
+        lblBackOfficeIcon.MouseLeave += Card_MouseLeave;
+        lblBackOfficeIcon.MouseUp += Card_MouseUp;
+        // 
+        // lblBackOfficeTitle
+        // 
+        lblBackOfficeTitle.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+        lblBackOfficeTitle.Appearance.ForeColor = Color.White;
+        lblBackOfficeTitle.Appearance.Options.UseFont = true;
+        lblBackOfficeTitle.Appearance.Options.UseForeColor = true;
+        lblBackOfficeTitle.Appearance.Options.UseTextOptions = true;
+        lblBackOfficeTitle.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
+        lblBackOfficeTitle.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        lblBackOfficeTitle.Cursor = Cursors.Hand;
+        lblBackOfficeTitle.Dock = DockStyle.Fill;
+        lblBackOfficeTitle.Location = new Point(3, 37);
+        lblBackOfficeTitle.Name = "lblBackOfficeTitle";
+        lblBackOfficeTitle.Size = new Size(214, 18);
+        lblBackOfficeTitle.TabIndex = 1;
+        lblBackOfficeTitle.Tag = cardBackOffice;
+        lblBackOfficeTitle.Text = "BACK OFFICE";
+        lblBackOfficeTitle.Click += CardBackOffice_Click;
+        lblBackOfficeTitle.MouseDown += Card_MouseDown;
+        lblBackOfficeTitle.MouseEnter += Card_MouseEnter;
+        lblBackOfficeTitle.MouseLeave += Card_MouseLeave;
+        lblBackOfficeTitle.MouseUp += Card_MouseUp;
         // 
         // lblBackOfficeSubtitle
         // 
@@ -617,10 +663,9 @@ partial class LoginForm
         lblBackOfficeSubtitle.AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.None;
         lblBackOfficeSubtitle.Cursor = Cursors.Hand;
         lblBackOfficeSubtitle.Dock = DockStyle.Fill;
-        lblBackOfficeSubtitle.Location = new Point(3, 60);
-        lblBackOfficeSubtitle.Margin = new Padding(3);
+        lblBackOfficeSubtitle.Location = new Point(3, 61);
         lblBackOfficeSubtitle.Name = "lblBackOfficeSubtitle";
-        lblBackOfficeSubtitle.Size = new Size(224, 33);
+        lblBackOfficeSubtitle.Size = new Size(214, 34);
         lblBackOfficeSubtitle.TabIndex = 2;
         lblBackOfficeSubtitle.Tag = cardBackOffice;
         lblBackOfficeSubtitle.Text = "Administration, Inventory, Reports";
@@ -630,59 +675,11 @@ partial class LoginForm
         lblBackOfficeSubtitle.MouseLeave += Card_MouseLeave;
         lblBackOfficeSubtitle.MouseUp += Card_MouseUp;
         // 
-        // lblBackOfficeTitle
-        // 
-        lblBackOfficeTitle.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        lblBackOfficeTitle.Appearance.ForeColor = Color.White;
-        lblBackOfficeTitle.Appearance.Options.UseFont = true;
-        lblBackOfficeTitle.Appearance.Options.UseForeColor = true;
-        lblBackOfficeTitle.Appearance.Options.UseTextOptions = true;
-        lblBackOfficeTitle.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        lblBackOfficeTitle.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        lblBackOfficeTitle.Cursor = Cursors.Hand;
-        lblBackOfficeTitle.Dock = DockStyle.Fill;
-        lblBackOfficeTitle.Location = new Point(3, 36);
-        lblBackOfficeTitle.Margin = new Padding(3);
-        lblBackOfficeTitle.Name = "lblBackOfficeTitle";
-        lblBackOfficeTitle.Size = new Size(224, 18);
-        lblBackOfficeTitle.TabIndex = 1;
-        lblBackOfficeTitle.Tag = cardBackOffice;
-        lblBackOfficeTitle.Text = "BACK OFFICE";
-        lblBackOfficeTitle.Click += CardBackOffice_Click;
-        lblBackOfficeTitle.MouseDown += Card_MouseDown;
-        lblBackOfficeTitle.MouseEnter += Card_MouseEnter;
-        lblBackOfficeTitle.MouseLeave += Card_MouseLeave;
-        lblBackOfficeTitle.MouseUp += Card_MouseUp;
-        // 
-        // lblBackOfficeIcon
-        // 
-        lblBackOfficeIcon.Appearance.Font = new Font("Segoe UI Emoji", 16F);
-        lblBackOfficeIcon.Appearance.ForeColor = Color.White;
-        lblBackOfficeIcon.Appearance.Options.UseFont = true;
-        lblBackOfficeIcon.Appearance.Options.UseForeColor = true;
-        lblBackOfficeIcon.Appearance.Options.UseTextOptions = true;
-        lblBackOfficeIcon.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        lblBackOfficeIcon.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        lblBackOfficeIcon.Cursor = Cursors.Hand;
-        lblBackOfficeIcon.Dock = DockStyle.Fill;
-        lblBackOfficeIcon.Location = new Point(3, 3);
-        lblBackOfficeIcon.Margin = new Padding(3);
-        lblBackOfficeIcon.Name = "lblBackOfficeIcon";
-        lblBackOfficeIcon.Size = new Size(224, 27);
-        lblBackOfficeIcon.TabIndex = 0;
-        lblBackOfficeIcon.Tag = cardBackOffice;
-        lblBackOfficeIcon.Text = "🏢";
-        lblBackOfficeIcon.Click += CardBackOffice_Click;
-        lblBackOfficeIcon.MouseDown += Card_MouseDown;
-        lblBackOfficeIcon.MouseEnter += Card_MouseEnter;
-        lblBackOfficeIcon.MouseLeave += Card_MouseLeave;
-        lblBackOfficeIcon.MouseUp += Card_MouseUp;
-        // 
         // btnCancelHidden
         // 
         btnCancelHidden.DialogResult = DialogResult.Cancel;
         btnCancelHidden.Location = new Point(0, 0);
-        btnCancelHidden.Margin = new Padding(8, 8, 8, 8);
+        btnCancelHidden.Margin = new Padding(8);
         btnCancelHidden.Name = "btnCancelHidden";
         btnCancelHidden.Size = new Size(188, 58);
         btnCancelHidden.TabIndex = 16;
@@ -692,6 +689,8 @@ partial class LoginForm
         // 
         // LoginForm
         // 
+        AutoScaleDimensions = new SizeF(96F, 96F);
+        AutoScaleMode = AutoScaleMode.Dpi;
         CancelButton = btnCancelHidden;
         ClientSize = new Size(800, 580);
         Controls.Add(pnlForm);
@@ -703,9 +702,6 @@ partial class LoginForm
         StartPosition = FormStartPosition.CenterScreen;
         Text = "Sign in - Clovent Business Operating System";
         Load += LoginForm_Load;
-        // Enable DPI scaling
-        this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
-        this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
         ((System.ComponentModel.ISupportInitialize)pnlBranding).EndInit();
         pnlBranding.ResumeLayout(false);
         tlpBranding.ResumeLayout(false);
@@ -724,12 +720,10 @@ partial class LoginForm
         tlpModules.ResumeLayout(false);
         ((System.ComponentModel.ISupportInitialize)cardPos).EndInit();
         cardPos.ResumeLayout(false);
-        cardPos.PerformLayout();
         tlpCardPos.ResumeLayout(false);
         tlpCardPos.PerformLayout();
         ((System.ComponentModel.ISupportInitialize)cardBackOffice).EndInit();
         cardBackOffice.ResumeLayout(false);
-        cardBackOffice.PerformLayout();
         tlpCardBackOffice.ResumeLayout(false);
         tlpCardBackOffice.PerformLayout();
         ResumeLayout(false);
