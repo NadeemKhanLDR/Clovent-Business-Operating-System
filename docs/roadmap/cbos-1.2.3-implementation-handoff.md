@@ -11,6 +11,22 @@
 
 ---
 
+## Product dialog workstation verification — 5 December 2026
+
+The Product dialog changes are in the main checkout at `f533b13` with working-tree edits. At the workstation's 250% scale, the old dialog could fit a 70-pixel DevExpress editor into a 58-pixel row. The revised dialog measures the editors after the skin, display scaling, and stored window size are applied. It expands field rows individually and reserves space for the checkbox and button footer. The main solution DLL passed isolated WXI render checks for Edit and New at 100% and 250%. The compatibility DLL passed both modes in the isolated 250% checks. The four focused Desktop layout tests passed again. Screenshots and measurements are in `outputs/CBOS-Product-Layout-Verification.md` in the Codex session workspace.
+
+The open compatibility process (PID `26952`) loaded `Clovent.Desktop.dll` with SHA-256 `F53FD72FE43406B5A13E1E35CAF4D8A8155C60D9A934F30C39C0590C48784300`. SQL Server reported its session in `localhost/Clovent_BusinessOperatingSystem`. The application log recorded successful Back Office initialization on 5 December at 14:06:36 local time. This compatibility build contains the main-checkout Product dialog change and supports the migrations recorded in the workstation catalog.
+
+The executable is `C:/Users/NexGen/Documents/Codex/2026-12-02/help-me-prepare-clovent-business-operating/work/cbos-exact-settlement/src/Clovent.Desktop/bin/Release/net10.0-windows/win-x64/Clovent.Desktop.exe`. The existing `Clovent.lnk` taskbar shortcut file already targets this executable with no arguments. The attended Products check is open at both scales. Windows automation returned a window ownership error for handle `33951190`, resolving it to a retired temporary executable alias. No products were saved. After checking both dialogs in Back Office, close the app and click the existing pin. Confirm sign-in opens, then compare the newly loaded DLL hash and SQL session catalog. Taskbar launch verification remains open.
+
+### TASK-07 — Drain started outbox handlers on cancellation
+
+The main checkout already starts the outbox with the host. The new regression reproduced a separate shutdown issue: with four handlers occupied and a fifth job waiting for a slot, cancellation completed the batch before the four started handlers finished. The batch now awaits started tasks before releasing the concurrency limiter, including when it is canceled while waiting for a slot. The fifth handler did not start during the regression. The change and its regression are in the main working tree.
+
+The canonical Debug and Release builds each reported zero warnings and zero errors. All eight focused Desktop tests passed, covering outbox registration, startup, shutdown and batch cancellation as well as four Product layout cases. The outbox lifecycle tests used an in-memory repository fake. All nine Restaurant outbox atomicity and recovery tests also passed on their disposable SQLite fixture. The broader Desktop suite reported 924 passed, 7 skipped and 11 failures in release and commissioning checks that require the absent compiled provisioner and `Tools/ReleaseGuard` scripts. By final status, Git showed 282 tracked deletions under `Tools/` outside this change. The next attended checks are the Product dialogs and pin launch, followed by TASK-08's isolated Desktop replay walkthrough.
+
+---
+
 ## Main repository layout and verification — 3 December 2026
 
 The layout change is commit `b805495` on `fix/refund-allocation-and-ui-acceptance`. The canonical solution is `D:/CBOS/Repository/solution/Clovent.BusinessOperatingSystem.slnx`. The solution still contains 42 projects, including 21 test projects under `tests/`. Application projects remain in `src/`. Project documentation, backlog, and historical reports are under `docs/`. Open the existing Obsidian vault from `obsidian/`. Its notes, templates, images, settings and local workspace were moved together. The installer scripts, templates and provisioner source are under `installer/`. The separate CLI and vendor solutions remain under `Tools/`.

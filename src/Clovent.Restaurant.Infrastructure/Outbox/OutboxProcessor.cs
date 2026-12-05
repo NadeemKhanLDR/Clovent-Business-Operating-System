@@ -133,31 +133,37 @@ public sealed class OutboxProcessor : IOutboxProcessor, IHostedService, IDisposa
         using var concurrencyLimiter = new SemaphoreSlim(_maxConcurrency, _maxConcurrency);
         var tasks = new List<Task>();
 
-        foreach (var claimedMessage in messages)
+        try
         {
-            await concurrencyLimiter.WaitAsync(cancellationToken).ConfigureAwait(false);
-
-            tasks.Add(Task.Run(async () =>
+            foreach (var claimedMessage in messages)
             {
-                try
-                {
-                    using var messageScope = _scopeFactory.CreateScope();
-                    var repository = messageScope.ServiceProvider.GetRequiredService<IOutboxRepository>();
-                    var message = await repository.GetByIdAsync(claimedMessage.Id, cancellationToken).ConfigureAwait(false) ?? claimedMessage;
-                    var handlers = messageScope.ServiceProvider
-                        .GetServices<IOutboxMessageHandler>()
-                        .ToDictionary(h => h.MessageType, h => h, StringComparer.OrdinalIgnoreCase);
+                await concurrencyLimiter.WaitAsync(cancellationToken).ConfigureAwait(false);
 
-                    await ProcessSingleMessageAsync(message, handlers, repository, cancellationToken).ConfigureAwait(false);
-                }
-                finally
+                tasks.Add(Task.Run(async () =>
                 {
-                    concurrencyLimiter.Release();
-                }
-            }, CancellationToken.None));
+                    try
+                    {
+                        using var messageScope = _scopeFactory.CreateScope();
+                        var repository = messageScope.ServiceProvider.GetRequiredService<IOutboxRepository>();
+                        var message = await repository.GetByIdAsync(claimedMessage.Id, cancellationToken).ConfigureAwait(false) ?? claimedMessage;
+                        var handlers = messageScope.ServiceProvider
+                            .GetServices<IOutboxMessageHandler>()
+                            .ToDictionary(h => h.MessageType, h => h, StringComparer.OrdinalIgnoreCase);
+
+                        await ProcessSingleMessageAsync(message, handlers, repository, cancellationToken).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        concurrencyLimiter.Release();
+                    }
+                }, CancellationToken.None));
+            }
         }
-
-        await Task.WhenAll(tasks).ConfigureAwait(false);
+        finally
+        {
+            // Cancellation can interrupt the next slot wait while handlers are still running.
+            await Task.WhenAll(tasks).ConfigureAwait(false);
+        }
         BatchCompleted?.Invoke(this, messages.Count);
         return messages.Count;
     }

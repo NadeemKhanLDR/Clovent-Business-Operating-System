@@ -50,90 +50,96 @@ partial class ProductEditForm
         SuspendLayout();
         _contentPanel.SuspendLayout();
         _contentPanel.RowCount = 8;
-        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
+        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
         _contentPanel.Controls.Add(label1, 0, 0);
         _contentPanel.Controls.Add(_nameEdit, 1, 0);
         // label1
         label1.AutoSize = true;
-        label1.Dock = System.Windows.Forms.DockStyle.Left;
+        label1.Anchor = System.Windows.Forms.AnchorStyles.Left;
+        label1.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
         label1.Text = "Name:";
         label1.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-        label1.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
         // _nameEdit
-        _nameEdit.Dock = System.Windows.Forms.DockStyle.Top;
+        _nameEdit.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+        _nameEdit.Margin = new System.Windows.Forms.Padding(0, 4, 0, 4);
         _contentPanel.Controls.Add(label2, 0, 1);
         _contentPanel.Controls.Add(_skuEdit, 1, 1);
         // label2
         label2.AutoSize = true;
-        label2.Dock = System.Windows.Forms.DockStyle.Left;
+        label2.Anchor = System.Windows.Forms.AnchorStyles.Left;
+        label2.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
         label2.Text = "SKU:";
         label2.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-        label2.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
         // _skuEdit
-        _skuEdit.Dock = System.Windows.Forms.DockStyle.Top;
+        _skuEdit.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+        _skuEdit.Margin = new System.Windows.Forms.Padding(0, 4, 0, 4);
         _contentPanel.Controls.Add(label3, 0, 2);
         _contentPanel.Controls.Add(_categoryCombo, 1, 2);
         // label3
         label3.AutoSize = true;
-        label3.Dock = System.Windows.Forms.DockStyle.Left;
+        label3.Anchor = System.Windows.Forms.AnchorStyles.Left;
+        label3.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
         label3.Text = "Category:";
         label3.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-        label3.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
         // _categoryCombo
-        _categoryCombo.Dock = System.Windows.Forms.DockStyle.Top;
+        _categoryCombo.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+        _categoryCombo.Margin = new System.Windows.Forms.Padding(0, 4, 0, 4);
         _contentPanel.Controls.Add(label4, 0, 3);
         _contentPanel.Controls.Add(_groupCombo, 1, 3);
         // label4
         label4.AutoSize = true;
-        label4.Dock = System.Windows.Forms.DockStyle.Left;
+        label4.Anchor = System.Windows.Forms.AnchorStyles.Left;
+        label4.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
         label4.Text = "Group:";
         label4.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-        label4.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
         // _groupCombo
-        _groupCombo.Dock = System.Windows.Forms.DockStyle.Top;
+        _groupCombo.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+        _groupCombo.Margin = new System.Windows.Forms.Padding(0, 4, 0, 4);
         _contentPanel.Controls.Add(label5, 0, 4);
         _contentPanel.Controls.Add(_brandCombo, 1, 4);
         // label5
         label5.AutoSize = true;
-        label5.Dock = System.Windows.Forms.DockStyle.Left;
+        label5.Anchor = System.Windows.Forms.AnchorStyles.Left;
+        label5.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
         label5.Text = "Brand:";
         label5.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-        label5.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
         // _brandCombo
-        _brandCombo.Dock = System.Windows.Forms.DockStyle.Top;
+        _brandCombo.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+        _brandCombo.Margin = new System.Windows.Forms.Padding(0, 4, 0, 4);
         _contentPanel.Controls.Add(label6, 0, 5);
         _contentPanel.Controls.Add(_unitCombo, 1, 5);
         // label6
         label6.AutoSize = true;
-        label6.Dock = System.Windows.Forms.DockStyle.Left;
+        label6.Anchor = System.Windows.Forms.AnchorStyles.Left;
+        label6.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
         label6.Text = "Base Unit:";
         label6.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-        label6.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
         // _unitCombo
-        _unitCombo.Dock = System.Windows.Forms.DockStyle.Top;
+        _unitCombo.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+        _unitCombo.Margin = new System.Windows.Forms.Padding(0, 4, 0, 4);
         _contentPanel.Controls.Add(label7, 0, 6);
         _contentPanel.Controls.Add(_taxRateEdit, 1, 6);
         // label7
         label7.AutoSize = true;
-        label7.Dock = System.Windows.Forms.DockStyle.Left;
+        label7.Anchor = System.Windows.Forms.AnchorStyles.Left;
+        label7.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
         label7.Text = "Tax Rate (%):";
         label7.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-        label7.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
         // _taxRateEdit
-        _taxRateEdit.Dock = System.Windows.Forms.DockStyle.Top;
+        _taxRateEdit.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+        _taxRateEdit.Margin = new System.Windows.Forms.Padding(0, 4, 0, 4);
         _contentPanel.Controls.Add(_taxInclusiveEdit, 0, 7);
         _contentPanel.SetColumnSpan(_taxInclusiveEdit, 2);
         // _taxInclusiveEdit
-        _taxInclusiveEdit.Dock = System.Windows.Forms.DockStyle.Top;
-        _contentPanel.ResumeLayout(false);
-        _contentPanel.PerformLayout();
+        _taxInclusiveEdit.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+        _taxInclusiveEdit.Margin = new System.Windows.Forms.Padding(0, 4, 0, 4);
         //
         // _nameEdit
         //
@@ -189,6 +195,8 @@ partial class ProductEditForm
         ((System.ComponentModel.ISupportInitialize)_unitCombo.Properties).EndInit();
         ((System.ComponentModel.ISupportInitialize)_taxRateEdit.Properties).EndInit();
         ((System.ComponentModel.ISupportInitialize)_taxInclusiveEdit.Properties).EndInit();
+        _contentPanel.ResumeLayout(false);
+        _contentPanel.PerformLayout();
         ResumeLayout(false);
     }
 

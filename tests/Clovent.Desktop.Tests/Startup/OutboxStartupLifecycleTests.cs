@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -25,7 +26,9 @@ public sealed class OutboxStartupLifecycleTests
 {
     private sealed class TestOutboxRepository : IOutboxRepository
     {
-        private readonly Dictionary<OutboxMessageId, OutboxMessage> _store = [];
+        private readonly ConcurrentDictionary<OutboxMessageId, OutboxMessage> _store = new();
+
+        public IReadOnlyList<OutboxMessage> ClaimedMessages { get; init; } = [];
 
         public Task AddAsync(OutboxMessage message, CancellationToken cancellationToken = default)
         {
@@ -46,7 +49,7 @@ public sealed class OutboxStartupLifecycleTests
             Task.FromResult(_store.Values.FirstOrDefault(m => m.IdempotencyKey == idempotencyKey));
 
         public Task<IReadOnlyList<OutboxMessage>> ClaimMessagesAsync(int batchSize, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<OutboxMessage>>([]);
+            Task.FromResult(ClaimedMessages);
 
         public Task UpdateAsync(OutboxMessage message, CancellationToken cancellationToken = default)
         {
@@ -121,5 +124,64 @@ public sealed class OutboxStartupLifecycleTests
         var completed = await Task.WhenAny(stopTask, Task.Delay(TimeSpan.FromSeconds(6))) == stopTask;
         Assert.True(completed, "Host shutdown must complete gracefully within deadline without deadlock.");
         Assert.False(outboxProcessor.IsRunning, "OutboxProcessor must report IsRunning = false after shutdown.");
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_CancellationWaitsForStartedHandlers()
+    {
+        var repository = new TestOutboxRepository
+        {
+            ClaimedMessages = Enumerable.Range(1, 5)
+                .Select(i => OutboxMessage.Create("LifecycleTest", "Order", $"order-{i}", $"correlation-{i}", "{}"))
+                .ToArray()
+        };
+        var handler = new BlockingOutboxHandler();
+        using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IOutboxRepository>(repository)
+            .AddSingleton<IOutboxMessageHandler>(handler)
+            .BuildServiceProvider();
+        using var processor = new OutboxProcessor(
+            services.GetRequiredService<IServiceScopeFactory>(),
+            services.GetRequiredService<ILogger<OutboxProcessor>>());
+        using var cancellation = new CancellationTokenSource();
+        var batch = processor.ProcessBatchAsync(cancellation.Token);
+
+        try
+        {
+            await handler.FirstFourStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            cancellation.Cancel();
+            var deadline = Task.Delay(TimeSpan.FromMilliseconds(300));
+            Assert.Same(deadline, await Task.WhenAny(batch, deadline));
+        }
+        finally
+        {
+            handler.AllowCompletion.TrySetResult();
+            await handler.FirstFourFinished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => batch.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(4, handler.StartedCount);
+    }
+
+    private sealed class BlockingOutboxHandler : IOutboxMessageHandler
+    {
+        private int _started;
+        private int _finished;
+
+        public string MessageType => "LifecycleTest";
+        public int StartedCount => Volatile.Read(ref _started);
+        public TaskCompletionSource FirstFourStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource FirstFourFinished { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource AllowCompletion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task HandleAsync(OutboxMessage message, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _started) == 4)
+                FirstFourStarted.TrySetResult();
+            await AllowCompletion.Task;
+            if (Interlocked.Increment(ref _finished) == 4)
+                FirstFourFinished.TrySetResult();
+        }
     }
 }

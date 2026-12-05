@@ -89,6 +89,43 @@ public sealed partial class ProductEditForm : MasterDataEditFormBase
         ComboBoxBinder.SelectById(_unitCombo, _unitsByDisplay, baseUnitOfMeasureId);
     }
 
+    /// <inheritdoc/>
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+
+        if (Clovent.Desktop.Forms.Base.DesignModeHelper.IsInDesignMode)
+            return;
+
+        // DevExpress can settle on a taller editor height after the window
+        // gets its real DPI and skin. Measure then, after persisted placement
+        // has been restored, so it cannot shrink the content below this floor.
+        // Give each AutoSize row a minimum through its WinForms label, since
+        // the editor's constrained layout measurement can be smaller than
+        // the height at which the skin actually renders it.
+        for (var row = 0; row < _contentPanel.RowCount; row++)
+        {
+            if (_contentPanel.GetControlFromPosition(0, row) is not Label label ||
+                _contentPanel.GetControlFromPosition(1, row) is not Control editor)
+                continue;
+
+            label.MinimumSize = new Size(label.MinimumSize.Width,
+                editor.PreferredSize.Height + editor.Margin.Vertical);
+        }
+
+        var fieldsHeight = _contentPanel.Controls.Cast<Control>()
+            .GroupBy(_contentPanel.GetRow)
+            .Sum(row => row.Max(field => field.PreferredSize.Height + field.Margin.Vertical));
+        var clientHeight = fieldsHeight + _contentPanel.Padding.Vertical + DialogButtonPanel.Height;
+        var windowHeight = clientHeight + Height - ClientSize.Height;
+
+        MinimumSize = new Size(MinimumSize.Width, Math.Max(MinimumSize.Height, windowHeight));
+        if (ClientSize.Height < clientHeight)
+            ClientSize = new Size(ClientSize.Width, clientHeight);
+
+        _contentPanel.PerformLayout();
+    }
+
     /// <summary>The entered product name.</summary>
     public string NameValue => _nameEdit.Text.Trim();
 
