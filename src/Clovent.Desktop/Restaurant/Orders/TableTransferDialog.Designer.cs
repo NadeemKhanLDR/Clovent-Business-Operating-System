@@ -30,29 +30,28 @@ partial class TableTransferDialog
         _tableCombo = new ComboBoxEdit();
         ((System.ComponentModel.ISupportInitialize)_tableCombo.Properties).BeginInit();
         SuspendLayout();
-        _contentPanel.SuspendLayout();
-        _contentPanel.RowCount = 1;
-        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        _contentPanel.Controls.Add(label1, 0, 0);
-        _contentPanel.Controls.Add(_tableCombo, 1, 0);
-        //
+        // 
         // label1
-        //
-        label1.AutoSize = true;
-        label1.Dock = System.Windows.Forms.DockStyle.Left;
+        // 
+        label1.Dock = DockStyle.Left;
+        label1.Location = new Point(15, 15);
+        label1.Name = "label1";
+        label1.Padding = new Padding(0, 4, 0, 4);
+        label1.Size = new Size(54, 21);
+        label1.TabIndex = 0;
         label1.Text = "New Table:";
-        label1.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
-        //
+        // 
         // _tableCombo
-        //
-        _tableCombo.Dock = System.Windows.Forms.DockStyle.Top;
-        _tableCombo.Width = 260;
-        _contentPanel.ResumeLayout(false);
-        _contentPanel.PerformLayout();
-        //
+        // 
+        _tableCombo.Dock = DockStyle.Top;
+        _tableCombo.Location = new Point(75, 15);
+        _tableCombo.Name = "_tableCombo";
+        _tableCombo.Size = new Size(390, 20);
+        _tableCombo.TabIndex = 1;
+        // 
         // TableTransferDialog
-        //
-        ClientSize = new System.Drawing.Size(480, 200);
+        // 
+        ClientSize = new Size(480, 200);
         Name = "TableTransferDialog";
         ((System.ComponentModel.ISupportInitialize)_tableCombo.Properties).EndInit();
         ResumeLayout(false);

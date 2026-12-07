@@ -8,6 +8,7 @@ using Clovent.Restaurant.Orders;
 using Clovent.Restaurant.PaymentMethods;
 using Clovent.Restaurant.Payments;
 using Clovent.Restaurant.Shifts;
+using Clovent.Restaurant.Application.Security;
 using MediatR;
 
 namespace Clovent.Restaurant.Application.Customers.Commands;
@@ -18,7 +19,8 @@ public sealed record BulkCustomerPaymentItem(
     decimal Amount,
     string PaymentMethodName,
     string? Reference = null,
-    string? Notes = null);
+    string? Notes = null,
+    Guid? CollectionAttemptId = null);
 
 /// <summary>Batch command to record multiple customer collections atomically.</summary>
 public sealed record RecordBulkCustomerPaymentsCommand(
@@ -42,7 +44,9 @@ public sealed class RecordBulkCustomerPaymentsCommandHandler(
     IOrderRepository orderRepository,
     IPaymentRepository paymentRepository,
     IPaymentMethodRepository paymentMethodRepository,
-    ICustomerPaymentAllocationRepository allocationRepository)
+    ICustomerPaymentAllocationRepository allocationRepository,
+    IShiftRepository? shiftRepository = null,
+    IFinancialCompanyScope? companyScope = null)
     : IRequestHandler<RecordBulkCustomerPaymentsCommand, BulkCustomerPaymentBatchResult>
 {
     /// <inheritdoc/>
@@ -72,6 +76,9 @@ public sealed class RecordBulkCustomerPaymentsCommandHandler(
                 throw new ArgumentException("Payment method is required for every row.", nameof(item.PaymentMethodName));
             }
 
+            if (companyScope is not null)
+                await companyScope.AuthorizeCollectionAsync(item.CustomerId, request.ShiftId, cancellationToken);
+
             var cust = await customerRepository.GetByIdAsync(new CustomerId(item.CustomerId), cancellationToken);
             if (cust == null)
             {
@@ -94,7 +101,9 @@ public sealed class RecordBulkCustomerPaymentsCommandHandler(
             orderRepository,
             paymentRepository,
             paymentMethodRepository,
-            allocationRepository);
+            allocationRepository,
+            shiftRepository,
+            companyScope);
 
         var results = new List<CustomerPaymentResult>();
         decimal totalReceived = 0m;
@@ -118,7 +127,8 @@ public sealed class RecordBulkCustomerPaymentsCommandHandler(
                 item.PaymentMethodName,
                 refVal,
                 combinedNotes,
-                request.ShiftId), cancellationToken);
+                request.ShiftId,
+                item.CollectionAttemptId), cancellationToken);
 
             results.Add(res);
             totalReceived += res.PaymentReceived;

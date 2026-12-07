@@ -2,12 +2,35 @@ using Clovent.Desktop.Commissioning.Database;
 using Clovent.Desktop.Configuration;
 using Clovent.Desktop.Tests.TestSupport;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Clovent.Desktop.Tests.Commissioning;
 
 public sealed class DatabaseBackupAndRestoreTests
 {
+    [Fact]
+    public async Task ScheduledBackup_StopDuringInitialDelay_CompletesNormally()
+    {
+        using var configuration = new ConfigurationRoot([]);
+        using var service = new ScheduledBackupHostedService(
+            new DatabaseBackupService(historyStore: new BackupHistoryStore(
+                Path.Combine(Path.GetTempPath(), $"cbos-scheduled-backup-{Guid.NewGuid():N}.json"))),
+            configuration,
+            NullLogger<ScheduledBackupHostedService>.Instance);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        await service.StartAsync(CancellationToken.None);
+        var execution = Assert.IsAssignableFrom<Task>(service.ExecuteTask);
+        Assert.False(execution.IsCompleted);
+
+        await service.StopAsync(timeout.Token);
+
+        await execution.WaitAsync(timeout.Token);
+        Assert.Equal(TaskStatus.RanToCompletion, execution.Status);
+    }
+
     [Fact]
     public void BackupHistoryStore_RecordAndLoad_PersistsSortedAndReturnsLastSuccessful()
     {

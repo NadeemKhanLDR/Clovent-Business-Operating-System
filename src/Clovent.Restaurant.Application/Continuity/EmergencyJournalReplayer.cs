@@ -30,6 +30,7 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
     private readonly IOutboxProcessor? _outboxProcessor;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ILogger<EmergencyJournalReplayer>? _logger;
+    private readonly IContinuityReplayScopeValidator? _replayScope;
 
     /// <summary>Initializes a new instance of <see cref="EmergencyJournalReplayer"/>.</summary>
     public EmergencyJournalReplayer(
@@ -41,7 +42,8 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
         IUnitOfWork unitOfWork,
         IOutboxRepository? outboxRepository = null,
         IOutboxProcessor? outboxProcessor = null,
-        ILogger<EmergencyJournalReplayer>? logger = null)
+        ILogger<EmergencyJournalReplayer>? logger = null,
+        IContinuityReplayScopeValidator? replayScope = null)
     {
         _journalStore = journalStore;
         _orderRepository = orderRepository;
@@ -52,6 +54,7 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
         _outboxRepository = outboxRepository;
         _outboxProcessor = outboxProcessor;
         _logger = logger;
+        _replayScope = replayScope;
     }
 
     /// <inheritdoc />
@@ -81,6 +84,7 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
 
         foreach (var tx in pending)
         {
+            var scopeAuthorized = false;
             var idempotencyKey = $"emergency:{tx.TransactionId}";
             try
             {
@@ -95,10 +99,15 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                     continue;
                 }
 
+                if (_replayScope is not null)
+                    await _replayScope.ValidateAsync(tx.WarehouseId, tx.BranchId, cancellationToken).ConfigureAwait(false);
+                scopeAuthorized = true;
+
                 // Step 2: Idempotency check against existing payments
                 var existingPayment = await _paymentRepository.GetByIdempotencyKeyAsync(idempotencyKey, cancellationToken).ConfigureAwait(false);
                 if (existingPayment != null)
                 {
+                    await ValidateDuplicateOwnershipAsync(existingPayment, tx, cancellationToken).ConfigureAwait(false);
                     tx.ReconciliationStatus = ReconciliationStatus.DuplicateIgnored;
                     tx.ReconciliationDetails = $"Transaction already exists in primary database as Payment {existingPayment.Id.Value}.";
                     tx.ReconciledAtUtc = DateTimeOffset.UtcNow;
@@ -239,11 +248,13 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                         order.Id.Value,
                         order.OrderNumber.Value,
                         tx.WarehouseId,
-                        tx.OrderSnapshot.Lines.Select(l => new Clovent.Restaurant.Application.Outbox.Dtos.InventoryPostingLineItem(
-                            l.ProductVariantId,
-                            l.Sku,
-                            l.Name,
-                            l.Quantity)).ToList()));
+                        tx.OrderSnapshot.Lines
+                            .Where(l => !string.Equals(l.ItemType, "Service", StringComparison.OrdinalIgnoreCase))
+                            .Select(l => new Clovent.Restaurant.Application.Outbox.Dtos.InventoryPostingLineItem(
+                                l.ProductVariantId,
+                                l.Sku,
+                                l.Name,
+                                l.Quantity)).ToList()));
                     await _outboxRepository.AddAsync(OutboxMessage.Create(
                         OutboxMessageType.InventoryPosting,
                         "Order",
@@ -301,6 +312,12 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                 }
 
                 // Step 7: Commit primary DB transaction
+                if (_replayScope is not null)
+                {
+                    scopeAuthorized = false;
+                    await _replayScope.ValidateAsync(tx.WarehouseId, tx.BranchId, cancellationToken).ConfigureAwait(false);
+                    scopeAuthorized = true;
+                }
                 await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
                 // Step 8: Update local journal record
@@ -314,14 +331,25 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                 _logger?.LogInformation("Successfully replayed emergency transaction {TransactionId} as Order {OrderNumber}",
                     tx.TransactionId, order.OrderNumber.Value);
             }
+            catch (UnauthorizedAccessException ex) when (!scopeAuthorized)
+            {
+                // An operator outside the journal's scope cannot change its reconciliation state.
+                failedCount++;
+                errors.Add($"Transaction {tx.TransactionId} remains pending: {ex.Message}");
+            }
             catch (Exception ex)
             {
                 // Concurrency & idempotency check: did a concurrent replay thread already commit this payment?
                 try
                 {
-                    var committedPayment = await _paymentRepository.GetByIdempotencyKeyAsync(idempotencyKey, cancellationToken).ConfigureAwait(false);
+                    if (scopeAuthorized && _replayScope is not null)
+                        await _replayScope.ValidateAsync(tx.WarehouseId, tx.BranchId, cancellationToken).ConfigureAwait(false);
+                    var committedPayment = scopeAuthorized
+                        ? await _paymentRepository.GetByIdempotencyKeyAsync(idempotencyKey, cancellationToken).ConfigureAwait(false)
+                        : null;
                     if (committedPayment != null)
                     {
+                        await ValidateDuplicateOwnershipAsync(committedPayment, tx, cancellationToken).ConfigureAwait(false);
                         tx.ReconciliationStatus = ReconciliationStatus.DuplicateIgnored;
                         tx.ReconciliationDetails = $"Transaction already committed by concurrent replay as Payment {committedPayment.Id.Value}.";
                         tx.ReconciledAtUtc = DateTimeOffset.UtcNow;
@@ -354,5 +382,16 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
             duplicateCount,
             failedCount,
             errors.AsReadOnly());
+    }
+
+    private async Task ValidateDuplicateOwnershipAsync(Payment payment, EmergencyTransaction tx, CancellationToken ct)
+    {
+        if (_replayScope is null) return;
+        var order = await _orderRepository.GetByIdAsync(payment.OrderId, ct).ConfigureAwait(false);
+        if (order is null || order.WarehouseId.Value != tx.WarehouseId || order.Status != OrderStatus.Completed ||
+            payment.IsVoided || payment.Amount != tx.OrderSnapshot.GrandTotal)
+            throw new Clovent.Platform.Execution.ScopeMismatchException(
+                "Replay identity belongs to a different warehouse or does not represent a completed matching payment.");
+        await _replayScope.ValidateAsync(order.WarehouseId.Value, tx.BranchId, ct).ConfigureAwait(false);
     }
 }

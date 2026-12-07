@@ -194,12 +194,14 @@ partial class DashboardView
         // 
         // ToolbarPanel
         // 
+        ToolbarPanel.RightToLeft = RightToLeft.No;
         ToolbarPanel.Size = new Size(2052, 0);
         // 
         // ContentPanel
         // 
         ContentPanel.Controls.Add(scrollHost);
         ContentPanel.Location = new Point(0, 0);
+        ContentPanel.RightToLeft = RightToLeft.No;
         ContentPanel.Size = new Size(2052, 1499);
         // 
         // scrollHost
@@ -207,9 +209,9 @@ partial class DashboardView
         scrollHost.AutoScroll = true;
         scrollHost.Controls.Add(tlpMain);
         scrollHost.Dock = DockStyle.Fill;
-        scrollHost.Location = new Point(3, 3);
+        scrollHost.Location = new Point(2, 2);
         scrollHost.Name = "scrollHost";
-        scrollHost.Size = new Size(2046, 1493);
+        scrollHost.Size = new Size(2048, 1495);
         scrollHost.TabIndex = 0;
         // 
         // tlpMain
@@ -232,7 +234,7 @@ partial class DashboardView
         tlpMain.RowStyles.Add(new RowStyle(SizeType.Absolute, 443F));
         tlpMain.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         tlpMain.RowStyles.Add(new RowStyle());
-        tlpMain.Size = new Size(2046, 1493);
+        tlpMain.Size = new Size(2048, 1495);
         tlpMain.TabIndex = 0;
         // 
         // pnlTitleBar
@@ -243,7 +245,7 @@ partial class DashboardView
         pnlTitleBar.Location = new Point(8, 8);
         pnlTitleBar.Margin = new Padding(0, 0, 0, 8);
         pnlTitleBar.Name = "pnlTitleBar";
-        pnlTitleBar.Size = new Size(2030, 91);
+        pnlTitleBar.Size = new Size(2032, 91);
         pnlTitleBar.TabIndex = 0;
         // 
         // lblDashboardTitle
@@ -253,17 +255,17 @@ partial class DashboardView
         lblDashboardTitle.Appearance.Options.UseTextOptions = true;
         lblDashboardTitle.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblDashboardTitle.Dock = DockStyle.Left;
-        lblDashboardTitle.Location = new Point(3, 3);
+        lblDashboardTitle.Location = new Point(2, 2);
         lblDashboardTitle.Name = "lblDashboardTitle";
         lblDashboardTitle.Padding = new Padding(4, 0, 24, 0);
-        lblDashboardTitle.Size = new Size(333, 81);
+        lblDashboardTitle.Size = new Size(152, 32);
         lblDashboardTitle.TabIndex = 0;
         lblDashboardTitle.Text = "Dashboard";
         // 
         // prgLoading
         // 
         prgLoading.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        prgLoading.Location = new Point(1854, 46);
+        prgLoading.Location = new Point(1856, 46);
         prgLoading.Name = "prgLoading";
         prgLoading.Size = new Size(160, 18);
         prgLoading.TabIndex = 1;
@@ -295,85 +297,73 @@ partial class DashboardView
         tlpContext.Name = "tlpContext";
         tlpContext.Padding = new Padding(0, 8, 0, 8);
         tlpContext.RowCount = 2;
-        // AutoSize, not Absolute: the captions/values are DevExpress
-        // LabelControls whose fonts scale with the monitor under
-        // ApplicationHighDpiMode=PerMonitorV2. Fixed Absolute heights
-        // (previously 24F/32F) are designer-DPI pixels that never scale,
-        // so at >=125% the taller text overflowed its cell and was
-        // overpainted by the next row's label (and at higher DPI by the
-        // KPI region) - the captions looked "clipped behind the KPI
-        // cards". AutoSize makes each row grow to its label's current
-        // preferred height at whatever DPI the app is running, and
-        // tlpContext.AutoSize (set above) + tlpMain's own AutoSize row 1
-        // propagate that height so the whole strip pushes tlpKpi down
-        // instead of being overpainted. See DashboardLayoutRegressionTests.
-        tlpContext.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        tlpContext.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        tlpContext.Size = new Size(2030, 72);
+        tlpContext.RowStyles.Add(new RowStyle());
+        tlpContext.RowStyles.Add(new RowStyle());
+        tlpContext.Size = new Size(2032, 63);
         tlpContext.TabIndex = 1;
         // 
         // lblOrganizationCaption
         // 
-        lblOrganizationCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblOrganizationCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblOrganizationCaption.Appearance.ForeColor = Color.Gray;
         lblOrganizationCaption.Appearance.Options.UseFont = true;
         lblOrganizationCaption.Appearance.Options.UseForeColor = true;
         lblOrganizationCaption.Dock = DockStyle.Fill;
         lblOrganizationCaption.Location = new Point(3, 11);
         lblOrganizationCaption.Name = "lblOrganizationCaption";
-        lblOrganizationCaption.Size = new Size(400, 18);
+        lblOrganizationCaption.Size = new Size(400, 15);
         lblOrganizationCaption.TabIndex = 0;
         lblOrganizationCaption.Text = "Current Organization";
         // 
         // lblCompanyCaption
         // 
-        lblCompanyCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblCompanyCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblCompanyCaption.Appearance.ForeColor = Color.Gray;
         lblCompanyCaption.Appearance.Options.UseFont = true;
         lblCompanyCaption.Appearance.Options.UseForeColor = true;
         lblCompanyCaption.Dock = DockStyle.Fill;
         lblCompanyCaption.Location = new Point(409, 11);
         lblCompanyCaption.Name = "lblCompanyCaption";
-        lblCompanyCaption.Size = new Size(400, 18);
+        lblCompanyCaption.Size = new Size(400, 15);
         lblCompanyCaption.TabIndex = 1;
         lblCompanyCaption.Text = "Current Company";
         // 
         // lblBranchCaption
         // 
-        lblBranchCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblBranchCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblBranchCaption.Appearance.ForeColor = Color.Gray;
         lblBranchCaption.Appearance.Options.UseFont = true;
         lblBranchCaption.Appearance.Options.UseForeColor = true;
         lblBranchCaption.Dock = DockStyle.Fill;
         lblBranchCaption.Location = new Point(815, 11);
         lblBranchCaption.Name = "lblBranchCaption";
-        lblBranchCaption.Size = new Size(400, 18);
+        lblBranchCaption.Size = new Size(400, 15);
         lblBranchCaption.TabIndex = 2;
         lblBranchCaption.Text = "Current Branch";
         // 
         // lblFiscalYearCaption
         // 
-        lblFiscalYearCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblFiscalYearCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblFiscalYearCaption.Appearance.ForeColor = Color.Gray;
         lblFiscalYearCaption.Appearance.Options.UseFont = true;
         lblFiscalYearCaption.Appearance.Options.UseForeColor = true;
         lblFiscalYearCaption.Dock = DockStyle.Fill;
         lblFiscalYearCaption.Location = new Point(1221, 11);
         lblFiscalYearCaption.Name = "lblFiscalYearCaption";
-        lblFiscalYearCaption.Size = new Size(400, 18);
+        lblFiscalYearCaption.Size = new Size(400, 15);
         lblFiscalYearCaption.TabIndex = 3;
         lblFiscalYearCaption.Text = "Current Fiscal Year";
         // 
         // lblCurrentUserCaption
         // 
-        lblCurrentUserCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblCurrentUserCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblCurrentUserCaption.Appearance.ForeColor = Color.Gray;
         lblCurrentUserCaption.Appearance.Options.UseFont = true;
         lblCurrentUserCaption.Appearance.Options.UseForeColor = true;
         lblCurrentUserCaption.Dock = DockStyle.Fill;
         lblCurrentUserCaption.Location = new Point(1627, 11);
         lblCurrentUserCaption.Name = "lblCurrentUserCaption";
-        lblCurrentUserCaption.Size = new Size(400, 18);
+        lblCurrentUserCaption.Size = new Size(402, 15);
         lblCurrentUserCaption.TabIndex = 4;
         lblCurrentUserCaption.Text = "Current User";
         // 
@@ -382,9 +372,9 @@ partial class DashboardView
         lblOrganizationValue.Appearance.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
         lblOrganizationValue.Appearance.Options.UseFont = true;
         lblOrganizationValue.Dock = DockStyle.Fill;
-        lblOrganizationValue.Location = new Point(3, 35);
+        lblOrganizationValue.Location = new Point(3, 32);
         lblOrganizationValue.Name = "lblOrganizationValue";
-        lblOrganizationValue.Size = new Size(400, 26);
+        lblOrganizationValue.Size = new Size(400, 20);
         lblOrganizationValue.TabIndex = 5;
         lblOrganizationValue.Text = "Clovent Retail Group";
         // 
@@ -393,9 +383,9 @@ partial class DashboardView
         lblCompanyValue.Appearance.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
         lblCompanyValue.Appearance.Options.UseFont = true;
         lblCompanyValue.Dock = DockStyle.Fill;
-        lblCompanyValue.Location = new Point(409, 35);
+        lblCompanyValue.Location = new Point(409, 32);
         lblCompanyValue.Name = "lblCompanyValue";
-        lblCompanyValue.Size = new Size(400, 26);
+        lblCompanyValue.Size = new Size(400, 20);
         lblCompanyValue.TabIndex = 6;
         lblCompanyValue.Text = "Clovent Foods LLC";
         // 
@@ -404,9 +394,9 @@ partial class DashboardView
         lblBranchValue.Appearance.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
         lblBranchValue.Appearance.Options.UseFont = true;
         lblBranchValue.Dock = DockStyle.Fill;
-        lblBranchValue.Location = new Point(815, 35);
+        lblBranchValue.Location = new Point(815, 32);
         lblBranchValue.Name = "lblBranchValue";
-        lblBranchValue.Size = new Size(400, 26);
+        lblBranchValue.Size = new Size(400, 20);
         lblBranchValue.TabIndex = 7;
         lblBranchValue.Text = "Downtown Branch";
         // 
@@ -415,9 +405,9 @@ partial class DashboardView
         lblFiscalYearValue.Appearance.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
         lblFiscalYearValue.Appearance.Options.UseFont = true;
         lblFiscalYearValue.Dock = DockStyle.Fill;
-        lblFiscalYearValue.Location = new Point(1221, 35);
+        lblFiscalYearValue.Location = new Point(1221, 32);
         lblFiscalYearValue.Name = "lblFiscalYearValue";
-        lblFiscalYearValue.Size = new Size(400, 26);
+        lblFiscalYearValue.Size = new Size(400, 20);
         lblFiscalYearValue.TabIndex = 8;
         lblFiscalYearValue.Text = "FY2026 (Open)";
         // 
@@ -426,9 +416,9 @@ partial class DashboardView
         lblCurrentUserValue.Appearance.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
         lblCurrentUserValue.Appearance.Options.UseFont = true;
         lblCurrentUserValue.Dock = DockStyle.Fill;
-        lblCurrentUserValue.Location = new Point(1627, 35);
+        lblCurrentUserValue.Location = new Point(1627, 32);
         lblCurrentUserValue.Name = "lblCurrentUserValue";
-        lblCurrentUserValue.Size = new Size(400, 26);
+        lblCurrentUserValue.Size = new Size(402, 20);
         lblCurrentUserValue.TabIndex = 9;
         lblCurrentUserValue.Text = "Nadeem Baig";
         // 
@@ -460,14 +450,14 @@ partial class DashboardView
         tlpKpi.Controls.Add(pnlTodaysCollections, 4, 2);
         tlpKpi.Controls.Add(pnlNetReceivables, 5, 2);
         tlpKpi.Dock = DockStyle.Fill;
-        tlpKpi.Location = new Point(8, 220);
+        tlpKpi.Location = new Point(8, 211);
         tlpKpi.Margin = new Padding(0, 0, 0, 8);
         tlpKpi.Name = "tlpKpi";
         tlpKpi.RowCount = 3;
         tlpKpi.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33333F));
         tlpKpi.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33333F));
         tlpKpi.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33333F));
-        tlpKpi.Size = new Size(2030, 435);
+        tlpKpi.Size = new Size(2032, 435);
         tlpKpi.TabIndex = 2;
         // 
         // pnlActiveSessions
@@ -478,7 +468,7 @@ partial class DashboardView
         pnlActiveSessions.Location = new Point(6, 6);
         pnlActiveSessions.Margin = new Padding(6);
         pnlActiveSessions.Name = "pnlActiveSessions";
-        pnlActiveSessions.Size = new Size(495, 133);
+        pnlActiveSessions.Size = new Size(326, 133);
         pnlActiveSessions.TabIndex = 0;
         // 
         // lblActiveSessionsValue
@@ -489,22 +479,22 @@ partial class DashboardView
         lblActiveSessionsValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblActiveSessionsValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblActiveSessionsValue.Dock = DockStyle.Fill;
-        lblActiveSessionsValue.Location = new Point(3, 36);
+        lblActiveSessionsValue.Location = new Point(2, 17);
         lblActiveSessionsValue.Name = "lblActiveSessionsValue";
-        lblActiveSessionsValue.Size = new Size(39, 89);
+        lblActiveSessionsValue.Size = new Size(16, 37);
         lblActiveSessionsValue.TabIndex = 1;
         lblActiveSessionsValue.Text = "3";
         // 
         // lblActiveSessionsCaption
         // 
-        lblActiveSessionsCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblActiveSessionsCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblActiveSessionsCaption.Appearance.Options.UseFont = true;
         lblActiveSessionsCaption.Appearance.Options.UseTextOptions = true;
         lblActiveSessionsCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblActiveSessionsCaption.Dock = DockStyle.Top;
-        lblActiveSessionsCaption.Location = new Point(3, 3);
+        lblActiveSessionsCaption.Location = new Point(2, 2);
         lblActiveSessionsCaption.Name = "lblActiveSessionsCaption";
-        lblActiveSessionsCaption.Size = new Size(179, 33);
+        lblActiveSessionsCaption.Size = new Size(80, 15);
         lblActiveSessionsCaption.TabIndex = 0;
         lblActiveSessionsCaption.Text = "Active Sessions";
         // 
@@ -513,10 +503,10 @@ partial class DashboardView
         pnlRecentLogins.Controls.Add(lblRecentLoginsValue);
         pnlRecentLogins.Controls.Add(lblRecentLoginsCaption);
         pnlRecentLogins.Dock = DockStyle.Fill;
-        pnlRecentLogins.Location = new Point(513, 6);
+        pnlRecentLogins.Location = new Point(344, 6);
         pnlRecentLogins.Margin = new Padding(6);
         pnlRecentLogins.Name = "pnlRecentLogins";
-        pnlRecentLogins.Size = new Size(495, 133);
+        pnlRecentLogins.Size = new Size(326, 133);
         pnlRecentLogins.TabIndex = 1;
         // 
         // lblRecentLoginsValue
@@ -527,22 +517,22 @@ partial class DashboardView
         lblRecentLoginsValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblRecentLoginsValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblRecentLoginsValue.Dock = DockStyle.Fill;
-        lblRecentLoginsValue.Location = new Point(3, 36);
+        lblRecentLoginsValue.Location = new Point(2, 17);
         lblRecentLoginsValue.Name = "lblRecentLoginsValue";
-        lblRecentLoginsValue.Size = new Size(39, 89);
+        lblRecentLoginsValue.Size = new Size(16, 37);
         lblRecentLoginsValue.TabIndex = 1;
         lblRecentLoginsValue.Text = "7";
         // 
         // lblRecentLoginsCaption
         // 
-        lblRecentLoginsCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblRecentLoginsCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblRecentLoginsCaption.Appearance.Options.UseFont = true;
         lblRecentLoginsCaption.Appearance.Options.UseTextOptions = true;
         lblRecentLoginsCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblRecentLoginsCaption.Dock = DockStyle.Top;
-        lblRecentLoginsCaption.Location = new Point(3, 3);
+        lblRecentLoginsCaption.Location = new Point(2, 2);
         lblRecentLoginsCaption.Name = "lblRecentLoginsCaption";
-        lblRecentLoginsCaption.Size = new Size(181, 33);
+        lblRecentLoginsCaption.Size = new Size(79, 15);
         lblRecentLoginsCaption.TabIndex = 0;
         lblRecentLoginsCaption.Text = "Logins (7 days)";
         // 
@@ -551,10 +541,10 @@ partial class DashboardView
         pnlNotificationsCount.Controls.Add(lblNotificationsCountValue);
         pnlNotificationsCount.Controls.Add(lblNotificationsCountCaption);
         pnlNotificationsCount.Dock = DockStyle.Fill;
-        pnlNotificationsCount.Location = new Point(1020, 6);
+        pnlNotificationsCount.Location = new Point(682, 6);
         pnlNotificationsCount.Margin = new Padding(6);
         pnlNotificationsCount.Name = "pnlNotificationsCount";
-        pnlNotificationsCount.Size = new Size(495, 133);
+        pnlNotificationsCount.Size = new Size(326, 133);
         pnlNotificationsCount.TabIndex = 2;
         // 
         // lblNotificationsCountValue
@@ -565,22 +555,22 @@ partial class DashboardView
         lblNotificationsCountValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblNotificationsCountValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblNotificationsCountValue.Dock = DockStyle.Fill;
-        lblNotificationsCountValue.Location = new Point(3, 36);
+        lblNotificationsCountValue.Location = new Point(2, 17);
         lblNotificationsCountValue.Name = "lblNotificationsCountValue";
-        lblNotificationsCountValue.Size = new Size(39, 89);
+        lblNotificationsCountValue.Size = new Size(16, 37);
         lblNotificationsCountValue.TabIndex = 1;
         lblNotificationsCountValue.Text = "2";
         // 
         // lblNotificationsCountCaption
         // 
-        lblNotificationsCountCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblNotificationsCountCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblNotificationsCountCaption.Appearance.Options.UseFont = true;
         lblNotificationsCountCaption.Appearance.Options.UseTextOptions = true;
         lblNotificationsCountCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblNotificationsCountCaption.Dock = DockStyle.Top;
-        lblNotificationsCountCaption.Location = new Point(3, 3);
+        lblNotificationsCountCaption.Location = new Point(2, 2);
         lblNotificationsCountCaption.Name = "lblNotificationsCountCaption";
-        lblNotificationsCountCaption.Size = new Size(146, 33);
+        lblNotificationsCountCaption.Size = new Size(68, 15);
         lblNotificationsCountCaption.TabIndex = 0;
         lblNotificationsCountCaption.Text = "Notifications";
         // 
@@ -589,10 +579,10 @@ partial class DashboardView
         pnlTotalProducts.Controls.Add(lblTotalProductsValue);
         pnlTotalProducts.Controls.Add(lblTotalProductsCaption);
         pnlTotalProducts.Dock = DockStyle.Fill;
-        pnlTotalProducts.Location = new Point(1527, 6);
+        pnlTotalProducts.Location = new Point(1020, 6);
         pnlTotalProducts.Margin = new Padding(6);
         pnlTotalProducts.Name = "pnlTotalProducts";
-        pnlTotalProducts.Size = new Size(497, 133);
+        pnlTotalProducts.Size = new Size(326, 133);
         pnlTotalProducts.TabIndex = 3;
         // 
         // lblTotalProductsValue
@@ -603,22 +593,22 @@ partial class DashboardView
         lblTotalProductsValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblTotalProductsValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblTotalProductsValue.Dock = DockStyle.Fill;
-        lblTotalProductsValue.Location = new Point(3, 36);
+        lblTotalProductsValue.Location = new Point(2, 17);
         lblTotalProductsValue.Name = "lblTotalProductsValue";
-        lblTotalProductsValue.Size = new Size(39, 89);
+        lblTotalProductsValue.Size = new Size(48, 37);
         lblTotalProductsValue.TabIndex = 1;
         lblTotalProductsValue.Text = "128";
         // 
         // lblTotalProductsCaption
         // 
-        lblTotalProductsCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblTotalProductsCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblTotalProductsCaption.Appearance.Options.UseFont = true;
         lblTotalProductsCaption.Appearance.Options.UseTextOptions = true;
         lblTotalProductsCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblTotalProductsCaption.Dock = DockStyle.Top;
-        lblTotalProductsCaption.Location = new Point(3, 3);
+        lblTotalProductsCaption.Location = new Point(2, 2);
         lblTotalProductsCaption.Name = "lblTotalProductsCaption";
-        lblTotalProductsCaption.Size = new Size(171, 33);
+        lblTotalProductsCaption.Size = new Size(77, 15);
         lblTotalProductsCaption.TabIndex = 0;
         lblTotalProductsCaption.Text = "Total Products";
         // 
@@ -627,10 +617,10 @@ partial class DashboardView
         pnlLowStock.Controls.Add(lblLowStockValue);
         pnlLowStock.Controls.Add(lblLowStockCaption);
         pnlLowStock.Dock = DockStyle.Fill;
-        pnlLowStock.Location = new Point(6, 151);
+        pnlLowStock.Location = new Point(1358, 6);
         pnlLowStock.Margin = new Padding(6);
         pnlLowStock.Name = "pnlLowStock";
-        pnlLowStock.Size = new Size(495, 133);
+        pnlLowStock.Size = new Size(326, 133);
         pnlLowStock.TabIndex = 4;
         // 
         // lblLowStockValue
@@ -641,22 +631,22 @@ partial class DashboardView
         lblLowStockValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblLowStockValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblLowStockValue.Dock = DockStyle.Fill;
-        lblLowStockValue.Location = new Point(3, 36);
+        lblLowStockValue.Location = new Point(2, 17);
         lblLowStockValue.Name = "lblLowStockValue";
-        lblLowStockValue.Size = new Size(39, 89);
+        lblLowStockValue.Size = new Size(16, 37);
         lblLowStockValue.TabIndex = 1;
         lblLowStockValue.Text = "5";
         // 
         // lblLowStockCaption
         // 
-        lblLowStockCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblLowStockCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblLowStockCaption.Appearance.Options.UseFont = true;
         lblLowStockCaption.Appearance.Options.UseTextOptions = true;
         lblLowStockCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblLowStockCaption.Dock = DockStyle.Top;
-        lblLowStockCaption.Location = new Point(3, 3);
+        lblLowStockCaption.Location = new Point(2, 2);
         lblLowStockCaption.Name = "lblLowStockCaption";
-        lblLowStockCaption.Size = new Size(121, 33);
+        lblLowStockCaption.Size = new Size(54, 15);
         lblLowStockCaption.TabIndex = 0;
         lblLowStockCaption.Text = "Low Stock";
         // 
@@ -665,10 +655,10 @@ partial class DashboardView
         pnlOutOfStock.Controls.Add(lblOutOfStockValue);
         pnlOutOfStock.Controls.Add(lblOutOfStockCaption);
         pnlOutOfStock.Dock = DockStyle.Fill;
-        pnlOutOfStock.Location = new Point(513, 151);
+        pnlOutOfStock.Location = new Point(1696, 6);
         pnlOutOfStock.Margin = new Padding(6);
         pnlOutOfStock.Name = "pnlOutOfStock";
-        pnlOutOfStock.Size = new Size(495, 133);
+        pnlOutOfStock.Size = new Size(330, 133);
         pnlOutOfStock.TabIndex = 5;
         // 
         // lblOutOfStockValue
@@ -679,22 +669,22 @@ partial class DashboardView
         lblOutOfStockValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblOutOfStockValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblOutOfStockValue.Dock = DockStyle.Fill;
-        lblOutOfStockValue.Location = new Point(3, 36);
+        lblOutOfStockValue.Location = new Point(2, 17);
         lblOutOfStockValue.Name = "lblOutOfStockValue";
-        lblOutOfStockValue.Size = new Size(39, 89);
+        lblOutOfStockValue.Size = new Size(16, 37);
         lblOutOfStockValue.TabIndex = 1;
         lblOutOfStockValue.Text = "1";
         // 
         // lblOutOfStockCaption
         // 
-        lblOutOfStockCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblOutOfStockCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblOutOfStockCaption.Appearance.Options.UseFont = true;
         lblOutOfStockCaption.Appearance.Options.UseTextOptions = true;
         lblOutOfStockCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblOutOfStockCaption.Dock = DockStyle.Top;
-        lblOutOfStockCaption.Location = new Point(3, 3);
+        lblOutOfStockCaption.Location = new Point(2, 2);
         lblOutOfStockCaption.Name = "lblOutOfStockCaption";
-        lblOutOfStockCaption.Size = new Size(148, 33);
+        lblOutOfStockCaption.Size = new Size(66, 15);
         lblOutOfStockCaption.TabIndex = 0;
         lblOutOfStockCaption.Text = "Out of Stock";
         // 
@@ -703,10 +693,10 @@ partial class DashboardView
         pnlInventoryValue.Controls.Add(lblInventoryValueValue);
         pnlInventoryValue.Controls.Add(lblInventoryValueCaption);
         pnlInventoryValue.Dock = DockStyle.Fill;
-        pnlInventoryValue.Location = new Point(1020, 151);
+        pnlInventoryValue.Location = new Point(6, 151);
         pnlInventoryValue.Margin = new Padding(6);
         pnlInventoryValue.Name = "pnlInventoryValue";
-        pnlInventoryValue.Size = new Size(495, 133);
+        pnlInventoryValue.Size = new Size(326, 133);
         pnlInventoryValue.TabIndex = 6;
         // 
         // lblInventoryValueValue
@@ -717,22 +707,22 @@ partial class DashboardView
         lblInventoryValueValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblInventoryValueValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblInventoryValueValue.Dock = DockStyle.Fill;
-        lblInventoryValueValue.Location = new Point(3, 36);
+        lblInventoryValueValue.Location = new Point(2, 17);
         lblInventoryValueValue.Name = "lblInventoryValueValue";
-        lblInventoryValueValue.Size = new Size(39, 89);
+        lblInventoryValueValue.Size = new Size(126, 37);
         lblInventoryValueValue.TabIndex = 1;
         lblInventoryValueValue.Text = "45,230.00";
         // 
         // lblInventoryValueCaption
         // 
-        lblInventoryValueCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblInventoryValueCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblInventoryValueCaption.Appearance.Options.UseFont = true;
         lblInventoryValueCaption.Appearance.Options.UseTextOptions = true;
         lblInventoryValueCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblInventoryValueCaption.Dock = DockStyle.Top;
-        lblInventoryValueCaption.Location = new Point(3, 3);
+        lblInventoryValueCaption.Location = new Point(2, 2);
         lblInventoryValueCaption.Name = "lblInventoryValueCaption";
-        lblInventoryValueCaption.Size = new Size(187, 33);
+        lblInventoryValueCaption.Size = new Size(82, 15);
         lblInventoryValueCaption.TabIndex = 0;
         lblInventoryValueCaption.Text = "Inventory Value";
         // 
@@ -741,10 +731,10 @@ partial class DashboardView
         pnlTodaysSales.Controls.Add(lblTodaysSalesValue);
         pnlTodaysSales.Controls.Add(lblTodaysSalesCaption);
         pnlTodaysSales.Dock = DockStyle.Fill;
-        pnlTodaysSales.Location = new Point(1527, 151);
+        pnlTodaysSales.Location = new Point(344, 151);
         pnlTodaysSales.Margin = new Padding(6);
         pnlTodaysSales.Name = "pnlTodaysSales";
-        pnlTodaysSales.Size = new Size(497, 133);
+        pnlTodaysSales.Size = new Size(326, 133);
         pnlTodaysSales.TabIndex = 7;
         // 
         // lblTodaysSalesValue
@@ -755,22 +745,22 @@ partial class DashboardView
         lblTodaysSalesValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblTodaysSalesValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblTodaysSalesValue.Dock = DockStyle.Fill;
-        lblTodaysSalesValue.Location = new Point(3, 36);
+        lblTodaysSalesValue.Location = new Point(2, 17);
         lblTodaysSalesValue.Name = "lblTodaysSalesValue";
-        lblTodaysSalesValue.Size = new Size(39, 89);
+        lblTodaysSalesValue.Size = new Size(110, 37);
         lblTodaysSalesValue.TabIndex = 1;
         lblTodaysSalesValue.Text = "3,412.50";
         // 
         // lblTodaysSalesCaption
         // 
-        lblTodaysSalesCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblTodaysSalesCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblTodaysSalesCaption.Appearance.Options.UseFont = true;
         lblTodaysSalesCaption.Appearance.Options.UseTextOptions = true;
         lblTodaysSalesCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblTodaysSalesCaption.Dock = DockStyle.Top;
-        lblTodaysSalesCaption.Location = new Point(3, 3);
+        lblTodaysSalesCaption.Location = new Point(2, 2);
         lblTodaysSalesCaption.Name = "lblTodaysSalesCaption";
-        lblTodaysSalesCaption.Size = new Size(160, 33);
+        lblTodaysSalesCaption.Size = new Size(70, 15);
         lblTodaysSalesCaption.TabIndex = 0;
         lblTodaysSalesCaption.Text = "Today's Sales";
         // 
@@ -779,10 +769,10 @@ partial class DashboardView
         pnlOpenTables.Controls.Add(lblOpenTablesValue);
         pnlOpenTables.Controls.Add(lblOpenTablesCaption);
         pnlOpenTables.Dock = DockStyle.Fill;
-        pnlOpenTables.Location = new Point(6, 296);
+        pnlOpenTables.Location = new Point(682, 151);
         pnlOpenTables.Margin = new Padding(6);
         pnlOpenTables.Name = "pnlOpenTables";
-        pnlOpenTables.Size = new Size(495, 133);
+        pnlOpenTables.Size = new Size(326, 133);
         pnlOpenTables.TabIndex = 8;
         // 
         // lblOpenTablesValue
@@ -793,22 +783,22 @@ partial class DashboardView
         lblOpenTablesValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblOpenTablesValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblOpenTablesValue.Dock = DockStyle.Fill;
-        lblOpenTablesValue.Location = new Point(3, 36);
+        lblOpenTablesValue.Location = new Point(2, 17);
         lblOpenTablesValue.Name = "lblOpenTablesValue";
-        lblOpenTablesValue.Size = new Size(39, 89);
+        lblOpenTablesValue.Size = new Size(16, 37);
         lblOpenTablesValue.TabIndex = 1;
         lblOpenTablesValue.Text = "6";
         // 
         // lblOpenTablesCaption
         // 
-        lblOpenTablesCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblOpenTablesCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblOpenTablesCaption.Appearance.Options.UseFont = true;
         lblOpenTablesCaption.Appearance.Options.UseTextOptions = true;
         lblOpenTablesCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblOpenTablesCaption.Dock = DockStyle.Top;
-        lblOpenTablesCaption.Location = new Point(3, 3);
+        lblOpenTablesCaption.Location = new Point(2, 2);
         lblOpenTablesCaption.Name = "lblOpenTablesCaption";
-        lblOpenTablesCaption.Size = new Size(148, 33);
+        lblOpenTablesCaption.Size = new Size(66, 15);
         lblOpenTablesCaption.TabIndex = 0;
         lblOpenTablesCaption.Text = "Open Tables";
         // 
@@ -817,10 +807,10 @@ partial class DashboardView
         pnlRunningOrders.Controls.Add(lblRunningOrdersValue);
         pnlRunningOrders.Controls.Add(lblRunningOrdersCaption);
         pnlRunningOrders.Dock = DockStyle.Fill;
-        pnlRunningOrders.Location = new Point(513, 296);
+        pnlRunningOrders.Location = new Point(1020, 151);
         pnlRunningOrders.Margin = new Padding(6);
         pnlRunningOrders.Name = "pnlRunningOrders";
-        pnlRunningOrders.Size = new Size(495, 133);
+        pnlRunningOrders.Size = new Size(326, 133);
         pnlRunningOrders.TabIndex = 9;
         // 
         // lblRunningOrdersValue
@@ -831,22 +821,22 @@ partial class DashboardView
         lblRunningOrdersValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblRunningOrdersValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblRunningOrdersValue.Dock = DockStyle.Fill;
-        lblRunningOrdersValue.Location = new Point(3, 36);
+        lblRunningOrdersValue.Location = new Point(2, 17);
         lblRunningOrdersValue.Name = "lblRunningOrdersValue";
-        lblRunningOrdersValue.Size = new Size(39, 89);
+        lblRunningOrdersValue.Size = new Size(16, 37);
         lblRunningOrdersValue.TabIndex = 1;
         lblRunningOrdersValue.Text = "4";
         // 
         // lblRunningOrdersCaption
         // 
-        lblRunningOrdersCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblRunningOrdersCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblRunningOrdersCaption.Appearance.Options.UseFont = true;
         lblRunningOrdersCaption.Appearance.Options.UseTextOptions = true;
         lblRunningOrdersCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblRunningOrdersCaption.Dock = DockStyle.Top;
-        lblRunningOrdersCaption.Location = new Point(3, 3);
+        lblRunningOrdersCaption.Location = new Point(2, 2);
         lblRunningOrdersCaption.Name = "lblRunningOrdersCaption";
-        lblRunningOrdersCaption.Size = new Size(186, 33);
+        lblRunningOrdersCaption.Size = new Size(83, 15);
         lblRunningOrdersCaption.TabIndex = 0;
         lblRunningOrdersCaption.Text = "Running Orders";
         // 
@@ -855,10 +845,10 @@ partial class DashboardView
         pnlKitchenQueue.Controls.Add(lblKitchenQueueValue);
         pnlKitchenQueue.Controls.Add(lblKitchenQueueCaption);
         pnlKitchenQueue.Dock = DockStyle.Fill;
-        pnlKitchenQueue.Location = new Point(1020, 296);
+        pnlKitchenQueue.Location = new Point(1358, 151);
         pnlKitchenQueue.Margin = new Padding(6);
         pnlKitchenQueue.Name = "pnlKitchenQueue";
-        pnlKitchenQueue.Size = new Size(495, 133);
+        pnlKitchenQueue.Size = new Size(326, 133);
         pnlKitchenQueue.TabIndex = 10;
         // 
         // lblKitchenQueueValue
@@ -869,22 +859,22 @@ partial class DashboardView
         lblKitchenQueueValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblKitchenQueueValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblKitchenQueueValue.Dock = DockStyle.Fill;
-        lblKitchenQueueValue.Location = new Point(3, 36);
+        lblKitchenQueueValue.Location = new Point(2, 17);
         lblKitchenQueueValue.Name = "lblKitchenQueueValue";
-        lblKitchenQueueValue.Size = new Size(39, 89);
+        lblKitchenQueueValue.Size = new Size(16, 37);
         lblKitchenQueueValue.TabIndex = 1;
         lblKitchenQueueValue.Text = "2";
         // 
         // lblKitchenQueueCaption
         // 
-        lblKitchenQueueCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblKitchenQueueCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblKitchenQueueCaption.Appearance.Options.UseFont = true;
         lblKitchenQueueCaption.Appearance.Options.UseTextOptions = true;
         lblKitchenQueueCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblKitchenQueueCaption.Dock = DockStyle.Top;
-        lblKitchenQueueCaption.Location = new Point(3, 3);
+        lblKitchenQueueCaption.Location = new Point(2, 2);
         lblKitchenQueueCaption.Name = "lblKitchenQueueCaption";
-        lblKitchenQueueCaption.Size = new Size(172, 33);
+        lblKitchenQueueCaption.Size = new Size(78, 15);
         lblKitchenQueueCaption.TabIndex = 0;
         lblKitchenQueueCaption.Text = "Kitchen Queue";
         // 
@@ -893,10 +883,10 @@ partial class DashboardView
         pnlDeliveryOrders.Controls.Add(lblDeliveryOrdersValue);
         pnlDeliveryOrders.Controls.Add(lblDeliveryOrdersCaption);
         pnlDeliveryOrders.Dock = DockStyle.Fill;
-        pnlDeliveryOrders.Location = new Point(0, 0);
+        pnlDeliveryOrders.Location = new Point(1696, 151);
         pnlDeliveryOrders.Margin = new Padding(6);
         pnlDeliveryOrders.Name = "pnlDeliveryOrders";
-        pnlDeliveryOrders.Size = new Size(320, 133);
+        pnlDeliveryOrders.Size = new Size(330, 133);
         pnlDeliveryOrders.TabIndex = 11;
         // 
         // lblDeliveryOrdersValue
@@ -907,22 +897,22 @@ partial class DashboardView
         lblDeliveryOrdersValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblDeliveryOrdersValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblDeliveryOrdersValue.Dock = DockStyle.Fill;
-        lblDeliveryOrdersValue.Location = new Point(3, 36);
+        lblDeliveryOrdersValue.Location = new Point(2, 17);
         lblDeliveryOrdersValue.Name = "lblDeliveryOrdersValue";
-        lblDeliveryOrdersValue.Size = new Size(39, 89);
+        lblDeliveryOrdersValue.Size = new Size(16, 37);
         lblDeliveryOrdersValue.TabIndex = 1;
         lblDeliveryOrdersValue.Text = "0";
         // 
         // lblDeliveryOrdersCaption
         // 
-        lblDeliveryOrdersCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblDeliveryOrdersCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblDeliveryOrdersCaption.Appearance.Options.UseFont = true;
         lblDeliveryOrdersCaption.Appearance.Options.UseTextOptions = true;
         lblDeliveryOrdersCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblDeliveryOrdersCaption.Dock = DockStyle.Top;
-        lblDeliveryOrdersCaption.Location = new Point(3, 3);
+        lblDeliveryOrdersCaption.Location = new Point(2, 2);
         lblDeliveryOrdersCaption.Name = "lblDeliveryOrdersCaption";
-        lblDeliveryOrdersCaption.Size = new Size(180, 33);
+        lblDeliveryOrdersCaption.Size = new Size(116, 15);
         lblDeliveryOrdersCaption.TabIndex = 0;
         lblDeliveryOrdersCaption.Text = "Delivery Orders Today";
         // 
@@ -931,10 +921,10 @@ partial class DashboardView
         pnlTotalReceivables.Controls.Add(lblTotalReceivablesValue);
         pnlTotalReceivables.Controls.Add(lblTotalReceivablesCaption);
         pnlTotalReceivables.Dock = DockStyle.Fill;
-        pnlTotalReceivables.Location = new Point(0, 0);
+        pnlTotalReceivables.Location = new Point(6, 296);
         pnlTotalReceivables.Margin = new Padding(6);
         pnlTotalReceivables.Name = "pnlTotalReceivables";
-        pnlTotalReceivables.Size = new Size(320, 133);
+        pnlTotalReceivables.Size = new Size(326, 133);
         pnlTotalReceivables.TabIndex = 12;
         // 
         // lblTotalReceivablesValue
@@ -945,22 +935,22 @@ partial class DashboardView
         lblTotalReceivablesValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblTotalReceivablesValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblTotalReceivablesValue.Dock = DockStyle.Fill;
-        lblTotalReceivablesValue.Location = new Point(3, 36);
+        lblTotalReceivablesValue.Location = new Point(2, 17);
         lblTotalReceivablesValue.Name = "lblTotalReceivablesValue";
-        lblTotalReceivablesValue.Size = new Size(39, 89);
+        lblTotalReceivablesValue.Size = new Size(49, 32);
         lblTotalReceivablesValue.TabIndex = 1;
         lblTotalReceivablesValue.Text = "0.00";
         // 
         // lblTotalReceivablesCaption
         // 
-        lblTotalReceivablesCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblTotalReceivablesCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblTotalReceivablesCaption.Appearance.Options.UseFont = true;
         lblTotalReceivablesCaption.Appearance.Options.UseTextOptions = true;
         lblTotalReceivablesCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblTotalReceivablesCaption.Dock = DockStyle.Top;
-        lblTotalReceivablesCaption.Location = new Point(3, 3);
+        lblTotalReceivablesCaption.Location = new Point(2, 2);
         lblTotalReceivablesCaption.Name = "lblTotalReceivablesCaption";
-        lblTotalReceivablesCaption.Size = new Size(180, 33);
+        lblTotalReceivablesCaption.Size = new Size(91, 15);
         lblTotalReceivablesCaption.TabIndex = 0;
         lblTotalReceivablesCaption.Text = "Total Receivables";
         // 
@@ -969,10 +959,10 @@ partial class DashboardView
         pnlCustomersWithBalance.Controls.Add(lblCustomersWithBalanceValue);
         pnlCustomersWithBalance.Controls.Add(lblCustomersWithBalanceCaption);
         pnlCustomersWithBalance.Dock = DockStyle.Fill;
-        pnlCustomersWithBalance.Location = new Point(0, 0);
+        pnlCustomersWithBalance.Location = new Point(344, 296);
         pnlCustomersWithBalance.Margin = new Padding(6);
         pnlCustomersWithBalance.Name = "pnlCustomersWithBalance";
-        pnlCustomersWithBalance.Size = new Size(320, 133);
+        pnlCustomersWithBalance.Size = new Size(326, 133);
         pnlCustomersWithBalance.TabIndex = 13;
         // 
         // lblCustomersWithBalanceValue
@@ -983,22 +973,22 @@ partial class DashboardView
         lblCustomersWithBalanceValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblCustomersWithBalanceValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblCustomersWithBalanceValue.Dock = DockStyle.Fill;
-        lblCustomersWithBalanceValue.Location = new Point(3, 36);
+        lblCustomersWithBalanceValue.Location = new Point(2, 17);
         lblCustomersWithBalanceValue.Name = "lblCustomersWithBalanceValue";
-        lblCustomersWithBalanceValue.Size = new Size(39, 89);
+        lblCustomersWithBalanceValue.Size = new Size(16, 37);
         lblCustomersWithBalanceValue.TabIndex = 1;
         lblCustomersWithBalanceValue.Text = "0";
         // 
         // lblCustomersWithBalanceCaption
         // 
-        lblCustomersWithBalanceCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblCustomersWithBalanceCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblCustomersWithBalanceCaption.Appearance.Options.UseFont = true;
         lblCustomersWithBalanceCaption.Appearance.Options.UseTextOptions = true;
         lblCustomersWithBalanceCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblCustomersWithBalanceCaption.Dock = DockStyle.Top;
-        lblCustomersWithBalanceCaption.Location = new Point(3, 3);
+        lblCustomersWithBalanceCaption.Location = new Point(2, 2);
         lblCustomersWithBalanceCaption.Name = "lblCustomersWithBalanceCaption";
-        lblCustomersWithBalanceCaption.Size = new Size(180, 33);
+        lblCustomersWithBalanceCaption.Size = new Size(129, 15);
         lblCustomersWithBalanceCaption.TabIndex = 0;
         lblCustomersWithBalanceCaption.Text = "Customers With Balance";
         // 
@@ -1007,10 +997,10 @@ partial class DashboardView
         pnlCustomerAdvances.Controls.Add(lblCustomerAdvancesValue);
         pnlCustomerAdvances.Controls.Add(lblCustomerAdvancesCaption);
         pnlCustomerAdvances.Dock = DockStyle.Fill;
-        pnlCustomerAdvances.Location = new Point(0, 0);
+        pnlCustomerAdvances.Location = new Point(682, 296);
         pnlCustomerAdvances.Margin = new Padding(6);
         pnlCustomerAdvances.Name = "pnlCustomerAdvances";
-        pnlCustomerAdvances.Size = new Size(320, 133);
+        pnlCustomerAdvances.Size = new Size(326, 133);
         pnlCustomerAdvances.TabIndex = 14;
         // 
         // lblCustomerAdvancesValue
@@ -1021,22 +1011,22 @@ partial class DashboardView
         lblCustomerAdvancesValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblCustomerAdvancesValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblCustomerAdvancesValue.Dock = DockStyle.Fill;
-        lblCustomerAdvancesValue.Location = new Point(3, 36);
+        lblCustomerAdvancesValue.Location = new Point(2, 17);
         lblCustomerAdvancesValue.Name = "lblCustomerAdvancesValue";
-        lblCustomerAdvancesValue.Size = new Size(39, 89);
+        lblCustomerAdvancesValue.Size = new Size(49, 32);
         lblCustomerAdvancesValue.TabIndex = 1;
         lblCustomerAdvancesValue.Text = "0.00";
         // 
         // lblCustomerAdvancesCaption
         // 
-        lblCustomerAdvancesCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblCustomerAdvancesCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblCustomerAdvancesCaption.Appearance.Options.UseFont = true;
         lblCustomerAdvancesCaption.Appearance.Options.UseTextOptions = true;
         lblCustomerAdvancesCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblCustomerAdvancesCaption.Dock = DockStyle.Top;
-        lblCustomerAdvancesCaption.Location = new Point(3, 3);
+        lblCustomerAdvancesCaption.Location = new Point(2, 2);
         lblCustomerAdvancesCaption.Name = "lblCustomerAdvancesCaption";
-        lblCustomerAdvancesCaption.Size = new Size(180, 33);
+        lblCustomerAdvancesCaption.Size = new Size(106, 15);
         lblCustomerAdvancesCaption.TabIndex = 0;
         lblCustomerAdvancesCaption.Text = "Customer Advances";
         // 
@@ -1045,10 +1035,10 @@ partial class DashboardView
         pnlTodaysOnAccount.Controls.Add(lblTodaysOnAccountValue);
         pnlTodaysOnAccount.Controls.Add(lblTodaysOnAccountCaption);
         pnlTodaysOnAccount.Dock = DockStyle.Fill;
-        pnlTodaysOnAccount.Location = new Point(0, 0);
+        pnlTodaysOnAccount.Location = new Point(1020, 296);
         pnlTodaysOnAccount.Margin = new Padding(6);
         pnlTodaysOnAccount.Name = "pnlTodaysOnAccount";
-        pnlTodaysOnAccount.Size = new Size(320, 133);
+        pnlTodaysOnAccount.Size = new Size(326, 133);
         pnlTodaysOnAccount.TabIndex = 15;
         // 
         // lblTodaysOnAccountValue
@@ -1059,22 +1049,22 @@ partial class DashboardView
         lblTodaysOnAccountValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblTodaysOnAccountValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblTodaysOnAccountValue.Dock = DockStyle.Fill;
-        lblTodaysOnAccountValue.Location = new Point(3, 36);
+        lblTodaysOnAccountValue.Location = new Point(2, 17);
         lblTodaysOnAccountValue.Name = "lblTodaysOnAccountValue";
-        lblTodaysOnAccountValue.Size = new Size(39, 89);
+        lblTodaysOnAccountValue.Size = new Size(49, 32);
         lblTodaysOnAccountValue.TabIndex = 1;
         lblTodaysOnAccountValue.Text = "0.00";
         // 
         // lblTodaysOnAccountCaption
         // 
-        lblTodaysOnAccountCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblTodaysOnAccountCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblTodaysOnAccountCaption.Appearance.Options.UseFont = true;
         lblTodaysOnAccountCaption.Appearance.Options.UseTextOptions = true;
         lblTodaysOnAccountCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblTodaysOnAccountCaption.Dock = DockStyle.Top;
-        lblTodaysOnAccountCaption.Location = new Point(3, 3);
+        lblTodaysOnAccountCaption.Location = new Point(2, 2);
         lblTodaysOnAccountCaption.Name = "lblTodaysOnAccountCaption";
-        lblTodaysOnAccountCaption.Size = new Size(180, 33);
+        lblTodaysOnAccountCaption.Size = new Size(108, 15);
         lblTodaysOnAccountCaption.TabIndex = 0;
         lblTodaysOnAccountCaption.Text = "Today's On Account";
         // 
@@ -1083,10 +1073,10 @@ partial class DashboardView
         pnlTodaysCollections.Controls.Add(lblTodaysCollectionsValue);
         pnlTodaysCollections.Controls.Add(lblTodaysCollectionsCaption);
         pnlTodaysCollections.Dock = DockStyle.Fill;
-        pnlTodaysCollections.Location = new Point(0, 0);
+        pnlTodaysCollections.Location = new Point(1358, 296);
         pnlTodaysCollections.Margin = new Padding(6);
         pnlTodaysCollections.Name = "pnlTodaysCollections";
-        pnlTodaysCollections.Size = new Size(320, 133);
+        pnlTodaysCollections.Size = new Size(326, 133);
         pnlTodaysCollections.TabIndex = 16;
         // 
         // lblTodaysCollectionsValue
@@ -1097,22 +1087,22 @@ partial class DashboardView
         lblTodaysCollectionsValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblTodaysCollectionsValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblTodaysCollectionsValue.Dock = DockStyle.Fill;
-        lblTodaysCollectionsValue.Location = new Point(3, 36);
+        lblTodaysCollectionsValue.Location = new Point(2, 17);
         lblTodaysCollectionsValue.Name = "lblTodaysCollectionsValue";
-        lblTodaysCollectionsValue.Size = new Size(39, 89);
+        lblTodaysCollectionsValue.Size = new Size(49, 32);
         lblTodaysCollectionsValue.TabIndex = 1;
         lblTodaysCollectionsValue.Text = "0.00";
         // 
         // lblTodaysCollectionsCaption
         // 
-        lblTodaysCollectionsCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblTodaysCollectionsCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblTodaysCollectionsCaption.Appearance.Options.UseFont = true;
         lblTodaysCollectionsCaption.Appearance.Options.UseTextOptions = true;
         lblTodaysCollectionsCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblTodaysCollectionsCaption.Dock = DockStyle.Top;
-        lblTodaysCollectionsCaption.Location = new Point(3, 3);
+        lblTodaysCollectionsCaption.Location = new Point(2, 2);
         lblTodaysCollectionsCaption.Name = "lblTodaysCollectionsCaption";
-        lblTodaysCollectionsCaption.Size = new Size(180, 33);
+        lblTodaysCollectionsCaption.Size = new Size(103, 15);
         lblTodaysCollectionsCaption.TabIndex = 0;
         lblTodaysCollectionsCaption.Text = "Today's Collections";
         // 
@@ -1121,10 +1111,10 @@ partial class DashboardView
         pnlNetReceivables.Controls.Add(lblNetReceivablesValue);
         pnlNetReceivables.Controls.Add(lblNetReceivablesCaption);
         pnlNetReceivables.Dock = DockStyle.Fill;
-        pnlNetReceivables.Location = new Point(0, 0);
+        pnlNetReceivables.Location = new Point(1696, 296);
         pnlNetReceivables.Margin = new Padding(6);
         pnlNetReceivables.Name = "pnlNetReceivables";
-        pnlNetReceivables.Size = new Size(320, 133);
+        pnlNetReceivables.Size = new Size(330, 133);
         pnlNetReceivables.TabIndex = 17;
         // 
         // lblNetReceivablesValue
@@ -1135,22 +1125,22 @@ partial class DashboardView
         lblNetReceivablesValue.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblNetReceivablesValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         lblNetReceivablesValue.Dock = DockStyle.Fill;
-        lblNetReceivablesValue.Location = new Point(3, 36);
+        lblNetReceivablesValue.Location = new Point(2, 17);
         lblNetReceivablesValue.Name = "lblNetReceivablesValue";
-        lblNetReceivablesValue.Size = new Size(39, 89);
+        lblNetReceivablesValue.Size = new Size(49, 32);
         lblNetReceivablesValue.TabIndex = 1;
         lblNetReceivablesValue.Text = "0.00";
         // 
         // lblNetReceivablesCaption
         // 
-        lblNetReceivablesCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblNetReceivablesCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblNetReceivablesCaption.Appearance.Options.UseFont = true;
         lblNetReceivablesCaption.Appearance.Options.UseTextOptions = true;
         lblNetReceivablesCaption.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblNetReceivablesCaption.Dock = DockStyle.Top;
-        lblNetReceivablesCaption.Location = new Point(3, 3);
+        lblNetReceivablesCaption.Location = new Point(2, 2);
         lblNetReceivablesCaption.Name = "lblNetReceivablesCaption";
-        lblNetReceivablesCaption.Size = new Size(180, 33);
+        lblNetReceivablesCaption.Size = new Size(86, 15);
         lblNetReceivablesCaption.TabIndex = 0;
         lblNetReceivablesCaption.Text = "Net A/R Balance";
         // 
@@ -1166,11 +1156,11 @@ partial class DashboardView
         tlpLists.Controls.Add(pnlStockMovements, 2, 0);
         tlpLists.Controls.Add(pnlTopSellingItems, 3, 0);
         tlpLists.Dock = DockStyle.Fill;
-        tlpLists.Location = new Point(11, 666);
+        tlpLists.Location = new Point(11, 657);
         tlpLists.Name = "tlpLists";
         tlpLists.RowCount = 1;
         tlpLists.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        tlpLists.Size = new Size(2024, 740);
+        tlpLists.Size = new Size(2026, 757);
         tlpLists.TabIndex = 3;
         // 
         // pnlRecentActivity
@@ -1181,35 +1171,28 @@ partial class DashboardView
         pnlRecentActivity.Location = new Point(6, 6);
         pnlRecentActivity.Margin = new Padding(6);
         pnlRecentActivity.Name = "pnlRecentActivity";
-        pnlRecentActivity.Size = new Size(494, 728);
+        pnlRecentActivity.Size = new Size(494, 745);
         pnlRecentActivity.TabIndex = 0;
         // 
         // lstRecentActivity
         // 
-        lstRecentActivity.Appearance.Font = DesktopStyle.BodyFont;
+        lstRecentActivity.Appearance.Font = new Font("Segoe UI", 10F);
         lstRecentActivity.Appearance.Options.UseFont = true;
         lstRecentActivity.Dock = DockStyle.Fill;
-        lstRecentActivity.Location = new Point(3, 53);
+        lstRecentActivity.Items.AddRange(new object[] { "08/08/2026 09:14 AM  -  Success", "08/08/2026 08:02 AM  -  Success", "08/07/2026 06:47 PM  -  Failed" });
+        lstRecentActivity.Location = new Point(2, 22);
         lstRecentActivity.Name = "lstRecentActivity";
-        lstRecentActivity.Size = new Size(488, 672);
+        lstRecentActivity.Size = new Size(490, 721);
         lstRecentActivity.TabIndex = 1;
-        // Sample rows so the Visual Studio Designer canvas never renders an
-        // empty list - RefreshAsync (DashboardView.cs) replaces these with
-        // real recent-login-attempt rows the moment this screen actually
-        // runs; the Designer never calls RefreshAsync.
-        lstRecentActivity.Items.AddRange(new object[] {
-            "08/08/2026 09:14 AM  -  Success",
-            "08/08/2026 08:02 AM  -  Success",
-            "08/07/2026 06:47 PM  -  Failed" });
         // 
         // lblRecentActivityCaption
         // 
         lblRecentActivityCaption.Appearance.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
         lblRecentActivityCaption.Appearance.Options.UseFont = true;
         lblRecentActivityCaption.Dock = DockStyle.Top;
-        lblRecentActivityCaption.Location = new Point(3, 3);
+        lblRecentActivityCaption.Location = new Point(2, 2);
         lblRecentActivityCaption.Name = "lblRecentActivityCaption";
-        lblRecentActivityCaption.Size = new Size(263, 50);
+        lblRecentActivityCaption.Size = new Size(106, 20);
         lblRecentActivityCaption.TabIndex = 0;
         lblRecentActivityCaption.Text = "Recent Activity";
         // 
@@ -1221,31 +1204,28 @@ partial class DashboardView
         pnlNotificationsList.Location = new Point(512, 6);
         pnlNotificationsList.Margin = new Padding(6);
         pnlNotificationsList.Name = "pnlNotificationsList";
-        pnlNotificationsList.Size = new Size(494, 728);
+        pnlNotificationsList.Size = new Size(494, 745);
         pnlNotificationsList.TabIndex = 1;
         // 
         // lstNotifications
         // 
-        lstNotifications.Appearance.Font = DesktopStyle.BodyFont;
+        lstNotifications.Appearance.Font = new Font("Segoe UI", 10F);
         lstNotifications.Appearance.Options.UseFont = true;
         lstNotifications.Dock = DockStyle.Fill;
-        lstNotifications.Location = new Point(3, 53);
+        lstNotifications.Items.AddRange(new object[] { "08/08/2026 09:20 AM  -  Low Stock: Espresso Beans is low on stock", "08/07/2026 05:10 PM  -  Shift Closed: End-of-day report is ready" });
+        lstNotifications.Location = new Point(2, 22);
         lstNotifications.Name = "lstNotifications";
-        lstNotifications.Size = new Size(488, 672);
+        lstNotifications.Size = new Size(490, 721);
         lstNotifications.TabIndex = 1;
-        // Sample rows - see lstRecentActivity's comment above.
-        lstNotifications.Items.AddRange(new object[] {
-            "08/08/2026 09:20 AM  -  Low Stock: Espresso Beans is low on stock",
-            "08/07/2026 05:10 PM  -  Shift Closed: End-of-day report is ready" });
         // 
         // lblNotificationsListCaption
         // 
         lblNotificationsListCaption.Appearance.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
         lblNotificationsListCaption.Appearance.Options.UseFont = true;
         lblNotificationsListCaption.Dock = DockStyle.Top;
-        lblNotificationsListCaption.Location = new Point(3, 3);
+        lblNotificationsListCaption.Location = new Point(2, 2);
         lblNotificationsListCaption.Name = "lblNotificationsListCaption";
-        lblNotificationsListCaption.Size = new Size(226, 50);
+        lblNotificationsListCaption.Size = new Size(91, 20);
         lblNotificationsListCaption.TabIndex = 0;
         lblNotificationsListCaption.Text = "Notifications";
         // 
@@ -1257,32 +1237,28 @@ partial class DashboardView
         pnlStockMovements.Location = new Point(1018, 6);
         pnlStockMovements.Margin = new Padding(6);
         pnlStockMovements.Name = "pnlStockMovements";
-        pnlStockMovements.Size = new Size(494, 728);
+        pnlStockMovements.Size = new Size(494, 745);
         pnlStockMovements.TabIndex = 2;
         // 
         // lstStockMovements
         // 
-        lstStockMovements.Appearance.Font = DesktopStyle.BodyFont;
+        lstStockMovements.Appearance.Font = new Font("Segoe UI", 10F);
         lstStockMovements.Appearance.Options.UseFont = true;
         lstStockMovements.Dock = DockStyle.Fill;
-        lstStockMovements.Location = new Point(3, 53);
+        lstStockMovements.Items.AddRange(new object[] { "08/08/2026 08:45 AM  -  Receive 50", "08/07/2026 07:30 PM  -  Sale -12", "08/07/2026 02:15 PM  -  Adjustment -2" });
+        lstStockMovements.Location = new Point(2, 22);
         lstStockMovements.Name = "lstStockMovements";
-        lstStockMovements.Size = new Size(488, 672);
+        lstStockMovements.Size = new Size(490, 721);
         lstStockMovements.TabIndex = 1;
-        // Sample rows - see lstRecentActivity's comment above.
-        lstStockMovements.Items.AddRange(new object[] {
-            "08/08/2026 08:45 AM  -  Receive 50",
-            "08/07/2026 07:30 PM  -  Sale -12",
-            "08/07/2026 02:15 PM  -  Adjustment -2" });
         // 
         // lblStockMovementsCaption
         // 
         lblStockMovementsCaption.Appearance.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
         lblStockMovementsCaption.Appearance.Options.UseFont = true;
         lblStockMovementsCaption.Dock = DockStyle.Top;
-        lblStockMovementsCaption.Location = new Point(3, 3);
+        lblStockMovementsCaption.Location = new Point(2, 2);
         lblStockMovementsCaption.Name = "lblStockMovementsCaption";
-        lblStockMovementsCaption.Size = new Size(311, 50);
+        lblStockMovementsCaption.Size = new Size(125, 20);
         lblStockMovementsCaption.TabIndex = 0;
         lblStockMovementsCaption.Text = "Stock Movements";
         // 
@@ -1294,32 +1270,28 @@ partial class DashboardView
         pnlTopSellingItems.Location = new Point(1524, 6);
         pnlTopSellingItems.Margin = new Padding(6);
         pnlTopSellingItems.Name = "pnlTopSellingItems";
-        pnlTopSellingItems.Size = new Size(494, 728);
+        pnlTopSellingItems.Size = new Size(496, 745);
         pnlTopSellingItems.TabIndex = 3;
         // 
         // lstTopSellingItems
         // 
-        lstTopSellingItems.Appearance.Font = DesktopStyle.BodyFont;
+        lstTopSellingItems.Appearance.Font = new Font("Segoe UI", 10F);
         lstTopSellingItems.Appearance.Options.UseFont = true;
         lstTopSellingItems.Dock = DockStyle.Fill;
-        lstTopSellingItems.Location = new Point(3, 53);
+        lstTopSellingItems.Items.AddRange(new object[] { "BEV-001 Espresso  -  42.00 sold", "FOOD-014 Chicken Burger  -  28.00 sold", "BEV-007 Iced Latte  -  19.00 sold" });
+        lstTopSellingItems.Location = new Point(2, 22);
         lstTopSellingItems.Name = "lstTopSellingItems";
-        lstTopSellingItems.Size = new Size(488, 672);
+        lstTopSellingItems.Size = new Size(492, 721);
         lstTopSellingItems.TabIndex = 1;
-        // Sample rows - see lstRecentActivity's comment above.
-        lstTopSellingItems.Items.AddRange(new object[] {
-            "BEV-001 Espresso  -  42.00 sold",
-            "FOOD-014 Chicken Burger  -  28.00 sold",
-            "BEV-007 Iced Latte  -  19.00 sold" });
         // 
         // lblTopSellingItemsCaption
         // 
         lblTopSellingItemsCaption.Appearance.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
         lblTopSellingItemsCaption.Appearance.Options.UseFont = true;
         lblTopSellingItemsCaption.Dock = DockStyle.Top;
-        lblTopSellingItemsCaption.Location = new Point(3, 3);
+        lblTopSellingItemsCaption.Location = new Point(2, 2);
         lblTopSellingItemsCaption.Name = "lblTopSellingItemsCaption";
-        lblTopSellingItemsCaption.Size = new Size(303, 50);
+        lblTopSellingItemsCaption.Size = new Size(121, 20);
         lblTopSellingItemsCaption.TabIndex = 0;
         lblTopSellingItemsCaption.Text = "Top Selling Items";
         // 
@@ -1334,78 +1306,80 @@ partial class DashboardView
         flowBottom.Controls.Add(btnRefresh);
         flowBottom.Controls.Add(btnViewNotifications);
         flowBottom.Dock = DockStyle.Fill;
-        flowBottom.Location = new Point(11, 1412);
+        flowBottom.Location = new Point(11, 1420);
         flowBottom.Name = "flowBottom";
         flowBottom.Padding = new Padding(0, 8, 0, 0);
-        flowBottom.Size = new Size(2024, 70);
+        flowBottom.Size = new Size(2026, 64);
         flowBottom.TabIndex = 4;
         // 
         // lblCompanySelectorCaption
         // 
-        lblCompanySelectorCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblCompanySelectorCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblCompanySelectorCaption.Appearance.Options.UseFont = true;
         lblCompanySelectorCaption.Location = new Point(0, 16);
         lblCompanySelectorCaption.Margin = new Padding(0, 8, 4, 0);
         lblCompanySelectorCaption.Name = "lblCompanySelectorCaption";
-        lblCompanySelectorCaption.Size = new Size(121, 33);
+        lblCompanySelectorCaption.Size = new Size(55, 15);
         lblCompanySelectorCaption.TabIndex = 0;
         lblCompanySelectorCaption.Text = "Company:";
         // 
         // cmbCompany
         // 
-        cmbCompany.Font = DesktopStyle.BodyFont;
-        cmbCompany.Location = new Point(125, 12);
+        cmbCompany.Location = new Point(59, 12);
         cmbCompany.Margin = new Padding(0, 4, 8, 4);
         cmbCompany.Name = "cmbCompany";
-        cmbCompany.Size = new Size(220, 48);
+        cmbCompany.Properties.Appearance.Font = new Font("Segoe UI", 10F);
+        cmbCompany.Properties.Appearance.Options.UseFont = true;
+        cmbCompany.Size = new Size(220, 24);
         cmbCompany.TabIndex = 1;
         cmbCompany.SelectedIndexChanged += CmbCompany_SelectedIndexChanged;
         // 
         // lblBranchSelectorCaption
         // 
-        lblBranchSelectorCaption.Appearance.Font = DesktopStyle.CaptionFont;
+        lblBranchSelectorCaption.Appearance.Font = new Font("Segoe UI", 9F);
         lblBranchSelectorCaption.Appearance.Options.UseFont = true;
-        lblBranchSelectorCaption.Location = new Point(353, 16);
+        lblBranchSelectorCaption.Location = new Point(287, 16);
         lblBranchSelectorCaption.Margin = new Padding(0, 8, 4, 0);
         lblBranchSelectorCaption.Name = "lblBranchSelectorCaption";
-        lblBranchSelectorCaption.Size = new Size(92, 33);
+        lblBranchSelectorCaption.Size = new Size(40, 15);
         lblBranchSelectorCaption.TabIndex = 2;
         lblBranchSelectorCaption.Text = "Branch:";
         // 
         // cmbBranch
         // 
-        cmbBranch.Font = DesktopStyle.BodyFont;
-        cmbBranch.Location = new Point(449, 12);
+        cmbBranch.Location = new Point(331, 12);
         cmbBranch.Margin = new Padding(0, 4, 8, 4);
         cmbBranch.Name = "cmbBranch";
-        cmbBranch.Size = new Size(220, 48);
+        cmbBranch.Properties.Appearance.Font = new Font("Segoe UI", 10F);
+        cmbBranch.Properties.Appearance.Options.UseFont = true;
+        cmbBranch.Size = new Size(220, 24);
         cmbBranch.TabIndex = 3;
         cmbBranch.SelectedIndexChanged += CmbBranch_SelectedIndexChanged;
         // 
         // btnRefresh
         // 
-        btnRefresh.Appearance.Font = DesktopStyle.ButtonFont;
+        btnRefresh.Appearance.Font = new Font("Segoe UI", 10F);
         btnRefresh.Appearance.Options.UseFont = true;
         btnRefresh.AutoSize = true;
-        btnRefresh.Location = new Point(685, 12);
+        btnRefresh.Location = new Point(567, 12);
         btnRefresh.Margin = new Padding(8, 4, 4, 4);
         btnRefresh.MinimumSize = new Size(80, 30);
         btnRefresh.Name = "btnRefresh";
-        btnRefresh.Size = new Size(106, 54);
+        btnRefresh.Size = new Size(80, 30);
         btnRefresh.TabIndex = 4;
         btnRefresh.Text = "Refresh";
         btnRefresh.Click += BtnRefresh_Click;
         // 
         // btnViewNotifications
         // 
-        btnViewNotifications.Appearance.Font = DesktopStyle.ButtonFont;
+        btnViewNotifications.Appearance.Font = new Font("Segoe UI", 10F);
         btnViewNotifications.Appearance.Options.UseFont = true;
         btnViewNotifications.AutoSize = true;
-        btnViewNotifications.Location = new Point(799, 12);
+        btnViewNotifications.Location = new Point(655, 12);
         btnViewNotifications.Margin = new Padding(4);
         btnViewNotifications.MinimumSize = new Size(130, 30);
         btnViewNotifications.Name = "btnViewNotifications";
-        btnViewNotifications.Size = new Size(261, 54);
+        btnViewNotifications.Size = new Size(130, 30);
         btnViewNotifications.TabIndex = 5;
         btnViewNotifications.Text = "View All Notifications";
         btnViewNotifications.Click += BtnViewNotifications_Click;
@@ -1413,6 +1387,7 @@ partial class DashboardView
         // DashboardView
         // 
         Name = "DashboardView";
+        RightToLeft = RightToLeft.No;
         Size = new Size(2052, 1499);
         ((System.ComponentModel.ISupportInitialize)ToolbarPanel).EndInit();
         ((System.ComponentModel.ISupportInitialize)ContentPanel).EndInit();

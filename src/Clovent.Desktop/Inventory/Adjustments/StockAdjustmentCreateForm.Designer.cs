@@ -95,14 +95,14 @@ partial class StockAdjustmentCreateForm
         // _typeCombo
         //
         _typeCombo.Name = "_typeCombo";
-        _typeCombo.Properties.Items.AddRange(["Increase", "Decrease"]);
+        _typeCombo.Properties.Items.AddRange(new object[] { "Increase", "Decrease" });
         _typeCombo.SelectedIndex = 0;
         //
         // _quantityEdit
         //
         _quantityEdit.Name = "_quantityEdit";
-        _quantityEdit.Properties.MinValue = 0.0001m;
-        _quantityEdit.Properties.MaxValue = 1_000_000;
+        _quantityEdit.Properties.MinValue = new decimal(new int[] { 1, 0, 0, 262144 });
+        _quantityEdit.Properties.MaxValue = new decimal(new int[] { 1000000, 0, 0, 0 });
         //
         // _reasonEdit
         //

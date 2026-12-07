@@ -2,7 +2,7 @@
 
 Date: 2026-09-21  
 Feature: Smart Combo Builder (Frequently Bought Together → Suggested Deal → Manager Approval → Quick Orders)  
-Solution: `solution/Clovent.BusinessOperatingSystem.slnx`
+Solution: `Clovent.BusinessOperatingSystem.slnx`
 Application: `src/Clovent.Desktop`  
 
 ---
@@ -140,7 +140,7 @@ If $\text{SuggestedPrice} > \text{NormalPrice}$, the combo is omitted as non-via
 
 ## 5. Build Verification
 
-- Command: `dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug`
+- Command: `dotnet build Clovent.BusinessOperatingSystem.slnx -c Debug`
 - Result: **Build succeeded**
 - Errors: **0**
 - Warnings: **0** (All CS1591 XML documentation warnings resolved)

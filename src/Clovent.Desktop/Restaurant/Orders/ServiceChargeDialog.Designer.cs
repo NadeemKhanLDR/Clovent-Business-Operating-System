@@ -41,7 +41,7 @@ partial class ServiceChargeDialog
         _contentPanel.RowCount = 3;
         _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
         _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
+        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 70F));
         _contentPanel.Controls.Add(label1, 0, 0);
         _contentPanel.Controls.Add(_typeCombo, 1, 0);
         // label1
@@ -71,22 +71,22 @@ partial class ServiceChargeDialog
         label3.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
         label3.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
         // _reasonEdit
-        _reasonEdit.Dock = System.Windows.Forms.DockStyle.Top;
+        _reasonEdit.Dock = System.Windows.Forms.DockStyle.Fill;
         _contentPanel.ResumeLayout(false);
         _contentPanel.PerformLayout();
         //
         // _typeCombo
         //
         _typeCombo.Name = "_typeCombo";
-        _typeCombo.Properties.Items.AddRange(["Percentage", "FixedAmount"]);
+        _typeCombo.Properties.Items.AddRange(new object[] { "Percentage", "FixedAmount" });
         _typeCombo.SelectedIndex = 0;
         //
         // _valueEdit
         //
         _valueEdit.Name = "_valueEdit";
         _valueEdit.Properties.MinValue = 0;
-        _valueEdit.Properties.MaxValue = 1_000_000;
-        _valueEdit.Properties.Increment = 0.01m;
+        _valueEdit.Properties.MaxValue = new decimal(new int[] { 1000000, 0, 0, 0 });
+        _valueEdit.Properties.Increment = new decimal(new int[] { 1, 0, 0, 131072 });
         //
         // _reasonEdit
         //

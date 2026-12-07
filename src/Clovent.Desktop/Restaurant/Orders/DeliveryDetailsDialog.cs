@@ -31,8 +31,6 @@ public sealed partial class DeliveryDetailsDialog : XtraForm
     public DeliveryDetailsDialog()
     {
         InitializeComponent();
-        ConfigureCustomerLookup();
-        ScaleLayoutAtRuntime();
     }
 
     /// <summary>Builds delivery details dialog with optional pre-filled values.</summary>
@@ -45,7 +43,8 @@ public sealed partial class DeliveryDetailsDialog : XtraForm
         string? riderName = null,
         string? notes = null,
         IMediator? mediator = null,
-        string? riderPhone = null)
+        string? riderPhone = null,
+        bool? packing = null)
     {
         _mediator = mediator ?? (Program.Services?.GetService(typeof(IMediator)) as IMediator);
         InitializeComponent();
@@ -64,7 +63,8 @@ public sealed partial class DeliveryDetailsDialog : XtraForm
             _ => 0 // Phone
         };
 
-        _spinDeliveryFee.Value = fee > 0 ? fee : 100.00m;
+        _spinDeliveryFee.Value = fee;
+        _comboPacking.SelectedIndex = packing == true ? 1 : 0;
 
         if (string.IsNullOrWhiteSpace(riderPhone) && !string.IsNullOrWhiteSpace(riderName) && riderName.Contains('(') && riderName.EndsWith(')'))
         {
@@ -311,7 +311,7 @@ public sealed partial class DeliveryDetailsDialog : XtraForm
     private void ScaleLayoutAtRuntime()
     {
         if (DesignModeHelper.IsInDesignMode) return;
-        DesktopDialogSizing.Apply(this, 620, 455, 580, 420, this.Owner ?? this.Parent, false);
+        DesktopDialogSizing.Apply(this, 620, 505, 580, 470, this.Owner ?? this.Parent, false);
 
         int labelColW = DesktopDpi.Scale(150, this);
         formPanel.ColumnStyles[0] = new ColumnStyle(SizeType.Absolute, labelColW);
@@ -332,10 +332,7 @@ public sealed partial class DeliveryDetailsDialog : XtraForm
         formPanel.RowStyles[7] = new RowStyle(SizeType.Absolute, rowH);
         formPanel.RowStyles[8] = new RowStyle(SizeType.Absolute, notesH);
 
-        while (formPanel.RowStyles.Count > 9)
-        {
-            formPanel.RowStyles.RemoveAt(formPanel.RowStyles.Count - 1);
-        }
+        formPanel.RowStyles[9] = new RowStyle(SizeType.Absolute, rowH);
 
         _txtNotes.MinimumSize = new Size(0, DesktopDpi.Scale(50, this));
 
@@ -402,6 +399,9 @@ public sealed partial class DeliveryDetailsDialog : XtraForm
 
     /// <summary>Assigned rider or courier phone number.</summary>
     public string DeliveryRiderPhone => _txtRiderPhone.Text.Trim();
+
+    /// <summary>The packing choice to persist with the delivery.</summary>
+    public bool Packing => _comboPacking.SelectedIndex == 1;
 
     /// <summary>Delivery notes or landmarks.</summary>
     public string DeliveryNotes => _txtNotes.Text.Trim();

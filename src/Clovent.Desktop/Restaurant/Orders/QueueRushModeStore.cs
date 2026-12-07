@@ -7,7 +7,8 @@ namespace Clovent.Desktop.Restaurant.Orders;
 /// </summary>
 internal static class QueueRushModeStore
 {
-    private static readonly string FilePath = Path.Combine(
+    private static readonly string FilePath =
+        Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Clovent", "queue-rush-mode.txt");
 
     private static bool? s_cached;

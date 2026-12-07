@@ -1,6 +1,9 @@
+using Clovent.Restaurant.Application.Continuity;
+using Clovent.Restaurant.Application.Security;
 using MediatR;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Clovent.Restaurant.Application.DependencyInjection;
 
@@ -42,7 +45,10 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<Clovent.Restaurant.Application.Outbox.IOutboxMessageHandler, Clovent.Restaurant.Application.Outbox.Handlers.CatalogPriceDeltaSyncOutboxHandler>();
         services.AddScoped<Clovent.Restaurant.Application.Outbox.IOutboxMessageHandler, Clovent.Restaurant.Application.Outbox.Handlers.ShiftSummaryDeltaSyncOutboxHandler>();
 
-        services.AddScoped<Clovent.Restaurant.Application.Continuity.IEmergencyJournalReplayer, Clovent.Restaurant.Application.Continuity.EmergencyJournalReplayer>();
+        services.TryAddScoped<IOrderScopeValidator, OrderScopeValidator>();
+        services.TryAddScoped<IFinancialCompanyScope, FinancialCompanyScope>();
+        services.TryAddScoped<IContinuityReplayScopeValidator, ContinuityReplayScopeValidator>();
+        services.AddScoped<IEmergencyJournalReplayer, EmergencyJournalReplayer>();
         services.AddScoped<Clovent.Restaurant.Application.Continuity.IOperationalCacheSynchronizer, Clovent.Restaurant.Application.Continuity.OperationalCacheSynchronizer>();
 
         // Multi-Terminal Branch Replication & Sync Ingestion Handlers

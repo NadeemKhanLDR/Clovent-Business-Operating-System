@@ -58,7 +58,7 @@ To ensure engineering claims are backed by rigorous empirical evidence, CBOS mai
 - **Runtime Framework:** .NET 10.0.12 (64-bit), Windows Desktop Runtime.
 - **UI Framework:** Windows Forms with DevExpress 26.1 WinForms suite.
 - **Database Architecture:** Microsoft SQL Server / In-Memory Disposable Test Engine.
-- **Software Build Identity:** CBOS 1.2.2 Baseline (`solution/Clovent.BusinessOperatingSystem.slnx`, Debug & Release builds verified).
+- **Software Build Identity:** CBOS 1.2.2 Baseline (`Clovent.BusinessOperatingSystem.slnx`, Debug & Release builds verified).
 
 ### 3.2 Automated Runtime Latency & Throughput Scorecard
 

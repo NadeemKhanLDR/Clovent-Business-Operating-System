@@ -12,6 +12,9 @@ internal sealed class FakeCustomerLedgerEntryRepository : ICustomerLedgerEntryRe
         Task.FromResult<IReadOnlyCollection<CustomerLedgerEntry>>(
             [.. _entries.Where(e => e.CustomerId == customerId).OrderBy(e => e.Date)]);
 
+    public Task<CustomerLedgerEntry?> GetByCollectionAttemptAsync(Guid attemptId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(_entries.SingleOrDefault(e => e.CollectionAttemptId == attemptId));
+
     public Task AddAsync(CustomerLedgerEntry entry, CancellationToken cancellationToken = default)
     {
         _entries.Add(entry);

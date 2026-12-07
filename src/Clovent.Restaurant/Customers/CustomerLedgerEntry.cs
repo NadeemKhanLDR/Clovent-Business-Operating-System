@@ -8,6 +8,17 @@ namespace Clovent.Restaurant.Customers;
 /// </summary>
 public sealed class CustomerLedgerEntry : AggregateRoot<CustomerLedgerEntryId>
 {
+    /// <summary>Owning company, matching the customer's explicitly mapped owner.</summary>
+    public Guid? CompanyId { get; private set; }
+
+    /// <summary>Assigns ownership once without changing the immutable financial facts.</summary>
+    public void AssignCompany(Guid companyId)
+    {
+        if (companyId == Guid.Empty) throw new ArgumentException("Company is required.", nameof(companyId));
+        if (CompanyId.HasValue && CompanyId != companyId)
+            throw new InvalidOperationException("Ledger company ownership cannot be reassigned.");
+        CompanyId = companyId;
+    }
     /// <summary>The customer this ledger entry belongs to.</summary>
     public CustomerId CustomerId { get; }
 
@@ -35,6 +46,9 @@ public sealed class CustomerLedgerEntry : AggregateRoot<CustomerLedgerEntryId>
     /// <summary>Payment method name used for payments (e.g. "Cash", "Card"), if applicable.</summary>
     public string? PaymentMethod { get; }
 
+    /// <summary>Stable identity of a collection attempt, when one was supplied.</summary>
+    public Guid? CollectionAttemptId { get; }
+
     /// <summary>Takes every persisted field explicitly so this is the single, unambiguous constructor an EF Core Infrastructure implementation can bind to.</summary>
     private CustomerLedgerEntry(
         CustomerLedgerEntryId id,
@@ -46,7 +60,8 @@ public sealed class CustomerLedgerEntry : AggregateRoot<CustomerLedgerEntryId>
         decimal credit,
         decimal runningBalance,
         Clovent.Restaurant.Shifts.ShiftId? shiftId,
-        string? paymentMethod)
+        string? paymentMethod,
+        Guid? collectionAttemptId)
     {
         Id = id;
         CustomerId = customerId;
@@ -58,6 +73,7 @@ public sealed class CustomerLedgerEntry : AggregateRoot<CustomerLedgerEntryId>
         RunningBalance = runningBalance;
         ShiftId = shiftId;
         PaymentMethod = paymentMethod;
+        CollectionAttemptId = collectionAttemptId;
     }
 
     /// <summary>Creates a new CustomerLedgerEntry.</summary>
@@ -70,7 +86,8 @@ public sealed class CustomerLedgerEntry : AggregateRoot<CustomerLedgerEntryId>
         decimal runningBalance,
         Clovent.Restaurant.Shifts.ShiftId? shiftId = null,
         string? paymentMethod = null,
-        DateTimeOffset? date = null)
+        DateTimeOffset? date = null,
+        Guid? collectionAttemptId = null)
     {
         if (string.IsNullOrWhiteSpace(reference))
             throw new ArgumentException("Reference is required.", nameof(reference));
@@ -87,6 +104,7 @@ public sealed class CustomerLedgerEntry : AggregateRoot<CustomerLedgerEntryId>
             credit,
             runningBalance,
             shiftId,
-            paymentMethod?.Trim());
+            paymentMethod?.Trim(),
+            collectionAttemptId);
     }
 }

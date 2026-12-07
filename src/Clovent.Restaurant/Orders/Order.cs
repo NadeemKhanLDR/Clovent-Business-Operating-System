@@ -77,6 +77,9 @@ public sealed class Order : AggregateRoot<OrderId>
     /// <summary>Delivery fee charged to customer.</summary>
     public decimal DeliveryFee { get; private set; }
 
+    /// <summary>Whether packing was requested for a delivery. Older orders may have no recorded choice.</summary>
+    public bool? DeliveryPacking { get; private set; }
+
     /// <summary>Name or identity of dispatched delivery rider.</summary>
     public string? RiderName { get; private set; }
 
@@ -213,7 +216,8 @@ public sealed class Order : AggregateRoot<OrderId>
         string? deliveryNotes,
         decimal deliveryFee = 0m,
         string? riderName = null,
-        string? riderPhone = null)
+        string? riderPhone = null,
+        bool? deliveryPacking = null)
     {
         if (Status is not (OrderStatus.Open or OrderStatus.Held))
             throw RestaurantDomainException.OrderNotOpen(Id, Status);
@@ -224,6 +228,8 @@ public sealed class Order : AggregateRoot<OrderId>
         DeliveryAddress = deliveryAddress?.Trim();
         DeliveryNotes = deliveryNotes?.Trim();
         DeliveryFee = Math.Max(0m, deliveryFee);
+        if (OrderType == OrderType.Delivery && deliveryPacking.HasValue)
+            DeliveryPacking = deliveryPacking;
         RiderName = riderName?.Trim();
         RiderPhone = riderPhone?.Trim();
 

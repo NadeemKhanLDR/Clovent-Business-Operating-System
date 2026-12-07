@@ -68,7 +68,7 @@ partial class ProductPriceManagementView
 
         _variantPicker.Dock = DockStyle.Top;
         mainLayout.Controls.Add(_variantPicker, 0, 0);
-        mainLayout.Controls.Add(new Clovent.Desktop.Forms.Base.GridSpacer(), 0, 1);
+        mainLayout.Controls.Add(_unitProfit, 0, 1);
         _listView.Dock = DockStyle.Fill;
         mainLayout.Controls.Add(_listView, 0, 2);
 

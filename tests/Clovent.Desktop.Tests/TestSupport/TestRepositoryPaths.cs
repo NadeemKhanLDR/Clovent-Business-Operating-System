@@ -25,7 +25,7 @@ internal static class TestRepositoryPaths
         var directory = new FileInfo(sourceFile).Directory;
         while (directory is not null)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "solution", "Clovent.BusinessOperatingSystem.slnx")))
+            if (File.Exists(Path.Combine(directory.FullName, "Clovent.BusinessOperatingSystem.slnx")))
             {
                 return directory.FullName;
             }

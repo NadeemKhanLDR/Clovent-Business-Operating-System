@@ -9,9 +9,15 @@ internal sealed class CustomerLedgerEntryConfiguration : IEntityTypeConfiguratio
 {
     public void Configure(EntityTypeBuilder<CustomerLedgerEntry> builder)
     {
-        builder.ToTable("CustomerLedgerEntries", "Restaurant");
+        builder.ToTable("CustomerLedgerEntries", "Restaurant", t => {
+            t.HasTrigger("TR_CustomerLedgerEntries_CompanyImmutable");
+            t.HasTrigger("TR_CustomerLedgerEntries_NoDelete");
+            t.UseSqlOutputClause(false);
+        });
 
         builder.HasKey(e => e.Id);
+        builder.Property(e => e.CompanyId);
+        builder.HasIndex(e => new { e.CompanyId, e.CustomerId });
         builder.Property(e => e.Id)
             .HasConversion(ValueConverters.CustomerLedgerEntryIdConverter)
             .ValueGeneratedNever();
@@ -20,6 +26,12 @@ internal sealed class CustomerLedgerEntryConfiguration : IEntityTypeConfiguratio
             .HasConversion(ValueConverters.CustomerIdConverter)
             .IsRequired();
         builder.HasIndex(e => e.CustomerId);
+
+        // Order new customer and opening-ledger inserts within one EF save.
+        // The ownership migration enforces the stronger (CompanyId, CustomerId) constraint in SQL Server.
+        builder.HasOne<Customer>().WithMany()
+            .HasForeignKey(e => e.CustomerId)
+            .OnDelete(DeleteBehavior.NoAction);
 
         builder.Property(e => e.Date).IsRequired();
         builder.Property(e => e.Reference).HasMaxLength(100).IsRequired();
@@ -36,6 +48,9 @@ internal sealed class CustomerLedgerEntryConfiguration : IEntityTypeConfiguratio
         builder.Property(e => e.PaymentMethod)
             .HasMaxLength(50)
             .IsRequired(false);
+
+        builder.HasIndex(e => e.CollectionAttemptId).IsUnique()
+            .HasFilter("[CollectionAttemptId] IS NOT NULL");
 
         builder.Ignore(e => e.DomainEvents);
     }

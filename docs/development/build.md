@@ -12,22 +12,24 @@
 
 ## 1. Canonical Build Commands Reference
 
-All commands listed below have been verified against the CBOS repository and solution file (`solution/Clovent.BusinessOperatingSystem.slnx`). Execute these commands from the root directory of the repository:
+All commands listed below have been verified against the CBOS repository and solution file (`Clovent.BusinessOperatingSystem.slnx`). Execute these commands from the root directory of the repository:
+
+The solution supports Debug | x64 and Release | x64. Select x64 in Visual Studio for both configurations.
 
 ### 1.1 Dependency Restoration
 ```powershell
-dotnet restore solution/Clovent.BusinessOperatingSystem.slnx
+dotnet restore Clovent.BusinessOperatingSystem.slnx -p:Platform=x64
 ```
 
 ### 1.2 Debug Build (Local Development & Incremental Testing)
 ```powershell
-dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug
+dotnet build Clovent.BusinessOperatingSystem.slnx -c Debug -p:Platform=x64
 ```
 - **Policy:** Zero warnings and zero errors tolerated (`TreatWarningsAsErrors = true`).
 
 ### 1.3 Release Build (Optimization & Pre-Publish Verification)
 ```powershell
-dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Release
+dotnet build Clovent.BusinessOperatingSystem.slnx -c Release -p:Platform=x64
 ```
 - **Policy:** Optimized compiler IL emission, dead code elimination, 0 warnings, 0 errors.
 
@@ -37,13 +39,13 @@ dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Release
 dotnet build installer/Clovent.Installer.Provisioner/Clovent.Installer.Provisioner.csproj -c Release
 
 # Run the 21 test projects in the canonical solution.
-dotnet test solution/Clovent.BusinessOperatingSystem.slnx -c Release --no-build
+dotnet test Clovent.BusinessOperatingSystem.slnx -c Release --no-build -p:Platform=x64
 
 # Run targeted Desktop tests:
-dotnet test tests\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj -c Release
+dotnet test tests\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj -c Release -p:Platform=x64
 
 # Run startup verification & workstation test isolation tests:
-dotnet test tests\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~WorkstationStartupVerificationTests"
+dotnet test tests\Clovent.Desktop.Tests\Clovent.Desktop.Tests.csproj --filter "FullyQualifiedName~WorkstationStartupVerificationTests" -p:Platform=x64
 ```
 
 When using external build output for the provisioner, set

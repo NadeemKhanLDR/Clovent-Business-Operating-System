@@ -1,3 +1,4 @@
+using Clovent.Restaurant.Application.Security;
 using Clovent.Restaurant.Application.Discounts.Dtos;
 using Clovent.Restaurant.Application.OrderLines.Dtos;
 using Clovent.Restaurant.Application.Orders;
@@ -34,7 +35,8 @@ public sealed class RecordPaymentCommandHandler(
     IOrderLineRepository orderLineRepository,
     IDiscountRepository discountRepository,
     IServiceChargeRepository serviceChargeRepository,
-    ICustomerPaymentAllocationRepository? allocationRepository = null)
+    ICustomerPaymentAllocationRepository? allocationRepository = null,
+    IFinancialCompanyScope? companyScope = null)
     : IRequestHandler<RecordPaymentCommand, PaymentDto>
 {
     /// <summary>
@@ -47,6 +49,9 @@ public sealed class RecordPaymentCommandHandler(
     /// <inheritdoc/>
     public async Task<PaymentDto> Handle(RecordPaymentCommand request, CancellationToken cancellationToken)
     {
+        if (companyScope is not null)
+            await companyScope.AuthorizeOrderAsync(request.OrderId, null, cancellationToken, request.ShiftId);
+
         if (!string.IsNullOrWhiteSpace(request.IdempotencyKey))
         {
             var existingPayment = await paymentRepository.GetByIdempotencyKeyAsync(request.IdempotencyKey, cancellationToken);

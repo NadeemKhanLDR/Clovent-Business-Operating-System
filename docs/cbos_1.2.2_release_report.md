@@ -68,7 +68,7 @@ Executed `WorkstationStartupVerificationTests`:
 ---
 
 ## 5. Full Solution Regression Results
-Executed: `dotnet test solution/Clovent.BusinessOperatingSystem.slnx -c Debug`
+Executed: `dotnet test Clovent.BusinessOperatingSystem.slnx -c Debug`
 - **Total Passed:** 1,824
 - **Total Failed:** 0
 - **Total Skipped:** 7 (Live visual automation and screenshot fixtures)
@@ -94,8 +94,8 @@ Executed: `dotnet test solution/Clovent.BusinessOperatingSystem.slnx -c Debug`
 ---
 
 ## 6. Build Verification
-- **Debug:** `dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug` -> 0 Warning(s), 0 Error(s).
-- **Release:** `dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Release` -> 0 Warning(s), 0 Error(s).
+- **Debug:** `dotnet build Clovent.BusinessOperatingSystem.slnx -c Debug` -> 0 Warning(s), 0 Error(s).
+- **Release:** `dotnet build Clovent.BusinessOperatingSystem.slnx -c Release` -> 0 Warning(s), 0 Error(s).
 
 ---
 

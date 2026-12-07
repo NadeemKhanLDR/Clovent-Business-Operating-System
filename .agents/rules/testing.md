@@ -11,7 +11,7 @@ Every substantial implementation or bug-fixing task must follow this eight-step 
 1. **Investigate Existing Behavior:** Inspect relevant code, database configurations, and existing tests.
 2. **Identify Root Cause:** Document the precise mechanism causing the bug or failure.
 3. **Implement Targeted Fix:** Make minimal, clean modifications adhering to bounded-context architecture and WinForms/High-DPI rules.
-4. **Compile Debug Build:** Run `dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug` and confirm 0 errors.
+4. **Compile Debug Build:** Run `dotnet build Clovent.BusinessOperatingSystem.slnx -c Debug -p:Platform=x64` and confirm 0 errors.
 5. **Run Targeted Tests:** Execute tests directly covering the altered component.
 6. **Run Regression Tests:** Run broader test suites for related bounded contexts.
 7. **Update Documentation:** Update authoritative guides in `docs/` if business logic or deployment behavior changed.

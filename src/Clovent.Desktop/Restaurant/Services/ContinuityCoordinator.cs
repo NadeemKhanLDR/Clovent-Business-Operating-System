@@ -419,6 +419,12 @@ public sealed class ContinuityCoordinator : IContinuityCoordinator
         {
             using var scope = _scopeFactory.CreateScope();
             var replayer = scope.ServiceProvider.GetRequiredService<IEmergencyJournalReplayer>();
+            var executionScope = scope.ServiceProvider.GetRequiredService<Clovent.Desktop.Sessions.RestaurantExecutionScope>();
+            var context = await executionScope.ResolveAsync(cancellationToken).ConfigureAwait(false);
+            if (context is null)
+                throw new Clovent.Platform.Execution.ScopeUnresolvedException("Sign in with an assigned company before replaying offline sales.");
+
+            using var operation = executionScope.Begin(context);
 
             var result = await replayer.ReplayPendingAsync(cancellationToken).ConfigureAwait(false);
 

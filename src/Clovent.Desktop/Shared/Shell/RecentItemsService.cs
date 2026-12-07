@@ -1,4 +1,4 @@
-namespace Clovent.Desktop.Shell;
+namespace Clovent.Desktop.Shared.Shell;
 
 /// <summary><see cref="IRecentItemsService"/> implementation - a process-wide singleton, most-recent-first, capped, de-duplicated.</summary>
 public sealed class RecentItemsService : IRecentItemsService

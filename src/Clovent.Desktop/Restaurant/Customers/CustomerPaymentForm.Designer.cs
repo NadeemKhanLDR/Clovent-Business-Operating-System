@@ -71,7 +71,6 @@ partial class CustomerPaymentForm
         lblReference = new LabelControl();
         lblNotes = new LabelControl();
         btnPanel = new FlowLayoutPanel();
-
         ((System.ComponentModel.ISupportInitialize)_txtCustomer.Properties).BeginInit();
         ((System.ComponentModel.ISupportInitialize)_txtOutstanding.Properties).BeginInit();
         ((System.ComponentModel.ISupportInitialize)_txtAdvance.Properties).BeginInit();
@@ -85,123 +84,134 @@ partial class CustomerPaymentForm
         fieldTable.SuspendLayout();
         btnPanel.SuspendLayout();
         SuspendLayout();
-
+        // 
         // _txtCustomer
+        // 
         _txtCustomer.Dock = DockStyle.Fill;
-        _txtCustomer.Location = new Point(155, 3);
+        _txtCustomer.Location = new Point(153, 3);
         _txtCustomer.Name = "_txtCustomer";
         _txtCustomer.Properties.Appearance.Font = new Font("Segoe UI", 9.5F);
         _txtCustomer.Properties.Appearance.Options.UseFont = true;
         _txtCustomer.Properties.ReadOnly = true;
-        _txtCustomer.Size = new Size(270, 24);
+        _txtCustomer.Size = new Size(296, 24);
         _txtCustomer.TabIndex = 1;
-
+        // 
         // _txtOutstanding
+        // 
         _txtOutstanding.Dock = DockStyle.Fill;
-        _txtOutstanding.Location = new Point(155, 37);
+        _txtOutstanding.Location = new Point(153, 37);
         _txtOutstanding.Name = "_txtOutstanding";
         _txtOutstanding.Properties.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
         _txtOutstanding.Properties.Appearance.Options.UseFont = true;
         _txtOutstanding.Properties.ReadOnly = true;
-        _txtOutstanding.Size = new Size(270, 24);
+        _txtOutstanding.Size = new Size(296, 24);
         _txtOutstanding.TabIndex = 3;
-
+        // 
         // _txtAdvance
+        // 
         _txtAdvance.Dock = DockStyle.Fill;
-        _txtAdvance.Location = new Point(155, 71);
+        _txtAdvance.Location = new Point(153, 71);
         _txtAdvance.Name = "_txtAdvance";
         _txtAdvance.Properties.Appearance.Font = new Font("Segoe UI", 9.5F);
         _txtAdvance.Properties.Appearance.Options.UseFont = true;
         _txtAdvance.Properties.ReadOnly = true;
-        _txtAdvance.Size = new Size(270, 24);
+        _txtAdvance.Size = new Size(296, 24);
         _txtAdvance.TabIndex = 5;
-
+        // 
         // _spinAmount
+        // 
         _spinAmount.Dock = DockStyle.Fill;
         _spinAmount.EditValue = new decimal(new int[] { 0, 0, 0, 0 });
-        _spinAmount.Location = new Point(155, 105);
+        _spinAmount.Location = new Point(153, 105);
         _spinAmount.Name = "_spinAmount";
         _spinAmount.Properties.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
         _spinAmount.Properties.Appearance.Options.UseFont = true;
         _spinAmount.Properties.Mask.EditMask = "n2";
         _spinAmount.Properties.Mask.UseMaskAsDisplayFormat = true;
         _spinAmount.Properties.MaxValue = new decimal(new int[] { 99999999, 0, 0, 0 });
-        _spinAmount.Properties.MinValue = new decimal(new int[] { 0, 0, 0, 0 });
-        _spinAmount.Size = new Size(270, 24);
+        _spinAmount.Size = new Size(296, 24);
         _spinAmount.TabIndex = 7;
-
+        // 
         // _txtApplied
+        // 
         _txtApplied.Dock = DockStyle.Fill;
-        _txtApplied.Location = new Point(155, 139);
+        _txtApplied.Location = new Point(153, 139);
         _txtApplied.Name = "_txtApplied";
         _txtApplied.Properties.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
         _txtApplied.Properties.Appearance.ForeColor = Color.FromArgb(22, 101, 52);
         _txtApplied.Properties.Appearance.Options.UseFont = true;
         _txtApplied.Properties.Appearance.Options.UseForeColor = true;
         _txtApplied.Properties.ReadOnly = true;
-        _txtApplied.Size = new Size(270, 24);
+        _txtApplied.Size = new Size(296, 24);
         _txtApplied.TabIndex = 9;
-
+        // 
         // _txtNewAdvance
+        // 
         _txtNewAdvance.Dock = DockStyle.Fill;
-        _txtNewAdvance.Location = new Point(155, 173);
+        _txtNewAdvance.Location = new Point(153, 173);
         _txtNewAdvance.Name = "_txtNewAdvance";
         _txtNewAdvance.Properties.Appearance.Font = new Font("Segoe UI", 9.5F);
         _txtNewAdvance.Properties.Appearance.ForeColor = Color.FromArgb(30, 64, 175);
         _txtNewAdvance.Properties.Appearance.Options.UseFont = true;
         _txtNewAdvance.Properties.Appearance.Options.UseForeColor = true;
         _txtNewAdvance.Properties.ReadOnly = true;
-        _txtNewAdvance.Size = new Size(270, 24);
+        _txtNewAdvance.Size = new Size(296, 24);
         _txtNewAdvance.TabIndex = 11;
-
+        // 
         // _comboPaymentMethod
+        // 
         _comboPaymentMethod.Dock = DockStyle.Fill;
-        _comboPaymentMethod.Location = new Point(155, 207);
+        _comboPaymentMethod.Location = new Point(153, 207);
         _comboPaymentMethod.Name = "_comboPaymentMethod";
         _comboPaymentMethod.Properties.Appearance.Font = new Font("Segoe UI", 9.5F);
         _comboPaymentMethod.Properties.Appearance.Options.UseFont = true;
         _comboPaymentMethod.Properties.Items.AddRange(new object[] { "Cash", "Credit Card" });
         _comboPaymentMethod.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
-        _comboPaymentMethod.Size = new Size(270, 24);
+        _comboPaymentMethod.Size = new Size(296, 24);
         _comboPaymentMethod.TabIndex = 13;
-
+        // 
         // _txtReference
+        // 
         _txtReference.Dock = DockStyle.Fill;
-        _txtReference.Location = new Point(155, 241);
+        _txtReference.Location = new Point(153, 241);
         _txtReference.Name = "_txtReference";
         _txtReference.Properties.Appearance.Font = new Font("Segoe UI", 9.5F);
         _txtReference.Properties.Appearance.Options.UseFont = true;
-        _txtReference.Size = new Size(270, 24);
+        _txtReference.Size = new Size(296, 24);
         _txtReference.TabIndex = 15;
-
+        // 
         // _txtNotes
+        // 
         _txtNotes.Dock = DockStyle.Fill;
-        _txtNotes.Location = new Point(155, 275);
+        _txtNotes.Location = new Point(153, 275);
         _txtNotes.Name = "_txtNotes";
         _txtNotes.Properties.Appearance.Font = new Font("Segoe UI", 9.5F);
         _txtNotes.Properties.Appearance.Options.UseFont = true;
-        _txtNotes.Size = new Size(270, 60);
+        _txtNotes.Size = new Size(296, 64);
         _txtNotes.TabIndex = 17;
-
+        // 
         // _btnCancel
+        // 
         _btnCancel.DialogResult = DialogResult.Cancel;
-        _btnCancel.Location = new Point(340, 7);
+        _btnCancel.Location = new Point(354, 9);
         _btnCancel.MinimumSize = new Size(95, 34);
         _btnCancel.Name = "_btnCancel";
         _btnCancel.Size = new Size(95, 34);
         _btnCancel.TabIndex = 0;
         _btnCancel.Text = "Cancel";
-
+        // 
         // _btnSubmit
-        _btnSubmit.Location = new Point(190, 7);
+        // 
+        _btnSubmit.Location = new Point(208, 9);
         _btnSubmit.MinimumSize = new Size(140, 34);
         _btnSubmit.Name = "_btnSubmit";
         _btnSubmit.Size = new Size(140, 34);
         _btnSubmit.TabIndex = 1;
         _btnSubmit.Text = "Record Payment";
         _btnSubmit.Click += BtnSubmit_Click;
-
+        // 
         // root
+        // 
         root.ColumnCount = 1;
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         root.Controls.Add(fieldTable, 0, 0);
@@ -215,8 +225,9 @@ partial class CustomerPaymentForm
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 50F));
         root.Size = new Size(490, 430);
         root.TabIndex = 0;
-
+        // 
         // fieldTable
+        // 
         fieldTable.ColumnCount = 2;
         fieldTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150F));
         fieldTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -251,58 +262,171 @@ partial class CustomerPaymentForm
         fieldTable.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
         fieldTable.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
         fieldTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        fieldTable.Size = new Size(452, 345);
+        fieldTable.Size = new Size(452, 342);
         fieldTable.TabIndex = 0;
-
-        // Labels
-        void ConfigureLabel(LabelControl lbl, string text)
-        {
-            lbl.Appearance.Font = new Font("Segoe UI", 9.5F);
-            lbl.Appearance.Options.UseFont = true;
-            lbl.Appearance.Options.UseTextOptions = true;
-            lbl.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
-            lbl.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-            lbl.Dock = DockStyle.Fill;
-            lbl.Padding = new Padding(0, 0, 8, 0);
-            lbl.Text = text;
-        }
-
-        ConfigureLabel(lblCustomer, "Customer:");
-        ConfigureLabel(lblOutstanding, "Outstanding A/R:");
-        ConfigureLabel(lblAdvance, "Advance Balance:");
-        ConfigureLabel(lblAmount, "Payment Amount *:");
-        ConfigureLabel(lblApplied, "Applied to A/R:");
-        ConfigureLabel(lblNewAdvance, "New Advance:");
-        ConfigureLabel(lblPaymentMethod, "Payment Method *:");
-        ConfigureLabel(lblReference, "Reference #:");
-        ConfigureLabel(lblNotes, "Notes:");
-
+        // 
+        // lblCustomer
+        // 
+        lblCustomer.Appearance.Font = new Font("Segoe UI", 9.5F);
+        lblCustomer.Appearance.Options.UseFont = true;
+        lblCustomer.Appearance.Options.UseTextOptions = true;
+        lblCustomer.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
+        lblCustomer.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        lblCustomer.Dock = DockStyle.Fill;
+        lblCustomer.Location = new Point(3, 3);
+        lblCustomer.Name = "lblCustomer";
+        lblCustomer.Padding = new Padding(0, 0, 8, 0);
+        lblCustomer.Size = new Size(144, 28);
+        lblCustomer.TabIndex = 0;
+        lblCustomer.Text = "Customer:";
+        // 
+        // lblOutstanding
+        // 
+        lblOutstanding.Appearance.Font = new Font("Segoe UI", 9.5F);
+        lblOutstanding.Appearance.Options.UseFont = true;
+        lblOutstanding.Appearance.Options.UseTextOptions = true;
+        lblOutstanding.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
+        lblOutstanding.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        lblOutstanding.Dock = DockStyle.Fill;
+        lblOutstanding.Location = new Point(3, 37);
+        lblOutstanding.Name = "lblOutstanding";
+        lblOutstanding.Padding = new Padding(0, 0, 8, 0);
+        lblOutstanding.Size = new Size(144, 28);
+        lblOutstanding.TabIndex = 2;
+        lblOutstanding.Text = "Outstanding A/R:";
+        // 
+        // lblAdvance
+        // 
+        lblAdvance.Appearance.Font = new Font("Segoe UI", 9.5F);
+        lblAdvance.Appearance.Options.UseFont = true;
+        lblAdvance.Appearance.Options.UseTextOptions = true;
+        lblAdvance.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
+        lblAdvance.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        lblAdvance.Dock = DockStyle.Fill;
+        lblAdvance.Location = new Point(3, 71);
+        lblAdvance.Name = "lblAdvance";
+        lblAdvance.Padding = new Padding(0, 0, 8, 0);
+        lblAdvance.Size = new Size(144, 28);
+        lblAdvance.TabIndex = 4;
+        lblAdvance.Text = "Advance Balance:";
+        // 
+        // lblAmount
+        // 
+        lblAmount.Appearance.Font = new Font("Segoe UI", 9.5F);
+        lblAmount.Appearance.Options.UseFont = true;
+        lblAmount.Appearance.Options.UseTextOptions = true;
+        lblAmount.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
+        lblAmount.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        lblAmount.Dock = DockStyle.Fill;
+        lblAmount.Location = new Point(3, 105);
+        lblAmount.Name = "lblAmount";
+        lblAmount.Padding = new Padding(0, 0, 8, 0);
+        lblAmount.Size = new Size(144, 28);
+        lblAmount.TabIndex = 6;
+        lblAmount.Text = "Payment Amount *:";
+        // 
+        // lblApplied
+        // 
+        lblApplied.Appearance.Font = new Font("Segoe UI", 9.5F);
+        lblApplied.Appearance.Options.UseFont = true;
+        lblApplied.Appearance.Options.UseTextOptions = true;
+        lblApplied.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
+        lblApplied.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        lblApplied.Dock = DockStyle.Fill;
+        lblApplied.Location = new Point(3, 139);
+        lblApplied.Name = "lblApplied";
+        lblApplied.Padding = new Padding(0, 0, 8, 0);
+        lblApplied.Size = new Size(144, 28);
+        lblApplied.TabIndex = 8;
+        lblApplied.Text = "Applied to A/R:";
+        // 
+        // lblNewAdvance
+        // 
+        lblNewAdvance.Appearance.Font = new Font("Segoe UI", 9.5F);
+        lblNewAdvance.Appearance.Options.UseFont = true;
+        lblNewAdvance.Appearance.Options.UseTextOptions = true;
+        lblNewAdvance.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
+        lblNewAdvance.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        lblNewAdvance.Dock = DockStyle.Fill;
+        lblNewAdvance.Location = new Point(3, 173);
+        lblNewAdvance.Name = "lblNewAdvance";
+        lblNewAdvance.Padding = new Padding(0, 0, 8, 0);
+        lblNewAdvance.Size = new Size(144, 28);
+        lblNewAdvance.TabIndex = 10;
+        lblNewAdvance.Text = "New Advance:";
+        // 
+        // lblPaymentMethod
+        // 
+        lblPaymentMethod.Appearance.Font = new Font("Segoe UI", 9.5F);
+        lblPaymentMethod.Appearance.Options.UseFont = true;
+        lblPaymentMethod.Appearance.Options.UseTextOptions = true;
+        lblPaymentMethod.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
+        lblPaymentMethod.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        lblPaymentMethod.Dock = DockStyle.Fill;
+        lblPaymentMethod.Location = new Point(3, 207);
+        lblPaymentMethod.Name = "lblPaymentMethod";
+        lblPaymentMethod.Padding = new Padding(0, 0, 8, 0);
+        lblPaymentMethod.Size = new Size(144, 28);
+        lblPaymentMethod.TabIndex = 12;
+        lblPaymentMethod.Text = "Payment Method *:";
+        // 
+        // lblReference
+        // 
+        lblReference.Appearance.Font = new Font("Segoe UI", 9.5F);
+        lblReference.Appearance.Options.UseFont = true;
+        lblReference.Appearance.Options.UseTextOptions = true;
+        lblReference.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
+        lblReference.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        lblReference.Dock = DockStyle.Fill;
+        lblReference.Location = new Point(3, 241);
+        lblReference.Name = "lblReference";
+        lblReference.Padding = new Padding(0, 0, 8, 0);
+        lblReference.Size = new Size(144, 28);
+        lblReference.TabIndex = 14;
+        lblReference.Text = "Reference #:";
+        // 
+        // lblNotes
+        // 
+        lblNotes.Appearance.Font = new Font("Segoe UI", 9.5F);
+        lblNotes.Appearance.Options.UseFont = true;
+        lblNotes.Appearance.Options.UseTextOptions = true;
+        lblNotes.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
+        lblNotes.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        lblNotes.Dock = DockStyle.Fill;
+        lblNotes.Location = new Point(3, 275);
+        lblNotes.Name = "lblNotes";
+        lblNotes.Padding = new Padding(0, 0, 8, 0);
+        lblNotes.Size = new Size(144, 64);
+        lblNotes.TabIndex = 16;
+        lblNotes.Text = "Notes:";
+        // 
         // btnPanel
+        // 
         btnPanel.Controls.Add(_btnCancel);
         btnPanel.Controls.Add(_btnSubmit);
         btnPanel.Dock = DockStyle.Fill;
         btnPanel.FlowDirection = FlowDirection.RightToLeft;
-        btnPanel.Location = new Point(19, 365);
+        btnPanel.Location = new Point(19, 367);
         btnPanel.Name = "btnPanel";
         btnPanel.Padding = new Padding(0, 6, 0, 0);
         btnPanel.Size = new Size(452, 44);
         btnPanel.TabIndex = 1;
-
+        // 
         // CustomerPaymentForm
+        // 
         AcceptButton = _btnSubmit;
         CancelButton = _btnCancel;
         ClientSize = new Size(490, 430);
         Controls.Add(root);
         FormBorderStyle = FormBorderStyle.FixedDialog;
+        IconOptions.ShowIcon = false;
         MaximizeBox = false;
         MinimizeBox = false;
         Name = "CustomerPaymentForm";
-        ShowIcon = false;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
         Text = "Receive Customer Payment";
         Load += CustomerPaymentForm_Load;
-
         ((System.ComponentModel.ISupportInitialize)_txtCustomer.Properties).EndInit();
         ((System.ComponentModel.ISupportInitialize)_txtOutstanding.Properties).EndInit();
         ((System.ComponentModel.ISupportInitialize)_txtAdvance.Properties).EndInit();
@@ -314,6 +438,7 @@ partial class CustomerPaymentForm
         ((System.ComponentModel.ISupportInitialize)_txtNotes.Properties).EndInit();
         root.ResumeLayout(false);
         fieldTable.ResumeLayout(false);
+        fieldTable.PerformLayout();
         btnPanel.ResumeLayout(false);
         ResumeLayout(false);
     }

@@ -121,12 +121,49 @@ public sealed class OperationalCacheStoreTests : IDisposable
         Assert.False(wrongBranch);
     }
 
+    [Fact]
+    public async Task CachedMenu_HidesSoldOutAndInactiveItemsAndRestoresAvailability()
+    {
+        var company = Guid.NewGuid();
+        var branch = Guid.NewGuid();
+        var terminal = Guid.NewGuid();
+        var warehouse = Guid.NewGuid();
+        var initial = CreateSampleSnapshot(company, branch, terminal, warehouse);
+        var product = Assert.Single(initial.Payload.Products);
+        var variant = Assert.Single(initial.Payload.Variants);
+
+        async Task<OperationalCacheSnapshot> SaveReloadAsync(bool available, string status = "Active")
+        {
+            var snapshot = CreateSampleSnapshot(company, branch, terminal, warehouse,
+                product with { Status = status }, variant with { IsAvailable = available });
+            await _store.SaveSnapshotAsync(snapshot);
+            var reloaded = await new ProtectedOperationalCacheStore(_tempDir, DataProtectionScope.CurrentUser)
+                .LoadSnapshotAsync(terminal);
+            return Assert.IsType<OperationalCacheSnapshot>(reloaded);
+        }
+
+        var soldOut = await SaveReloadAsync(false);
+        Assert.Empty(soldOut.SearchVariants(variant.Sku));
+        Assert.NotNull(soldOut.GetVariant(variant.ProductVariantId));
+        Assert.Null(soldOut.GetSellableVariant(variant.ProductVariantId));
+
+        var inactive = await SaveReloadAsync(true, "Inactive");
+        Assert.Empty(inactive.SearchVariants(variant.Sku));
+        Assert.NotNull(inactive.GetVariant(variant.ProductVariantId));
+        Assert.Null(inactive.GetSellableVariant(variant.ProductVariantId));
+
+        var restored = await SaveReloadAsync(true);
+        Assert.Equal(variant.ProductVariantId, Assert.Single(restored.SearchVariants(variant.Sku)).ProductVariantId);
+        Assert.Equal(variant, restored.GetSellableVariant(variant.ProductVariantId));
+    }
+
     private static OperationalCacheSnapshot CreateSampleSnapshot(
-        Guid companyId, Guid branchId, Guid terminalId, Guid warehouseId)
+        Guid companyId, Guid branchId, Guid terminalId, Guid warehouseId,
+        CachedProduct? product = null, CachedVariant? variant = null)
     {
         var catId = Guid.NewGuid();
-        var prodId = Guid.NewGuid();
-        var varId = Guid.NewGuid();
+        var prodId = product?.ProductId ?? Guid.NewGuid();
+        var varId = variant?.ProductVariantId ?? Guid.NewGuid();
 
         var categories = new List<CachedCategory>
         {
@@ -135,12 +172,12 @@ public sealed class OperationalCacheStoreTests : IDisposable
 
         var products = new List<CachedProduct>
         {
-            new(prodId, "Karak Chai", "HOT-CHAI", catId, "Prepared", 16.0m, false, "Active")
+            product ?? new(prodId, "Karak Chai", "HOT-CHAI", catId, "Prepared", 16.0m, false, "Active")
         };
 
         var variants = new List<CachedVariant>
         {
-            new(varId, prodId, "Regular", "HOT-CHAI-REG", 120m, Guid.NewGuid(), catId, 1, "Active", true, "Prepared", null, "Karak Chai", 16.0m, false)
+            variant ?? new(varId, prodId, "Regular", "HOT-CHAI-REG", 120m, Guid.NewGuid(), catId, 1, "Active", true, "Prepared", null, "Karak Chai", 16.0m, false)
         };
 
         var payload = new OperationalCachePayload

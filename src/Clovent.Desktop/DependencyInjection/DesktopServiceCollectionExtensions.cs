@@ -49,7 +49,6 @@ using Clovent.Desktop.Restaurant.SmartPos;
 using Clovent.Desktop.Restaurant.Tables;
 using Clovent.Desktop.Seed;
 using Clovent.Desktop.Sessions;
-using Clovent.Desktop.Shell;
 using Clovent.Desktop.Startup;
 using Clovent.Desktop.Theming;
 using Clovent.Platform.Bootstrap;
@@ -57,6 +56,7 @@ using Clovent.Platform.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Clovent.Desktop.Shared.Shell;
 
 namespace Clovent.Desktop.DependencyInjection;
 
@@ -138,6 +138,10 @@ public static class DesktopServiceCollectionExtensions
         services.AddScoped<IStartupTask, WorldLanguageSeedStartupTask>();
 
         services.TryAddSingleton<ICurrentSession, CurrentSession>();
+        services.TryAddScoped<RestaurantExecutionScope>();
+        // The trusted scope must enclose both the handler and its unit-of-work commit.
+        services.Insert(0, ServiceDescriptor.Scoped(typeof(MediatR.IPipelineBehavior<,>),
+            typeof(RestaurantExecutionScopeBehavior<,>)));
         services.TryAddScoped<IIdentityUserService, IdentityUserServiceAdapter>();
 
         // Milestone 9 ("Authentication Integration") replaces the

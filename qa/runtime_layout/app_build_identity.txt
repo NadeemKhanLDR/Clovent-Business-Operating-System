@@ -1,0 +1,16 @@
+================================================================================
+CBOS RUNTIME APPLICATION BUILD IDENTITY
+================================================================================
+Timestamp: 2026-12-07 09:11:04.624
+Process ID: 20248
+Process Name: Clovent.Desktop
+Process MainModule: D:\CBOS\Repository\src\Clovent.Desktop\bin\Debug\net10.0-windows\Clovent.Desktop.exe
+Assembly Location: D:\CBOS\Repository\src\Clovent.Desktop\bin\Debug\net10.0-windows\Clovent.Desktop.dll
+Assembly LastWriteTime: 2026-12-06 19:10:51
+FileVersion: 1.3.0.0
+ProductVersion: 1.3.0+956e35007bd2993fa322e36637d31536cea5f346
+AppContext.BaseDirectory: D:\CBOS\Repository\src\Clovent.Desktop\bin\Debug\net10.0-windows\
+CurrentDirectory: D:\CBOS\Repository\src\Clovent.Desktop\bin\Debug\net10.0-windows
+OS Version: Microsoft Windows NT 10.0.26300.0
+Is64BitProcess: True
+Screen '\\.\DISPLAY1': Bounds={X=0,Y=0,Width=3840,Height=2400}, WorkingArea={X=0,Y=0,Width=3840,Height=2280}, Primary=True, BitsPerPixel=32

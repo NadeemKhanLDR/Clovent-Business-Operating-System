@@ -15,6 +15,7 @@ using Clovent.Restaurant.Shifts;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Repository;
 using MediatR;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Clovent.Desktop.Restaurant.Customers;
 
@@ -26,6 +27,9 @@ public sealed partial class BulkCustomerPaymentForm : XtraForm
 {
     private readonly IMediator? _mediator;
     private readonly Guid? _preselectedCustomerId;
+    private readonly Guid? _cashierId;
+    private readonly IServiceScopeFactory? _scopeFactory;
+    private RecordBulkCustomerPaymentsCommand? _pendingBatch;
     private readonly List<BulkPaymentRow> _rows = [];
 
     /// <summary>Design-time constructor.</summary>
@@ -37,10 +41,13 @@ public sealed partial class BulkCustomerPaymentForm : XtraForm
     }
 
     /// <summary>Builds bulk payment dialog with optional customer pre-selection.</summary>
-    public BulkCustomerPaymentForm(IMediator mediator, Guid? preselectedCustomerId = null)
+    public BulkCustomerPaymentForm(IMediator mediator, Guid? preselectedCustomerId = null, Guid? cashierId = null,
+        IServiceScopeFactory? scopeFactory = null)
     {
         _mediator = mediator;
         _preselectedCustomerId = preselectedCustomerId;
+        _cashierId = cashierId;
+        _scopeFactory = scopeFactory;
         InitializeComponent();
         ConfigureGrid();
         ScaleLayoutAtRuntime();
@@ -203,7 +210,7 @@ public sealed partial class BulkCustomerPaymentForm : XtraForm
         if (_mediator == null) return;
         var methods = await _mediator.Send(new ListPaymentMethodsQuery());
         _comboPaymentMethod.Properties.Items.Clear();
-        foreach (var m in methods.Where(x => x.Status == "Active"))
+        foreach (var m in methods.Where(x => x.Status == "Active" && CustomerCollectionTender.IsReceivable(x.Name)))
         {
             _comboPaymentMethod.Properties.Items.Add(m.Name);
         }
@@ -288,6 +295,12 @@ public sealed partial class BulkCustomerPaymentForm : XtraForm
     {
         if (_mediator == null) return;
 
+        if (_pendingBatch is not null)
+        {
+            await SubmitPendingBatchAsync();
+            return;
+        }
+
         var selected = _rows.Where(r => r.IsSelected && r.PaymentAmount > 0).ToList();
         if (selected.Count == 0)
         {
@@ -308,13 +321,9 @@ public sealed partial class BulkCustomerPaymentForm : XtraForm
         var isCash = string.Equals(method, "Cash", StringComparison.OrdinalIgnoreCase);
         if (isCash)
         {
-            var cashierId = Guid.Parse("00000000-0000-0000-0000-000000000001");
-            var activeShift = await _mediator.Send(new GetActiveShiftQuery(CashierId: cashierId));
-            if (activeShift == null)
-            {
-                var openShifts = await _mediator.Send(new ListShiftsQuery(Status: ShiftStatus.Open));
-                activeShift = openShifts.FirstOrDefault();
-            }
+            var activeShift = _cashierId is { } cashierId
+                ? await _mediator.Send(new GetActiveShiftQuery(CashierId: cashierId))
+                : null;
 
             if (activeShift == null)
             {
@@ -340,18 +349,25 @@ public sealed partial class BulkCustomerPaymentForm : XtraForm
             return;
         }
 
+        var entries = selected.Select(s => new BulkCustomerPaymentItem(
+            s.CustomerId, s.PaymentAmount, method, batchRef, notes, Guid.NewGuid())).ToList();
+        _pendingBatch = new RecordBulkCustomerPaymentsCommand(entries, shiftId, batchRef ?? $"RCV-{Guid.NewGuid():N}");
+        await SubmitPendingBatchAsync();
+    }
+
+    private async Task SubmitPendingBatchAsync()
+    {
+        if (_pendingBatch is not { } request || _mediator is null)
+            return;
+
         Cursor = Cursors.WaitCursor;
         _btnSubmit.Enabled = false;
         try
         {
-            var entries = selected.Select(s => new BulkCustomerPaymentItem(
-                s.CustomerId,
-                s.PaymentAmount,
-                method,
-                batchRef,
-                notes)).ToList();
-
-            var result = await _mediator.Send(new RecordBulkCustomerPaymentsCommand(entries, shiftId, batchRef));
+            await using var attemptScope = _scopeFactory?.CreateAsyncScope();
+            var mediator = attemptScope?.ServiceProvider.GetRequiredService<IMediator>() ?? _mediator;
+            var result = await mediator.Send(request);
+            _pendingBatch = null;
 
             var successMsg = $"Successfully recorded bulk collections:\n\n" +
                              $"• Batch Total: {CurrencyDisplay.FormatPlain(result.TotalReceived)}\n" +
@@ -365,7 +381,7 @@ public sealed partial class BulkCustomerPaymentForm : XtraForm
         }
         catch (Exception ex)
         {
-            XtraMessageBox.Show(this, $"Failed to record bulk collections: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            XtraMessageBox.Show(this, $"The batch could not be confirmed. Submit again to retry the original collection details.\n\n{ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
         {

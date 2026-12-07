@@ -19,13 +19,22 @@ public sealed class ScheduledBackupHostedService(
     /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(PollInterval);
+        using var initialTimer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        using var pollTimer = new PeriodicTimer(PollInterval);
+        // Disposing the timers completes any pending wait with false on normal shutdown.
+        using var stopRegistration = stoppingToken.Register(() =>
+        {
+            initialTimer.Dispose();
+            pollTimer.Dispose();
+        });
 
-        // Initial check shortly after startup
-        await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken).ConfigureAwait(false);
+        if (!await initialTimer.WaitForNextTickAsync().ConfigureAwait(false) || stoppingToken.IsCancellationRequested)
+            return;
+
+        initialTimer.Dispose();
         await TryRunScheduledBackupAsync(stoppingToken).ConfigureAwait(false);
 
-        while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
+        while (await pollTimer.WaitForNextTickAsync().ConfigureAwait(false) && !stoppingToken.IsCancellationRequested)
         {
             await TryRunScheduledBackupAsync(stoppingToken).ConfigureAwait(false);
         }

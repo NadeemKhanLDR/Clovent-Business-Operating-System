@@ -16,12 +16,12 @@ namespace Clovent.Restaurant.Application.Tests.OrderLines;
 
 public class OrderLineHandlerTests
 {
-    private static FakeMediator CreateCatalogMediator(Guid productVariantId, Guid productId, decimal price, decimal taxRate, bool taxInclusive) => new(request =>
+    private static FakeMediator CreateCatalogMediator(Guid productVariantId, Guid productId, decimal price, decimal taxRate, bool taxInclusive, bool isAvailable = true, string productStatus = "Active") => new(request =>
     {
         object? response = request switch
         {
-            GetProductVariantByIdQuery => new ProductVariantDto(productVariantId, productId, "Standard", "SKU-1", Guid.NewGuid(), "Active", 0, DateTimeOffset.UtcNow),
-            GetProductByIdQuery => new ProductDto(productId, "Cola", "COLA-1", null, null, null, Guid.NewGuid(), taxRate, taxInclusive, "Active", DateTimeOffset.UtcNow),
+            GetProductVariantByIdQuery => new ProductVariantDto(productVariantId, productId, "Standard", "SKU-1", Guid.NewGuid(), "Active", 0, DateTimeOffset.UtcNow, IsAvailable: isAvailable),
+            GetProductByIdQuery => new ProductDto(productId, "Cola", "COLA-1", null, null, null, Guid.NewGuid(), taxRate, taxInclusive, productStatus, DateTimeOffset.UtcNow),
             ListProductPricesByVariantQuery => (IReadOnlyCollection<ProductPriceDto>)
                 [new ProductPriceDto(Guid.NewGuid(), productVariantId, "Selling", price, Guid.NewGuid(), DateTimeOffset.UtcNow, "Active", DateTimeOffset.UtcNow)],
             _ => throw new NotSupportedException(request.GetType().Name),
@@ -49,6 +49,26 @@ public class OrderLineHandlerTests
         Assert.Equal(15m, result.TaxRatePercentage);
         Assert.Equal("No ice", result.Notes);
         Assert.Contains(new OrderLineId(result.OrderLineId), order.OrderLineIds);
+    }
+
+    [Theory]
+    [InlineData(false, "Active")]
+    [InlineData(true, "Inactive")]
+    public async Task AddOrderLine_RejectsUnavailableOrInactiveItems(bool available, string productStatus)
+    {
+        var orders = new FakeOrderRepository();
+        var lines = new FakeOrderLineRepository();
+        var order = Order.Create(OrderType.TakeAway, MasterData.Warehouses.WarehouseId.New());
+        orders.Add(order);
+        var variantId = Guid.NewGuid();
+        var mediator = CreateCatalogMediator(variantId, Guid.NewGuid(), 180m, 0m, false, available, productStatus);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new AddOrderLineCommandHandler(orders, lines, mediator)
+                .Handle(new AddOrderLineCommand(order.Id.Value, variantId, 1m), CancellationToken.None));
+
+        Assert.Empty(order.OrderLineIds);
+        Assert.Empty(await lines.GetByOrderIdAsync(order.Id));
     }
 
     [Fact]

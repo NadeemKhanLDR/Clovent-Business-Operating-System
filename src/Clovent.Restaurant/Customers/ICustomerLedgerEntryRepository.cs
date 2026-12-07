@@ -6,6 +6,9 @@ public interface ICustomerLedgerEntryRepository
     /// <summary>Retrieves all ledger entries for a customer, in chronological order.</summary>
     Task<IReadOnlyCollection<CustomerLedgerEntry>> GetByCustomerIdAsync(CustomerId customerId, CancellationToken cancellationToken = default);
 
+    /// <summary>Finds a collection already recorded under the given attempt identifier.</summary>
+    Task<CustomerLedgerEntry?> GetByCollectionAttemptAsync(Guid attemptId, CancellationToken cancellationToken = default);
+
     /// <summary>Adds a newly-created ledger entry.</summary>
     Task AddAsync(CustomerLedgerEntry entry, CancellationToken cancellationToken = default);
 

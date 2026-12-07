@@ -7,17 +7,6 @@ partial class LoginForm
     /// <summary>Required designer variable.</summary>
     private System.ComponentModel.IContainer components = null;
 
-    // Predefined, not computed inline at the InitializeComponent call site -
-    // every argument expression written directly inside InitializeComponent
-    // must be something the Visual Studio Designer's own restricted code
-    // parser can round-trip, and only a plain field reference is confirmed
-    // safe there (an inline Color.FromArgb(...) call is an unconfirmed,
-    // likely-unsafe expression shape - see RestaurantPosView.Designer.cs's
-    // own AccentColor/SuccessColor/etc. fields for the established,
-    // already-working pattern this copies).
-    private static readonly Color PosAccentColor = Color.FromArgb(13, 148, 136);
-    private static readonly Color BackOfficeAccentColor = Color.FromArgb(32, 45, 74);
-
     /// <summary>Clean up any resources being used.</summary>
     /// <param name="disposing">true if managed resources should be disposed; otherwise, false.</param>
     protected override void Dispose(bool disposing)
@@ -441,6 +430,7 @@ partial class LoginForm
         // 
         // cardPos
         // 
+        cardPos.Appearance.BackColor = Color.FromArgb(13, 148, 136);
         cardPos.Appearance.Options.UseBackColor = true;
         cardPos.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
         cardPos.Controls.Add(tlpCardPos);
@@ -559,6 +549,7 @@ partial class LoginForm
         // 
         // cardBackOffice
         // 
+        cardBackOffice.Appearance.BackColor = Color.FromArgb(32, 45, 74);
         cardBackOffice.Appearance.Options.UseBackColor = true;
         cardBackOffice.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
         cardBackOffice.Controls.Add(tlpCardBackOffice);

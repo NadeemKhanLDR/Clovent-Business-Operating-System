@@ -46,4 +46,5 @@ public sealed record BusinessDaySummaryDto(
     string? BlockingReason = null,
     decimal CashRefunds = 0m,
     decimal CustomerAccountCreditRefunds = 0m,
-    decimal OtherRefunds = 0m);
+    decimal OtherRefunds = 0m,
+    decimal? CustomerCollections = null);

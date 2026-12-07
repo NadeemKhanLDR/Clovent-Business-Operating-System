@@ -21,7 +21,7 @@ Supporting Governance Standards:
 
 - **Product Name:** Clovent Business Operating System (CBOS)
 - **Current Baseline:** CBOS 1.2.2 — Frozen Internal Acceptance Baseline
-- **Solution File:** `solution/Clovent.BusinessOperatingSystem.slnx`
+- **Solution File:** `Clovent.BusinessOperatingSystem.slnx`
 - **Primary Language:** C# (C# 13 / .NET 10)
 - **Target Frameworks:**
   - `net10.0-windows` for Desktop application & Desktop tests (`src/Clovent.Desktop`, `tests/Clovent.Desktop.Tests`)
@@ -115,8 +115,9 @@ Each context maintains clean architecture separation:
 ## 5. Build, Test & Release Protocol
 
 ### Canonical Build Commands:
-- Debug Build: `dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug`
-- Release Build: `dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Release`
+Use x64 for all CBOS Debug and Release builds and test runs. Select x64 in Visual Studio and pass -p:Platform=x64 on the command line.
+- Debug Build: `dotnet build Clovent.BusinessOperatingSystem.slnx -c Debug -p:Platform=x64`
+- Release Build: `dotnet build Clovent.BusinessOperatingSystem.slnx -c Release -p:Platform=x64`
 - Publish Client:
   ```powershell
   dotnet publish src\Clovent.Desktop\Clovent.Desktop.csproj -c Release -r win-x64 --self-contained true -o artifacts\release\Clovent.BusinessOperatingSystem-win-x64

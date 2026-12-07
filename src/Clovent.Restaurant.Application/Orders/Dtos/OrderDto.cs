@@ -29,7 +29,8 @@ public sealed record OrderDto(
     decimal DeliveryFee = 0m,
     string? RiderName = null,
     string? RiderPhone = null,
-    string? ReceiptSnapshotJson = null)
+    string? ReceiptSnapshotJson = null,
+    bool? DeliveryPacking = null)
 {
     /// <summary>Projects a domain <see cref="Order"/> into its DTO.</summary>
     public static OrderDto FromDomain(Order order) => new(
@@ -58,5 +59,6 @@ public sealed record OrderDto(
         order.DeliveryFee,
         order.RiderName,
         order.RiderPhone,
-        order.ReceiptSnapshotJson);
+        order.ReceiptSnapshotJson,
+        order.DeliveryPacking);
 }

@@ -66,7 +66,8 @@ public sealed class CloseBusinessDayCommandHandler(
             summary.TotalShifts,
             summary.TotalShiftVariance,
             summary.TotalOrders,
-            request.Notes);
+            request.Notes,
+            summary.CustomerCollections);
 
         await dayCloseRepository.AddAsync(entity, cancellationToken);
 

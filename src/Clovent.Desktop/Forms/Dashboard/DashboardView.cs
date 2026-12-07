@@ -7,7 +7,6 @@ using Clovent.Desktop.Forms.Base;
 using Clovent.Desktop.Navigation;
 using Clovent.Desktop.Notifications;
 using Clovent.Desktop.Sessions;
-using Clovent.Desktop.Shell;
 using Clovent.Identity.Application.Organizations.Queries;
 using Clovent.Identity.Application.Companies.Queries;
 using Clovent.Identity.Application.Branches.Queries;
@@ -28,6 +27,7 @@ using Clovent.Restaurant.Application.Tables.Queries;
 using DevExpress.XtraEditors;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
+using Clovent.Desktop.Shared.Shell;
 
 namespace Clovent.Desktop.Forms.Dashboard;
 

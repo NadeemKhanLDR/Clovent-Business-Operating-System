@@ -20,12 +20,6 @@ public enum PaymentMethodButtonState
 /// </summary>
 public static class PosPaymentRules
 {
-    /// <summary>
-    /// Half-cent tolerance used whenever a balance is compared against zero, matching the
-    /// rounding slack the rest of the POS applies to money.
-    /// </summary>
-    public const decimal BalanceEpsilon = 0.005m;
-
     /// <summary>Order statuses from which an order may still be completed.</summary>
     private static readonly string[] CompletableStatuses = ["Open", "Held"];
 
@@ -35,8 +29,8 @@ public static class PosPaymentRules
         : isSelected ? PaymentMethodButtonState.Selected
         : PaymentMethodButtonState.Unselected;
 
-    /// <summary>A balance is settled once it is at or below zero within <see cref="BalanceEpsilon"/>.</summary>
-    public static bool IsSettled(decimal balance) => balance <= BalanceEpsilon;
+    /// <summary>Returns whether the order has an exact zero balance.</summary>
+    public static bool IsSettled(decimal balance) => balance == 0m;
 
     /// <summary>
     /// Whether recording a payment should hand off to the order-completion workflow.

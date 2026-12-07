@@ -37,7 +37,7 @@ public static class SmartPosLayoutTelemetry
             var dir = AppContext.BaseDirectory;
             while (!string.IsNullOrEmpty(dir))
             {
-                if (File.Exists(Path.Combine(dir, "solution", "Clovent.BusinessOperatingSystem.slnx")))
+                if (File.Exists(Path.Combine(dir, "Clovent.BusinessOperatingSystem.slnx")))
                 {
                     return Path.Combine(dir, "qa", "runtime_layout");
                 }

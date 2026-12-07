@@ -1,4 +1,4 @@
-using Clovent.Desktop.Shell;
+using Clovent.Desktop.Shared.Shell;
 using Xunit;
 
 namespace Clovent.Desktop.Tests.Shell;

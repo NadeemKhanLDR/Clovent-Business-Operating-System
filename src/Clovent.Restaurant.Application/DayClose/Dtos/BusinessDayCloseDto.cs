@@ -25,7 +25,8 @@ public sealed record BusinessDayCloseDto(
     decimal TotalShiftVariance,
     int OrderCount,
     string? Notes,
-    DateTimeOffset CreatedAtUtc)
+    DateTimeOffset CreatedAtUtc,
+    decimal? CustomerCollections = null)
 {
     /// <summary>Projects a domain entity to its DTO representation.</summary>
     public static BusinessDayCloseDto FromDomain(BusinessDayClose entity) => new(
@@ -49,5 +50,6 @@ public sealed record BusinessDayCloseDto(
         entity.TotalShiftVariance,
         entity.OrderCount,
         entity.Notes,
-        entity.CreatedAtUtc);
+        entity.CreatedAtUtc,
+        entity.CustomerCollections);
 }

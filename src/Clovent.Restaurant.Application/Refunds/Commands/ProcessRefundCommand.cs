@@ -22,6 +22,7 @@ using Clovent.Restaurant.PaymentMethods;
 using Clovent.Restaurant.Payments;
 using Clovent.Restaurant.Refunds;
 using Clovent.Restaurant.Shifts;
+using Clovent.Restaurant.Application.Security;
 using MediatR;
 
 namespace Clovent.Restaurant.Application.Refunds.Commands;
@@ -83,6 +84,7 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
     private readonly IOutboxRepository? _outboxRepository;
     private readonly IOutboxProcessor? _outboxProcessor;
     private readonly IPaymentMethodRepository? _paymentMethodRepository;
+    private readonly IFinancialCompanyScope? _companyScope;
 
     /// <summary>Initializes a new instance of <see cref="ProcessRefundCommandHandler"/>.</summary>
     public ProcessRefundCommandHandler(
@@ -99,7 +101,8 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
         IFeatureAuthorizationPolicy? featureAuthorizationPolicy = null,
         IOutboxRepository? outboxRepository = null,
         IOutboxProcessor? outboxProcessor = null,
-        IPaymentMethodRepository? paymentMethodRepository = null)
+        IPaymentMethodRepository? paymentMethodRepository = null,
+        IFinancialCompanyScope? companyScope = null)
     {
         _refundRepository = refundRepository;
         _orderRepository = orderRepository;
@@ -115,6 +118,7 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
         _outboxRepository = outboxRepository;
         _outboxProcessor = outboxProcessor;
         _paymentMethodRepository = paymentMethodRepository;
+        _companyScope = companyScope;
     }
 
     /// <inheritdoc/>
@@ -146,6 +150,9 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
 
     private async Task<RefundDto> HandleCoreAsync(ProcessRefundCommand request, CancellationToken cancellationToken)
     {
+        var authorizedBranch = _companyScope is null ? null : (Guid?)await _companyScope.AuthorizeOrderAsync(
+            request.OrderId, request.BranchId, cancellationToken, request.ShiftId);
+
         // 1. Preliminary Idempotency check: reuse of existing attempt
         var existingRefund = await _refundRepository.GetByIdempotencyKeyAsync(request.IdempotencyKey, cancellationToken);
         if (existingRefund != null)
@@ -298,7 +305,7 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
         }
 
         var refundNumber = RefundNumber.Generate(request.RefundedAtUtc ?? DateTimeOffset.UtcNow);
-        var branchId = request.BranchId.HasValue
+        var branchId = authorizedBranch.HasValue ? new BranchId(authorizedBranch.Value) : request.BranchId.HasValue
             ? new BranchId(request.BranchId.Value)
             : new BranchId(order.WarehouseId.Value);
 

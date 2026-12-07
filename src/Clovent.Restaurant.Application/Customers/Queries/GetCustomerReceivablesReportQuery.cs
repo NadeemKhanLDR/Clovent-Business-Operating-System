@@ -7,6 +7,7 @@ using Clovent.Restaurant.Customers;
 using Clovent.Restaurant.Orders;
 using Clovent.Restaurant.PaymentMethods;
 using Clovent.Restaurant.Payments;
+using Clovent.Platform.Execution;
 using MediatR;
 
 namespace Clovent.Restaurant.Application.Customers.Queries;
@@ -72,14 +73,20 @@ public sealed class GetCustomerReceivablesReportQueryHandler(
     IOrderRepository orderRepository,
     IPaymentRepository paymentRepository,
     IPaymentMethodRepository paymentMethodRepository,
-    ICustomerPaymentAllocationRepository allocationRepository)
+    ICustomerPaymentAllocationRepository allocationRepository,
+    IExecutionContextAccessor? companyScope = null)
     : IRequestHandler<GetCustomerReceivablesReportQuery, CustomerReceivablesReportDto>
 {
     /// <inheritdoc/>
     public async Task<CustomerReceivablesReportDto> Handle(GetCustomerReceivablesReportQuery request, CancellationToken cancellationToken)
     {
         var asOf = request.AsOfDate ?? DateTimeOffset.UtcNow;
-        var customers = await customerRepository.GetAllAsync(cancellationToken);
+        var companyId = companyScope?.Current?.CompanyId;
+        if (companyScope is not null && (!companyId.HasValue || companyId == Guid.Empty))
+            throw new ScopeUnresolvedException("Company scope is required for customer receivables.");
+
+        var customers = (await customerRepository.GetAllAsync(cancellationToken))
+            .Where(customer => companyScope is null || customer.CompanyId == companyId);
         var lastDates = await ledgerRepository.GetLastTransactionDatesAsync(cancellationToken);
         var allAllocations = await allocationRepository.GetAllAsync(cancellationToken);
         var allocationsUpToAsOf = allAllocations.Where(a => a.AllocatedAtUtc <= asOf).ToList();

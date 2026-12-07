@@ -39,6 +39,7 @@ public sealed class EndOfDayCloseDialog : XtraForm
     private LabelControl _lblOpenShifts = null!;
     private LabelControl _lblTotalSales = null!;
     private LabelControl _lblCashSales = null!;
+    private LabelControl _lblCollections = null!;
     private LabelControl _lblCardSales = null!;
     private LabelControl _lblVariance = null!;
     private LabelControl _lblCashRefunds = null!;
@@ -146,14 +147,12 @@ public sealed class EndOfDayCloseDialog : XtraForm
         var tlpMetrics = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 4,
+            ColumnCount = 5,
             RowCount = 2,
             Margin = new Padding(0, 4, 0, 4)
         };
-        tlpMetrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
-        tlpMetrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
-        tlpMetrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
-        tlpMetrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
+        for (var column = 0; column < tlpMetrics.ColumnCount; column++)
+            tlpMetrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20f));
         tlpMetrics.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
         tlpMetrics.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
 
@@ -167,6 +166,7 @@ public sealed class EndOfDayCloseDialog : XtraForm
         _lblVariance = CreateMetricCard("Shift Cash Variance", "-", Color.FromArgb(30, 41, 59), tlpMetrics, 2, 1);
         _lblCreditRefunds = CreateMetricCard("Account Credit Refunds", "-", Color.FromArgb(30, 41, 59), tlpMetrics, 3, 1);
 
+        _lblCollections = CreateMetricCard("Customer Collections", "-", Color.FromArgb(30, 41, 59), tlpMetrics, 4, 0);
         mainPanel.Controls.Add(tlpMetrics, 0, 2);
 
         // 4. Shifts Grid
@@ -266,6 +266,7 @@ public sealed class EndOfDayCloseDialog : XtraForm
             _lblOpenShifts.Text = _summary.OpenShifts.Count.ToString();
             _lblTotalSales.Text = CurrencyDisplay.Format(_summary.TotalSales);
             _lblCashSales.Text = CurrencyDisplay.Format(_summary.CashSales);
+            _lblCollections.Text = _summary.CustomerCollections is { } collections ? CurrencyDisplay.Format(collections) : "N/A";
             _lblCardSales.Text = CurrencyDisplay.Format(_summary.CardSales + _summary.OtherSales);
             _lblCashRefunds.Text = CurrencyDisplay.Format(_summary.CashRefunds);
             _lblCreditRefunds.Text = CurrencyDisplay.Format(_summary.CustomerAccountCreditRefunds);

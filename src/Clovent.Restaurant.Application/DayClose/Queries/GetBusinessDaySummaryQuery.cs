@@ -5,7 +5,9 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Clovent.Identity.Branches;
+using Clovent.Restaurant.Application.Customers.Commands;
 using Clovent.Restaurant.Application.DayClose.Dtos;
+using Clovent.Restaurant.Customers;
 using Clovent.Restaurant.Application.Shifts.Services;
 using Clovent.Restaurant.DayClose;
 using Clovent.Restaurant.DomainServices;
@@ -31,7 +33,8 @@ public sealed class GetBusinessDaySummaryQueryHandler(
     IBusinessDateProvider businessDateProvider,
     IOrderRepository? orderRepository = null,
     IOrderLineRepository? orderLineRepository = null,
-    IRefundRepository? refundRepository = null) : IRequestHandler<GetBusinessDaySummaryQuery, BusinessDaySummaryDto>
+    IRefundRepository? refundRepository = null,
+    ICustomerLedgerEntryRepository? ledgerRepository = null) : IRequestHandler<GetBusinessDaySummaryQuery, BusinessDaySummaryDto>
 {
     /// <inheritdoc/>
     public async Task<BusinessDaySummaryDto> Handle(GetBusinessDaySummaryQuery request, CancellationToken cancellationToken)
@@ -106,6 +109,7 @@ public sealed class GetBusinessDaySummaryQueryHandler(
         decimal totalOtherSales = 0m;
         decimal totalCashIn = 0m;
         decimal totalCashOut = 0m;
+        decimal customerCollections = 0m;
         decimal totalVariance = 0m;
         var distinctOrderIds = new HashSet<Guid>();
 
@@ -117,6 +121,13 @@ public sealed class GetBusinessDaySummaryQueryHandler(
             if (shift.Status == ShiftStatus.Closed)
             {
                 totalVariance += shift.CashVariance;
+            }
+
+            if (ledgerRepository is not null && existingClose is null)
+            {
+                var entries = await ledgerRepository.GetByShiftIdAsync(shift.Id, cancellationToken);
+                customerCollections += entries.Where(e => e.Credit > 0m
+                    && e.PaymentMethod is { } tender && CustomerCollectionTender.IsReceivable(tender)).Sum(e => e.Credit);
             }
 
             var payments = await paymentRepository.GetByShiftIdAsync(shift.Id, cancellationToken);
@@ -254,6 +265,8 @@ public sealed class GetBusinessDaySummaryQueryHandler(
             blockingReason,
             MoneyRoundingPolicy.RoundMoney(cashRefunds),
             MoneyRoundingPolicy.RoundMoney(customerAccountCreditRefunds),
-            MoneyRoundingPolicy.RoundMoney(otherRefunds));
+            MoneyRoundingPolicy.RoundMoney(otherRefunds),
+            existingClose is not null ? existingClose.CustomerCollections
+                : ledgerRepository is not null ? MoneyRoundingPolicy.RoundMoney(customerCollections) : null);
     }
 }

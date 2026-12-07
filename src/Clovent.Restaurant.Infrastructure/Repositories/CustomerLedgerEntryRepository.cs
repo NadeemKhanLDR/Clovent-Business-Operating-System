@@ -17,6 +17,10 @@ public sealed class CustomerLedgerEntryRepository(RestaurantDbContext dbContext)
     }
 
     /// <inheritdoc/>
+    public Task<CustomerLedgerEntry?> GetByCollectionAttemptAsync(Guid attemptId, CancellationToken cancellationToken = default) =>
+        dbContext.CustomerLedgerEntries.SingleOrDefaultAsync(e => e.CollectionAttemptId == attemptId, cancellationToken);
+
+    /// <inheritdoc/>
     public async Task AddAsync(CustomerLedgerEntry entry, CancellationToken cancellationToken = default) =>
         await dbContext.CustomerLedgerEntries.AddAsync(entry, cancellationToken);
 

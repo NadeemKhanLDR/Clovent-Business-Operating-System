@@ -14,7 +14,8 @@ namespace Clovent.Desktop.Forms.Base;
 /// </summary>
 internal static class WindowPlacementStore
 {
-    private static readonly string RootDirectory = Path.Combine(
+    private static readonly string RootDirectory =
+        Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Clovent", "WindowPlacements");
 
     /// <summary>

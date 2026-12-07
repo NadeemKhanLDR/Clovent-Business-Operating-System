@@ -31,7 +31,7 @@ public class UniversalPosSearchQueryHandlerTests
     private readonly FakeTableRepository _tableRepository = new();
     private readonly FakeDiningAreaRepository _diningAreaRepository = new();
 
-    private UniversalPosSearchQueryHandler CreateHandler() =>
+    private UniversalPosSearchQueryHandler CreateHandler(bool available = true) =>
         new(
             _customerRepository,
             _orderRepository,
@@ -39,7 +39,8 @@ public class UniversalPosSearchQueryHandlerTests
             _tableRepository,
             _diningAreaRepository,
             CatalogFakes.Mediator(
-                new[] { CatalogFakes.Variant(_pizzaVariantId, _pizzaProductId, "Margherita", sortOrder: 1) },
+                new[] { CatalogFakes.Variant(_pizzaVariantId, _pizzaProductId, "Margherita", sortOrder: 1) with
+                    { IsAvailable = available } },
                 new[] { CatalogFakes.Product(_pizzaProductId, "Pizza", _mainCourseCategoryId) },
                 new[] { CatalogFakes.SellingPrice(_pizzaVariantId, 900m) },
                 new[] { CatalogFakes.Category(_mainCourseCategoryId, "Main Course") }));
@@ -55,6 +56,15 @@ public class UniversalPosSearchQueryHandlerTests
         Assert.Equal("Margherita", product.VariantName);
         Assert.Equal(900m, product.UnitPrice);
         Assert.Equal("Main Course", product.CategoryName);
+    }
+
+    [Fact]
+    public async Task Search_ByProductName_ExcludesSoldOutVariant()
+    {
+        var results = await CreateHandler(available: false)
+            .Handle(new UniversalPosSearchQuery("pizza"), CancellationToken.None);
+
+        Assert.Empty(results.Products);
     }
 
     [Fact]

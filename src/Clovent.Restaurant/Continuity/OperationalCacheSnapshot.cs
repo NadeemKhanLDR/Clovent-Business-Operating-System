@@ -45,6 +45,16 @@ public sealed class OperationalCacheSnapshot
     public CachedVariant? GetVariant(Guid variantId) =>
         VariantsById.TryGetValue(variantId, out var v) ? v : null;
 
+    /// <summary>Looks up a variant that can be sold from this snapshot.</summary>
+    public CachedVariant? GetSellableVariant(Guid variantId) =>
+        GetVariant(variantId) is { } variant && IsSellable(variant) ? variant : null;
+
+    private bool IsSellable(CachedVariant variant) =>
+        variant.IsAvailable
+        && string.Equals(variant.Status, "Active", StringComparison.OrdinalIgnoreCase)
+        && ProductsById.TryGetValue(variant.ProductId, out var product)
+        && string.Equals(product.Status, "Active", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Initializes a new instance of <see cref="OperationalCacheSnapshot"/> and indexes all collections.</summary>
     public OperationalCacheSnapshot(OperationalCacheMetadata metadata, OperationalCachePayload payload)
     {
@@ -73,7 +83,7 @@ public sealed class OperationalCacheSnapshot
         ProductsById = productsMap;
 
         ActiveVariants = payload.Variants
-            .Where(v => string.Equals(v.Status, "Active", StringComparison.OrdinalIgnoreCase) && v.IsAvailable)
+            .Where(IsSellable)
             .OrderBy(v => v.SortOrder)
             .ThenBy(v => v.Name)
             .ToList();

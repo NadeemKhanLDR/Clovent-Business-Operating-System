@@ -1,4 +1,4 @@
-namespace Clovent.Desktop.Shell;
+namespace Clovent.Desktop.Shared.Shell;
 
 /// <summary>
 /// The "Recent companies"/"Recent branches" deliverable. No Organization/Company/Branch

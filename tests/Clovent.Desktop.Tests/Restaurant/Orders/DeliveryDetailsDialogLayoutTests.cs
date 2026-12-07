@@ -58,6 +58,18 @@ public sealed class DeliveryDetailsDialogLayoutTests
         Assert.Equal("Ring bell twice", dialog.DeliveryNotes);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DeliveryDetailsDialog_RestoresPackingAndKeepsZeroFee(bool packing)
+    {
+        using var dialog = new DeliveryDetailsDialog(fee: 0m, packing: packing);
+        Assert.Equal(packing, dialog.Packing);
+        Assert.Equal(0m, dialog.DeliveryFee);
+        Assert.NotNull(dialog.AcceptButton);
+        Assert.NotNull(dialog.CancelButton);
+    }
+
     [Fact]
     public void DeliveryDetailsDialog_SupportsRiderPhoneAndMemoNotes()
     {
@@ -267,8 +279,8 @@ public sealed class DeliveryDetailsDialogLayoutTests
         var formPanel = (TableLayoutPanel)formPanelField.GetValue(dialog)!;
         Assert.NotNull(formPanel);
 
-        // Exactly 9 rows, no extra spacer row
-        Assert.Equal(9, formPanel.RowCount);
+        // Ten field rows, no extra spacer row
+        Assert.Equal(10, formPanel.RowCount);
         Assert.True(formPanel.AutoScroll, "formPanel must enable AutoScroll for DPI safety");
 
         // Row 8 is Special Notes, which must have comfortable multiline height (>= 50)
@@ -281,12 +293,12 @@ public sealed class DeliveryDetailsDialogLayoutTests
         Assert.NotNull(subheader);
         Assert.Contains("rider details", subheader.Text);
 
-        // Dialog client height should be compact and content-driven (around 455, not bloated)
-        Assert.True(dialog.ClientSize.Height <= 500, $"Dialog client height {dialog.ClientSize.Height} should be <= 500");
+        // The added packing row must fit without crowding the footer.
+        Assert.InRange(dialog.ClientSize.Height, 480, 540);
     }
 
     [Fact]
-    public void DeliveryDetailsDialog_AllNineFields_AreVisible_Parented_AndInCorrectVerticalOrder()
+    public void DeliveryDetailsDialog_AllFields_AreVisible_Parented_AndInCorrectVerticalOrder()
     {
         using var dialog = new DeliveryDetailsDialog(customerName: "Test Customer");
         dialog.CreateControl();
@@ -305,7 +317,8 @@ public sealed class DeliveryDetailsDialogLayoutTests
             "_spinDeliveryFee",
             "_txtRider",
             "_txtRiderPhone",
-            "_txtNotes"
+            "_txtNotes",
+            "_comboPacking"
         ];
 
         int lastTop = -1;

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Clovent.Authentication.Application.Credentials.Commands;
 using Clovent.Desktop.Forms.Base;
 using Clovent.Desktop.Forms.Base.Localization;
@@ -6,7 +7,7 @@ using Clovent.Desktop.Identity.Users;
 using Clovent.Desktop.Navigation;
 using Clovent.Desktop.Notifications;
 using Clovent.Desktop.Sessions;
-using Clovent.Desktop.Shell;
+using Clovent.Desktop.Shared.Shell;
 using Clovent.Desktop.Startup;
 using Clovent.Desktop.Theming;
 using Clovent.Restaurant.Application.ActivityLogs.Commands;
@@ -24,8 +25,8 @@ namespace Clovent.Desktop.Forms.Shell;
 /// The application's main window: a professional DevExpress
 /// <see cref="RibbonControl"/> + non-MDI <see cref="DevExpress.XtraBars.Docking2010.DocumentManager"/>/
 /// <see cref="DevExpress.XtraBars.Docking2010.Views.Tabbed.TabbedView"/>
-/// shell. The fixed layout is in <c>MainForm.Designer.cs</c> and the runtime
-/// ribbon is in <c>MainForm.Ribbon.cs</c>. Every screen opens as a
+/// shell. The layout and ribbon controls are in <c>MainForm.Designer.cs</c>.
+/// Runtime ribbon bindings are in <c>MainForm.Ribbon.cs</c>. Every screen opens as a
 /// document tab - multiple can stay open at once, and re-navigating to an
 /// already-open key activates its existing tab instead of rebuilding it (see
 /// <see cref="ShowDocument"/>). Every navigation command routes through one
@@ -50,6 +51,7 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
     private readonly IApplicationModeNavigator? _applicationModeNavigator;
     private readonly Microsoft.Extensions.Logging.ILogger<MainForm>? _logger;
 
+    private readonly ConditionalWeakTable<Form, object> _iconReadyDialogs = new();
     private readonly Dictionary<string, BaseDocument> _openDocumentsByKey = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The active document's <see cref="BaseForm"/>, if any - subscribed to <see cref="BaseForm.StatusTextChanged"/> so the status bar tracks whichever tab is active.</summary>
@@ -158,6 +160,28 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
         }
 
         Shown += ShellForm_Shown;
+        Application.Idle += ApplyIconsToBackOfficeDialogs;
+    }
+
+    private void ApplyIconsToBackOfficeDialogs(object? sender, EventArgs e)
+    {
+        if (!Visible || Disposing || IsDisposed)
+            return;
+
+        // WinForms also opens app dialogs that have no managed owner. The Back Office shell
+        // owns this subscription and the navigator disposes it on switching to Restaurant POS.
+        foreach (Form dialog in Application.OpenForms)
+        {
+            if (ReferenceEquals(dialog, this) || !dialog.Visible || dialog.InvokeRequired ||
+                dialog.GetType().Assembly != typeof(MainForm).Assembly)
+                continue;
+
+            _iconReadyDialogs.GetValue(dialog, static form =>
+            {
+                DesktopIcons.ApplyMissingToTree(form);
+                return new object();
+            });
+        }
     }
 
     private async void ShellForm_Shown(object? sender, EventArgs e)
@@ -415,7 +439,7 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
 
     /// <summary>
     /// Rebuilds the Ribbon's navigation visibility for the signed-in user:
-    /// every <see cref="BarButtonItem"/> in <c>_navigationButtonsByKey</c>
+    /// every <see cref="BarButtonItem"/> in <c>_allNavigationButtons</c>
     /// is shown if <see cref="NavigationMenuBuilder"/> says the user can
     /// view that key, hidden otherwise; a business-area page in
     /// <c>PermissionGatedPages</c> collapses itself once none of its groups
@@ -444,7 +468,7 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
             button.Visibility = visibleKeys.Contains(key) ? BarItemVisibility.Always : BarItemVisibility.Never;
         }
 
-        foreach (var group in _navigationGroupsByKey.Values)
+        foreach (var group in _navigationGroups)
         {
             group.Visible = group.ItemLinks.Cast<BarItemLink>().Any(link => link.Item.Visibility == BarItemVisibility.Always);
         }
@@ -470,6 +494,7 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
         foreach (var company in _recentItemsService.RecentCompanies)
         {
             var item = new BarButtonItem { Caption = company };
+            item.ImageOptions.SvgImage = _recentCompaniesMenu.ImageOptions.SvgImage;
             _ribbon.Items.Add(item);
             _recentCompaniesMenu.AddItem(item);
         }
@@ -478,6 +503,7 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
         foreach (var branch in _recentItemsService.RecentBranches)
         {
             var item = new BarButtonItem { Caption = branch };
+            item.ImageOptions.SvgImage = _recentBranchesMenu.ImageOptions.SvgImage;
             _ribbon.Items.Add(item);
             _recentBranchesMenu.AddItem(item);
         }
@@ -637,6 +663,7 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
         }
 
         content.Dock = DockStyle.Fill;
+        DesktopIcons.ApplyMissingToTree(content);
         LocalizationHelper.LocalizeControl(content);
         var document = _tabbedView.AddDocument(content, PosStrings.Get(caption));
 
@@ -891,6 +918,7 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
                 _tabbedView.DocumentClosed -= TabbedView_DocumentClosed;
                 _tabbedView.DocumentActivated -= TabbedView_DocumentActivated;
             }
+            Application.Idle -= ApplyIconsToBackOfficeDialogs;
             _openDocumentsByKey.Clear();
             components?.Dispose();
         }

@@ -26,73 +26,78 @@ partial class PriceOverrideDialog
     /// </summary>
     private void InitializeComponent()
     {
-        label2 = new System.Windows.Forms.Label();
-        label3 = new System.Windows.Forms.Label();
+        label2 = new Label();
+        label3 = new Label();
         _currentPriceLabel = new LabelControl();
         _newPriceEdit = new SpinEdit();
         _reasonEdit = new MemoEdit();
         ((System.ComponentModel.ISupportInitialize)_newPriceEdit.Properties).BeginInit();
         ((System.ComponentModel.ISupportInitialize)_reasonEdit.Properties).BeginInit();
         SuspendLayout();
-        _contentPanel.SuspendLayout();
-        _contentPanel.RowCount = 3;
-        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        _contentPanel.Controls.Add(_currentPriceLabel, 0, 0);
-        _contentPanel.SetColumnSpan(_currentPriceLabel, 2);
-        // _currentPriceLabel
-        _currentPriceLabel.Text = "Current price:";
-        _currentPriceLabel.Dock = System.Windows.Forms.DockStyle.Top;
-        _contentPanel.Controls.Add(label2, 0, 1);
-        _contentPanel.Controls.Add(_newPriceEdit, 1, 1);
+        // 
         // label2
+        // 
         label2.AutoSize = true;
-        label2.Dock = System.Windows.Forms.DockStyle.Left;
+        label2.Dock = DockStyle.Left;
+        label2.Location = new Point(15, 35);
+        label2.Name = "label2";
+        label2.Padding = new Padding(0, 4, 0, 4);
+        label2.Size = new Size(67, 26);
+        label2.TabIndex = 1;
         label2.Text = "New Price: *";
-        label2.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-        label2.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
-        // _newPriceEdit
-        _newPriceEdit.Dock = System.Windows.Forms.DockStyle.Top;
-        _contentPanel.Controls.Add(label3, 0, 2);
-        _contentPanel.Controls.Add(_reasonEdit, 1, 2);
+        label2.TextAlign = ContentAlignment.MiddleLeft;
+        // 
         // label3
+        // 
         label3.AutoSize = true;
-        label3.Dock = System.Windows.Forms.DockStyle.Left;
+        label3.Dock = DockStyle.Left;
+        label3.Location = new Point(15, 61);
+        label3.Name = "label3";
+        label3.Padding = new Padding(0, 4, 0, 4);
+        label3.Size = new Size(47, 367);
+        label3.TabIndex = 3;
         label3.Text = "Reason:";
-        label3.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-        label3.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
-        // _reasonEdit
-        _reasonEdit.Dock = System.Windows.Forms.DockStyle.Top;
-        _contentPanel.ResumeLayout(false);
-        _contentPanel.PerformLayout();
-        //
+        label3.TextAlign = ContentAlignment.MiddleLeft;
+        // 
         // _currentPriceLabel
-        //
-        _currentPriceLabel.Name = "_currentPriceLabel";
+        // 
         _currentPriceLabel.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
         _currentPriceLabel.Appearance.Options.UseFont = true;
-        //
+        _contentPanel.SetColumnSpan(_currentPriceLabel, 2);
+        _currentPriceLabel.Dock = DockStyle.Top;
+        _currentPriceLabel.Location = new Point(15, 15);
+        _currentPriceLabel.Name = "_currentPriceLabel";
+        _currentPriceLabel.Size = new Size(84, 17);
+        _currentPriceLabel.TabIndex = 0;
+        _currentPriceLabel.Text = "Current price:";
+        // 
         // _newPriceEdit
-        //
+        // 
+        _newPriceEdit.Dock = DockStyle.Top;
+        _newPriceEdit.EditValue = new decimal(new int[] { 0, 0, 0, 0 });
+        _newPriceEdit.Location = new Point(88, 38);
         _newPriceEdit.Name = "_newPriceEdit";
-        _newPriceEdit.Properties.MinValue = 0;
-        _newPriceEdit.Properties.MaxValue = 1_000_000;
-        _newPriceEdit.Properties.Increment = 0.01m;
-        //
+        _newPriceEdit.Properties.Increment = new decimal(new int[] { 1, 0, 0, 131072 });
+        _newPriceEdit.Properties.MaxValue = new decimal(new int[] { 1000000, 0, 0, 0 });
+        _newPriceEdit.Size = new Size(435, 20);
+        _newPriceEdit.TabIndex = 2;
+        // 
         // _reasonEdit
-        //
+        // 
+        _reasonEdit.Dock = DockStyle.Top;
+        _reasonEdit.Location = new Point(88, 64);
         _reasonEdit.Name = "_reasonEdit";
-        _reasonEdit.Height = 60;
-        //
+        _reasonEdit.Size = new Size(435, 60);
+        _reasonEdit.TabIndex = 4;
+        // 
         // PriceOverrideDialog
-        //
-
-
-
+        // 
+        ClientSize = new Size(538, 488);
+        Name = "PriceOverrideDialog";
         ((System.ComponentModel.ISupportInitialize)_newPriceEdit.Properties).EndInit();
         ((System.ComponentModel.ISupportInitialize)_reasonEdit.Properties).EndInit();
         ResumeLayout(false);
+        PerformLayout();
     }
 
     #endregion

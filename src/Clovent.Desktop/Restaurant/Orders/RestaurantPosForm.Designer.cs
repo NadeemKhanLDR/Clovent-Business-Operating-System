@@ -113,12 +113,13 @@ partial class RestaurantPosForm
         _serviceChargeLabel = new LabelControl();
         _grandTotalLabel = new LabelControl();
         _totalsDividerPanel = new Panel();
+        pnlTotalsRow2 = new TableLayoutPanel();
+        _paidLabel = new LabelControl();
+        _balanceLabel = new LabelControl();
         _lifecycleFlow = new FlowLayoutPanel();
         _cancelOrderButton = new SimpleButton();
         _holdButton = new SimpleButton();
         _resumeButton = new SimpleButton();
-        _recallButton = new SimpleButton();
-        _clearButton = new SimpleButton();
         _sendToKitchenButton = new SimpleButton();
         _completeButton = new SimpleButton();
         _voidOrderButton = new SimpleButton();
@@ -129,6 +130,8 @@ partial class RestaurantPosForm
         _customerPicker = new SearchLookUpEdit();
         _newCustomerButton = new SimpleButton();
         _customerDetailsLabel = new LabelControl();
+        _recallButton = new SimpleButton();
+        _clearButton = new SimpleButton();
         pnlProducts = new PanelControl();
         _productTilesFlow = new TableLayoutPanel();
         _tilesEmptyLabel = new LabelControl();
@@ -139,18 +142,15 @@ partial class RestaurantPosForm
         _addByBarcodeButton = new SimpleButton();
         _productSearchEdit = new TextEdit();
         _categoryButtonsPanel = new FlowLayoutPanel();
+        _categorySortFlow = new FlowLayoutPanel();
+        _sortByNameButton = new SimpleButton();
+        _sortByColorButton = new SimpleButton();
         _allCategoriesButton = new SimpleButton();
         tlpMain = new TableLayoutPanel();
-        pnlTotalsRow2 = new TableLayoutPanel();
-        _paidLabel = new LabelControl();
-        _balanceLabel = new LabelControl();
         _customerPickerColumnCode = new GridColumn();
         _customerPickerColumnName = new GridColumn();
         _customerPickerColumnPhone = new GridColumn();
         _customerPickerColumnBalance = new GridColumn();
-        _categorySortFlow = new FlowLayoutPanel();
-        _sortByNameButton = new SimpleButton();
-        _sortByColorButton = new SimpleButton();
         _moreActionsMenu = new ContextMenuStrip(components);
         _transferTableButton = new ToolStripMenuItem();
         _mergeTablesButton = new ToolStripMenuItem();
@@ -186,6 +186,7 @@ partial class RestaurantPosForm
         pnlTotals.SuspendLayout();
         tlpTotals.SuspendLayout();
         pnlTotalsRow1.SuspendLayout();
+        pnlTotalsRow2.SuspendLayout();
         _lifecycleFlow.SuspendLayout();
         pnlOrderContext.SuspendLayout();
         tlpOrderContext.SuspendLayout();
@@ -200,9 +201,8 @@ partial class RestaurantPosForm
         ((System.ComponentModel.ISupportInitialize)_barcodeEdit.Properties).BeginInit();
         ((System.ComponentModel.ISupportInitialize)_productSearchEdit.Properties).BeginInit();
         _categoryButtonsPanel.SuspendLayout();
-        tlpMain.SuspendLayout();
-        pnlTotalsRow2.SuspendLayout();
         _categorySortFlow.SuspendLayout();
+        tlpMain.SuspendLayout();
         _moreActionsMenu.SuspendLayout();
         SuspendLayout();
         // 
@@ -282,12 +282,12 @@ partial class RestaurantPosForm
         _orderTypeButtonsFlow.Location = new Point(132, 6);
         _orderTypeButtonsFlow.Margin = new Padding(0, 0, 16, 0);
         _orderTypeButtonsFlow.Name = "_orderTypeButtonsFlow";
-        _orderTypeButtonsFlow.Size = new Size(181, 46);
+        _orderTypeButtonsFlow.Size = new Size(96, 46);
         _orderTypeButtonsFlow.TabIndex = 2;
         _orderTypeButtonsFlow.WrapContents = false;
-        //
+        // 
         // _newTakeAwayButton
-        //
+        // 
         _newTakeAwayButton.Anchor = AnchorStyles.Left;
         _newTakeAwayButton.AutoSize = true;
         _newTakeAwayButton.Location = new Point(0, 0);
@@ -308,10 +308,10 @@ partial class RestaurantPosForm
         _orderStatusLabel.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
         _orderStatusLabel.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         _orderStatusLabel.Dock = DockStyle.Fill;
-        _orderStatusLabel.Location = new Point(337, 6);
+        _orderStatusLabel.Location = new Point(252, 6);
         _orderStatusLabel.Margin = new Padding(8, 0, 28, 0);
         _orderStatusLabel.Name = "_orderStatusLabel";
-        _orderStatusLabel.Size = new Size(551, 46);
+        _orderStatusLabel.Size = new Size(510, 46);
         _orderStatusLabel.TabIndex = 2;
         _orderStatusLabel.Text = "No order selected.";
         // 
@@ -326,10 +326,10 @@ partial class RestaurantPosForm
         _actionsButtonsFlow.Controls.Add(_moreActionsButton);
         _actionsButtonsFlow.Controls.Add(_operationsButton);
         _actionsButtonsFlow.Controls.Add(_logoutButton);
-        _actionsButtonsFlow.Location = new Point(900, 6);
+        _actionsButtonsFlow.Location = new Point(790, 6);
         _actionsButtonsFlow.Margin = new Padding(0);
         _actionsButtonsFlow.Name = "_actionsButtonsFlow";
-        _actionsButtonsFlow.Size = new Size(456, 46);
+        _actionsButtonsFlow.Size = new Size(566, 46);
         _actionsButtonsFlow.TabIndex = 3;
         _actionsButtonsFlow.WrapContents = false;
         // 
@@ -389,12 +389,12 @@ partial class RestaurantPosForm
         // 
         _operationsButton.Appearance.Options.UseForeColor = true;
         _operationsButton.AutoSize = true;
-        _operationsButton.Location = new Point(300, 0);
+        _operationsButton.Location = new Point(365, 0);
         _operationsButton.Margin = new Padding(0);
         _operationsButton.MinimumSize = new Size(0, 44);
         _operationsButton.Name = "_operationsButton";
         _operationsButton.Padding = new Padding(18, 12, 18, 12);
-        _operationsButton.Size = new Size(114, 46);
+        _operationsButton.Size = new Size(110, 46);
         _operationsButton.TabIndex = 4;
         _operationsButton.Text = "Operations ▼";
         _operationsButton.ToolTip = "Additional POS operations";
@@ -404,7 +404,7 @@ partial class RestaurantPosForm
         // 
         _logoutButton.Appearance.Options.UseForeColor = true;
         _logoutButton.AutoSize = true;
-        _logoutButton.Location = new Point(365, 0);
+        _logoutButton.Location = new Point(475, 0);
         _logoutButton.Margin = new Padding(0);
         _logoutButton.MinimumSize = new Size(0, 44);
         _logoutButton.Name = "_logoutButton";
@@ -659,7 +659,7 @@ partial class RestaurantPosForm
         pnlKeypad.RowStyles.Add(new RowStyle(SizeType.Percent, 20F));
         pnlKeypad.RowStyles.Add(new RowStyle(SizeType.Percent, 20F));
         pnlKeypad.RowStyles.Add(new RowStyle(SizeType.Percent, 20F));
-        pnlKeypad.Size = new Size(322, 387);
+        pnlKeypad.Size = new Size(322, 319);
         pnlKeypad.TabIndex = 2;
         // 
         // _keypad7Button
@@ -670,7 +670,7 @@ partial class RestaurantPosForm
         _keypad7Button.Location = new Point(2, 2);
         _keypad7Button.Margin = new Padding(2);
         _keypad7Button.Name = "_keypad7Button";
-        _keypad7Button.Size = new Size(103, 73);
+        _keypad7Button.Size = new Size(103, 59);
         _keypad7Button.TabIndex = 0;
         _keypad7Button.Text = "7";
         _keypad7Button.Click += KeypadDigitButton_Click;
@@ -683,7 +683,7 @@ partial class RestaurantPosForm
         _keypad8Button.Location = new Point(109, 2);
         _keypad8Button.Margin = new Padding(2);
         _keypad8Button.Name = "_keypad8Button";
-        _keypad8Button.Size = new Size(103, 73);
+        _keypad8Button.Size = new Size(103, 59);
         _keypad8Button.TabIndex = 1;
         _keypad8Button.Text = "8";
         _keypad8Button.Click += KeypadDigitButton_Click;
@@ -696,7 +696,7 @@ partial class RestaurantPosForm
         _keypad9Button.Location = new Point(216, 2);
         _keypad9Button.Margin = new Padding(2);
         _keypad9Button.Name = "_keypad9Button";
-        _keypad9Button.Size = new Size(104, 73);
+        _keypad9Button.Size = new Size(104, 59);
         _keypad9Button.TabIndex = 2;
         _keypad9Button.Text = "9";
         _keypad9Button.Click += KeypadDigitButton_Click;
@@ -706,10 +706,10 @@ partial class RestaurantPosForm
         _keypad4Button.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         _keypad4Button.Appearance.Options.UseFont = true;
         _keypad4Button.Dock = DockStyle.Fill;
-        _keypad4Button.Location = new Point(2, 79);
+        _keypad4Button.Location = new Point(2, 65);
         _keypad4Button.Margin = new Padding(2);
         _keypad4Button.Name = "_keypad4Button";
-        _keypad4Button.Size = new Size(103, 73);
+        _keypad4Button.Size = new Size(103, 59);
         _keypad4Button.TabIndex = 3;
         _keypad4Button.Text = "4";
         _keypad4Button.Click += KeypadDigitButton_Click;
@@ -719,10 +719,10 @@ partial class RestaurantPosForm
         _keypad5Button.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         _keypad5Button.Appearance.Options.UseFont = true;
         _keypad5Button.Dock = DockStyle.Fill;
-        _keypad5Button.Location = new Point(109, 79);
+        _keypad5Button.Location = new Point(109, 65);
         _keypad5Button.Margin = new Padding(2);
         _keypad5Button.Name = "_keypad5Button";
-        _keypad5Button.Size = new Size(103, 73);
+        _keypad5Button.Size = new Size(103, 59);
         _keypad5Button.TabIndex = 4;
         _keypad5Button.Text = "5";
         _keypad5Button.Click += KeypadDigitButton_Click;
@@ -732,10 +732,10 @@ partial class RestaurantPosForm
         _keypad6Button.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         _keypad6Button.Appearance.Options.UseFont = true;
         _keypad6Button.Dock = DockStyle.Fill;
-        _keypad6Button.Location = new Point(216, 79);
+        _keypad6Button.Location = new Point(216, 65);
         _keypad6Button.Margin = new Padding(2);
         _keypad6Button.Name = "_keypad6Button";
-        _keypad6Button.Size = new Size(104, 73);
+        _keypad6Button.Size = new Size(104, 59);
         _keypad6Button.TabIndex = 5;
         _keypad6Button.Text = "6";
         _keypad6Button.Click += KeypadDigitButton_Click;
@@ -745,10 +745,10 @@ partial class RestaurantPosForm
         _keypad1Button.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         _keypad1Button.Appearance.Options.UseFont = true;
         _keypad1Button.Dock = DockStyle.Fill;
-        _keypad1Button.Location = new Point(2, 156);
+        _keypad1Button.Location = new Point(2, 128);
         _keypad1Button.Margin = new Padding(2);
         _keypad1Button.Name = "_keypad1Button";
-        _keypad1Button.Size = new Size(103, 73);
+        _keypad1Button.Size = new Size(103, 59);
         _keypad1Button.TabIndex = 6;
         _keypad1Button.Text = "1";
         _keypad1Button.Click += KeypadDigitButton_Click;
@@ -758,10 +758,10 @@ partial class RestaurantPosForm
         _keypad2Button.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         _keypad2Button.Appearance.Options.UseFont = true;
         _keypad2Button.Dock = DockStyle.Fill;
-        _keypad2Button.Location = new Point(109, 156);
+        _keypad2Button.Location = new Point(109, 128);
         _keypad2Button.Margin = new Padding(2);
         _keypad2Button.Name = "_keypad2Button";
-        _keypad2Button.Size = new Size(103, 73);
+        _keypad2Button.Size = new Size(103, 59);
         _keypad2Button.TabIndex = 7;
         _keypad2Button.Text = "2";
         _keypad2Button.Click += KeypadDigitButton_Click;
@@ -771,10 +771,10 @@ partial class RestaurantPosForm
         _keypad3Button.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         _keypad3Button.Appearance.Options.UseFont = true;
         _keypad3Button.Dock = DockStyle.Fill;
-        _keypad3Button.Location = new Point(216, 156);
+        _keypad3Button.Location = new Point(216, 128);
         _keypad3Button.Margin = new Padding(2);
         _keypad3Button.Name = "_keypad3Button";
-        _keypad3Button.Size = new Size(104, 73);
+        _keypad3Button.Size = new Size(104, 59);
         _keypad3Button.TabIndex = 8;
         _keypad3Button.Text = "3";
         _keypad3Button.Click += KeypadDigitButton_Click;
@@ -784,10 +784,10 @@ partial class RestaurantPosForm
         _keypadDecimalButton.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         _keypadDecimalButton.Appearance.Options.UseFont = true;
         _keypadDecimalButton.Dock = DockStyle.Fill;
-        _keypadDecimalButton.Location = new Point(2, 233);
+        _keypadDecimalButton.Location = new Point(2, 191);
         _keypadDecimalButton.Margin = new Padding(2);
         _keypadDecimalButton.Name = "_keypadDecimalButton";
-        _keypadDecimalButton.Size = new Size(103, 73);
+        _keypadDecimalButton.Size = new Size(103, 59);
         _keypadDecimalButton.TabIndex = 9;
         _keypadDecimalButton.Text = ".";
         _keypadDecimalButton.Click += KeypadDecimalButton_Click;
@@ -797,10 +797,10 @@ partial class RestaurantPosForm
         _keypad0Button.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         _keypad0Button.Appearance.Options.UseFont = true;
         _keypad0Button.Dock = DockStyle.Fill;
-        _keypad0Button.Location = new Point(109, 233);
+        _keypad0Button.Location = new Point(109, 191);
         _keypad0Button.Margin = new Padding(2);
         _keypad0Button.Name = "_keypad0Button";
-        _keypad0Button.Size = new Size(103, 73);
+        _keypad0Button.Size = new Size(103, 59);
         _keypad0Button.TabIndex = 10;
         _keypad0Button.Text = "0";
         _keypad0Button.Click += KeypadDigitButton_Click;
@@ -810,10 +810,10 @@ partial class RestaurantPosForm
         _keypadBackspaceButton.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         _keypadBackspaceButton.Appearance.Options.UseFont = true;
         _keypadBackspaceButton.Dock = DockStyle.Fill;
-        _keypadBackspaceButton.Location = new Point(216, 233);
+        _keypadBackspaceButton.Location = new Point(216, 191);
         _keypadBackspaceButton.Margin = new Padding(2);
         _keypadBackspaceButton.Name = "_keypadBackspaceButton";
-        _keypadBackspaceButton.Size = new Size(104, 73);
+        _keypadBackspaceButton.Size = new Size(104, 59);
         _keypadBackspaceButton.TabIndex = 11;
         _keypadBackspaceButton.Text = "⌫";
         _keypadBackspaceButton.Click += KeypadBackspaceButton_Click;
@@ -823,10 +823,10 @@ partial class RestaurantPosForm
         _keypadClearButton.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         _keypadClearButton.Appearance.Options.UseFont = true;
         _keypadClearButton.Dock = DockStyle.Fill;
-        _keypadClearButton.Location = new Point(2, 310);
+        _keypadClearButton.Location = new Point(2, 254);
         _keypadClearButton.Margin = new Padding(2);
         _keypadClearButton.Name = "_keypadClearButton";
-        _keypadClearButton.Size = new Size(318, 75);
+        _keypadClearButton.Size = new Size(103, 63);
         _keypadClearButton.TabIndex = 12;
         _keypadClearButton.Text = "Clear";
         _keypadClearButton.Click += KeypadClearButton_Click;
@@ -846,7 +846,7 @@ partial class RestaurantPosForm
         pnlQuickCash.Controls.Add(_quickCash2000Button, 1, 1);
         pnlQuickCash.Controls.Add(_quickCash5000Button, 2, 1);
         pnlQuickCash.Dock = DockStyle.Fill;
-        pnlQuickCash.Location = new Point(0, 507);
+        pnlQuickCash.Location = new Point(0, 439);
         pnlQuickCash.Margin = new Padding(0, 0, 0, 6);
         pnlQuickCash.Name = "pnlQuickCash";
         pnlQuickCash.RowCount = 2;
@@ -961,7 +961,7 @@ partial class RestaurantPosForm
         _recordButton.Appearance.Options.UseForeColor = true;
         _recordButton.AutoSize = true;
         _recordButton.Dock = DockStyle.Fill;
-        _recordButton.Location = new Point(0, 625);
+        _recordButton.Location = new Point(0, 557);
         _recordButton.Margin = new Padding(0);
         _recordButton.MinimumSize = new Size(0, 64);
         _recordButton.Name = "_recordButton";
@@ -981,16 +981,16 @@ partial class RestaurantPosForm
         _splitPaymentButton.Appearance.Options.UseForeColor = true;
         _splitPaymentButton.AutoSize = true;
         _splitPaymentButton.Dock = DockStyle.Fill;
-        _splitPaymentButton.Location = new Point(0, 696);
+        _splitPaymentButton.Location = new Point(0, 628);
         _splitPaymentButton.Margin = new Padding(0, 6, 0, 0);
         _splitPaymentButton.MinimumSize = new Size(0, 44);
         _splitPaymentButton.Name = "_splitPaymentButton";
         _splitPaymentButton.Padding = new Padding(20);
-        _splitPaymentButton.Size = new Size(322, 45);
+        _splitPaymentButton.Size = new Size(322, 62);
         _splitPaymentButton.TabIndex = 5;
         _splitPaymentButton.Text = "Split Payment";
         _splitPaymentButton.Click += SplitPaymentButton_Click;
-        //
+        // 
         // pnlCurrentOrder
         // 
         pnlCurrentOrder.Controls.Add(pnlCart);
@@ -1012,7 +1012,7 @@ partial class RestaurantPosForm
         pnlCart.Margin = new Padding(0);
         pnlCart.Name = "pnlCart";
         pnlCart.Padding = new Padding(6, 0, 6, 0);
-        pnlCart.Size = new Size(337, 466);
+        pnlCart.Size = new Size(337, 416);
         pnlCart.TabIndex = 0;
         // 
         // _lineGrid
@@ -1024,7 +1024,7 @@ partial class RestaurantPosForm
         _lineGrid.MainView = _lineGridView;
         _lineGrid.Margin = new Padding(0);
         _lineGrid.Name = "_lineGrid";
-        _lineGrid.Size = new Size(325, 466);
+        _lineGrid.Size = new Size(325, 416);
         _lineGrid.TabIndex = 0;
         _lineGrid.ViewCollection.AddRange(new DevExpress.XtraGrid.Views.Base.BaseView[] { _lineGridView });
         // 
@@ -1082,7 +1082,6 @@ partial class RestaurantPosForm
         _lineGridView.GridControl = _lineGrid;
         _lineGridView.Name = "_lineGridView";
         _lineGridView.OptionsBehavior.AutoPopulateColumns = false;
-        _lineGridView.OptionsBehavior.Editable = true;
         _lineGridView.OptionsEditForm.PopupEditFormWidth = 46875;
         _lineGridView.OptionsView.EnableAppearanceEvenRow = true;
         _lineGridView.OptionsView.ShowGroupPanel = false;
@@ -1149,7 +1148,7 @@ partial class RestaurantPosForm
         _lineGridColumnLineTotal.Name = "_lineGridColumnLineTotal";
         _lineGridColumnLineTotal.OptionsColumn.ReadOnly = true;
         _lineGridColumnLineTotal.Visible = true;
-        _lineGridColumnLineTotal.VisibleIndex = 4;
+        _lineGridColumnLineTotal.VisibleIndex = 3;
         _lineGridColumnLineTotal.Width = 60;
         // 
         // _lineGridColumnNotes
@@ -1167,7 +1166,7 @@ partial class RestaurantPosForm
         pnlCartActions.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         pnlCartActions.Controls.Add(flowCartActions);
         pnlCartActions.Dock = DockStyle.Bottom;
-        pnlCartActions.Location = new Point(2, 542);
+        pnlCartActions.Location = new Point(2, 492);
         pnlCartActions.Margin = new Padding(0);
         pnlCartActions.Name = "pnlCartActions";
         pnlCartActions.Padding = new Padding(6, 3, 6, 3);
@@ -1289,11 +1288,11 @@ partial class RestaurantPosForm
         pnlTotals.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         pnlTotals.Controls.Add(tlpTotals);
         pnlTotals.Dock = DockStyle.Bottom;
-        pnlTotals.Location = new Point(2, 590);
+        pnlTotals.Location = new Point(2, 540);
         pnlTotals.Margin = new Padding(0);
         pnlTotals.Name = "pnlTotals";
         pnlTotals.Padding = new Padding(6, 4, 6, 4);
-        pnlTotals.Size = new Size(337, 118);
+        pnlTotals.Size = new Size(337, 168);
         pnlTotals.TabIndex = 2;
         // 
         // tlpTotals
@@ -1317,7 +1316,7 @@ partial class RestaurantPosForm
         tlpTotals.RowStyles.Add(new RowStyle(SizeType.Absolute, 2F));
         tlpTotals.RowStyles.Add(new RowStyle());
         tlpTotals.RowStyles.Add(new RowStyle());
-        tlpTotals.Size = new Size(325, 110);
+        tlpTotals.Size = new Size(325, 160);
         tlpTotals.TabIndex = 0;
         // 
         // pnlTotalsRow1
@@ -1436,6 +1435,58 @@ partial class RestaurantPosForm
         _totalsDividerPanel.Size = new Size(325, 1);
         _totalsDividerPanel.TabIndex = 3;
         // 
+        // pnlTotalsRow2
+        // 
+        pnlTotalsRow2.AutoSize = true;
+        pnlTotalsRow2.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        pnlTotalsRow2.ColumnCount = 2;
+        pnlTotalsRow2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        pnlTotalsRow2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        pnlTotalsRow2.Controls.Add(_paidLabel, 0, 0);
+        pnlTotalsRow2.Controls.Add(_balanceLabel, 1, 0);
+        pnlTotalsRow2.Dock = DockStyle.Fill;
+        pnlTotalsRow2.Location = new Point(0, 42);
+        pnlTotalsRow2.Margin = new Padding(0);
+        pnlTotalsRow2.Name = "pnlTotalsRow2";
+        pnlTotalsRow2.RowCount = 1;
+        pnlTotalsRow2.RowStyles.Add(new RowStyle());
+        pnlTotalsRow2.Size = new Size(325, 14);
+        pnlTotalsRow2.TabIndex = 1;
+        // 
+        // _paidLabel
+        // 
+        _paidLabel.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+        _paidLabel.Appearance.ForeColor = Color.FromArgb(71, 85, 105);
+        _paidLabel.Appearance.Options.UseFont = true;
+        _paidLabel.Appearance.Options.UseForeColor = true;
+        _paidLabel.Appearance.Options.UseTextOptions = true;
+        _paidLabel.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
+        _paidLabel.AutoSizeMode = LabelAutoSizeMode.Vertical;
+        _paidLabel.Dock = DockStyle.Fill;
+        _paidLabel.Location = new Point(0, 0);
+        _paidLabel.Margin = new Padding(0);
+        _paidLabel.MinimumSize = new Size(0, 14);
+        _paidLabel.Name = "_paidLabel";
+        _paidLabel.Size = new Size(162, 14);
+        _paidLabel.TabIndex = 0;
+        // 
+        // _balanceLabel
+        // 
+        _balanceLabel.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+        _balanceLabel.Appearance.ForeColor = Color.FromArgb(71, 85, 105);
+        _balanceLabel.Appearance.Options.UseFont = true;
+        _balanceLabel.Appearance.Options.UseForeColor = true;
+        _balanceLabel.Appearance.Options.UseTextOptions = true;
+        _balanceLabel.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
+        _balanceLabel.AutoSizeMode = LabelAutoSizeMode.Vertical;
+        _balanceLabel.Dock = DockStyle.Fill;
+        _balanceLabel.Location = new Point(162, 0);
+        _balanceLabel.Margin = new Padding(0);
+        _balanceLabel.MinimumSize = new Size(0, 14);
+        _balanceLabel.Name = "_balanceLabel";
+        _balanceLabel.Size = new Size(163, 14);
+        _balanceLabel.TabIndex = 1;
+        // 
         // _lifecycleFlow
         // 
         _lifecycleFlow.AutoScroll = true;
@@ -1449,10 +1500,10 @@ partial class RestaurantPosForm
         _lifecycleFlow.Controls.Add(_voidOrderButton);
         _lifecycleFlow.Controls.Add(_reopenButton);
         _lifecycleFlow.Dock = DockStyle.Top;
-        _lifecycleFlow.Location = new Point(0, 42);
+        _lifecycleFlow.Location = new Point(0, 56);
         _lifecycleFlow.Margin = new Padding(0);
         _lifecycleFlow.Name = "_lifecycleFlow";
-        _lifecycleFlow.Size = new Size(325, 68);
+        _lifecycleFlow.Size = new Size(325, 104);
         _lifecycleFlow.TabIndex = 4;
         // 
         // _cancelOrderButton
@@ -1462,7 +1513,7 @@ partial class RestaurantPosForm
         _cancelOrderButton.Margin = new Padding(0, 0, 4, 4);
         _cancelOrderButton.Name = "_cancelOrderButton";
         _cancelOrderButton.Padding = new Padding(10, 5, 10, 5);
-        _cancelOrderButton.Size = new Size(70, 32);
+        _cancelOrderButton.Size = new Size(105, 32);
         _cancelOrderButton.TabIndex = 0;
         _cancelOrderButton.Text = "✕ Cancel Order";
         _cancelOrderButton.Click += CancelOrderButton_Click;
@@ -1470,7 +1521,7 @@ partial class RestaurantPosForm
         // _holdButton
         // 
         _holdButton.AutoSize = true;
-        _holdButton.Location = new Point(74, 0);
+        _holdButton.Location = new Point(109, 0);
         _holdButton.Margin = new Padding(0, 0, 4, 4);
         _holdButton.Name = "_holdButton";
         _holdButton.Padding = new Padding(10, 5, 10, 5);
@@ -1482,7 +1533,7 @@ partial class RestaurantPosForm
         // _resumeButton
         // 
         _resumeButton.AutoSize = true;
-        _resumeButton.Location = new Point(141, 0);
+        _resumeButton.Location = new Point(176, 0);
         _resumeButton.Margin = new Padding(0, 0, 4, 4);
         _resumeButton.Name = "_resumeButton";
         _resumeButton.Padding = new Padding(10, 5, 10, 5);
@@ -1494,7 +1545,7 @@ partial class RestaurantPosForm
         // _sendToKitchenButton
         // 
         _sendToKitchenButton.AutoSize = true;
-        _sendToKitchenButton.Location = new Point(222, 0);
+        _sendToKitchenButton.Location = new Point(0, 36);
         _sendToKitchenButton.Margin = new Padding(0, 0, 4, 4);
         _sendToKitchenButton.Name = "_sendToKitchenButton";
         _sendToKitchenButton.Padding = new Padding(10, 5, 10, 5);
@@ -1512,7 +1563,7 @@ partial class RestaurantPosForm
         _completeButton.Appearance.Options.UseFont = true;
         _completeButton.Appearance.Options.UseForeColor = true;
         _completeButton.AutoSize = true;
-        _completeButton.Location = new Point(0, 36);
+        _completeButton.Location = new Point(84, 36);
         _completeButton.Margin = new Padding(0, 0, 4, 0);
         _completeButton.Name = "_completeButton";
         _completeButton.Padding = new Padding(10, 5, 10, 5);
@@ -1524,7 +1575,7 @@ partial class RestaurantPosForm
         // _voidOrderButton
         // 
         _voidOrderButton.AutoSize = true;
-        _voidOrderButton.Location = new Point(114, 36);
+        _voidOrderButton.Location = new Point(198, 36);
         _voidOrderButton.Margin = new Padding(0, 0, 4, 0);
         _voidOrderButton.Name = "_voidOrderButton";
         _voidOrderButton.Padding = new Padding(10, 5, 10, 5);
@@ -1536,7 +1587,7 @@ partial class RestaurantPosForm
         // _reopenButton
         // 
         _reopenButton.AutoSize = true;
-        _reopenButton.Location = new Point(177, 36);
+        _reopenButton.Location = new Point(0, 72);
         _reopenButton.Margin = new Padding(0);
         _reopenButton.Name = "_reopenButton";
         _reopenButton.Padding = new Padding(10, 5, 10, 5);
@@ -1636,6 +1687,20 @@ partial class RestaurantPosForm
         _customerDetailsLabel.Size = new Size(325, 16);
         _customerDetailsLabel.TabIndex = 1;
         // 
+        // _recallButton
+        // 
+        _recallButton.Location = new Point(0, 0);
+        _recallButton.Name = "_recallButton";
+        _recallButton.Size = new Size(75, 23);
+        _recallButton.TabIndex = 0;
+        // 
+        // _clearButton
+        // 
+        _clearButton.Location = new Point(0, 0);
+        _clearButton.Name = "_clearButton";
+        _clearButton.Size = new Size(75, 23);
+        _clearButton.TabIndex = 0;
+        // 
         // pnlProducts
         // 
         pnlProducts.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
@@ -1651,13 +1716,14 @@ partial class RestaurantPosForm
         // 
         // _productTilesFlow
         // 
-        _productTilesFlow.AutoScroll = false;
+        _productTilesFlow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 20F));
         _productTilesFlow.Controls.Add(_tilesEmptyLabel);
         _productTilesFlow.Dock = DockStyle.Fill;
         _productTilesFlow.Location = new Point(0, 82);
         _productTilesFlow.Margin = new Padding(0);
         _productTilesFlow.Name = "_productTilesFlow";
         _productTilesFlow.Padding = new Padding(6, 4, 6, 6);
+        _productTilesFlow.RowStyles.Add(new RowStyle(SizeType.Absolute, 20F));
         _productTilesFlow.Size = new Size(683, 628);
         _productTilesFlow.TabIndex = 0;
         // 
@@ -1691,10 +1757,12 @@ partial class RestaurantPosForm
         // 
         // tlpSearch
         // 
+        tlpSearch.AutoSize = true;
+        tlpSearch.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         tlpSearch.ColumnCount = 4;
-        tlpSearch.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        tlpSearch.ColumnStyles.Add(new ColumnStyle());
         tlpSearch.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38F));
-        tlpSearch.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        tlpSearch.ColumnStyles.Add(new ColumnStyle());
         tlpSearch.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62F));
         tlpSearch.Controls.Add(_addQuantityEdit, 0, 0);
         tlpSearch.Controls.Add(_barcodeEdit, 1, 0);
@@ -1704,10 +1772,8 @@ partial class RestaurantPosForm
         tlpSearch.Location = new Point(6, 3);
         tlpSearch.Margin = new Padding(0);
         tlpSearch.Name = "tlpSearch";
-        tlpSearch.AutoSize = true;
-        tlpSearch.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         tlpSearch.RowCount = 1;
-        tlpSearch.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        tlpSearch.RowStyles.Add(new RowStyle());
         tlpSearch.Size = new Size(671, 32);
         tlpSearch.TabIndex = 0;
         // 
@@ -1734,7 +1800,7 @@ partial class RestaurantPosForm
         _barcodeEdit.Properties.Appearance.Font = new Font("Segoe UI", 10F);
         _barcodeEdit.Properties.Appearance.Options.UseFont = true;
         _barcodeEdit.Properties.NullValuePrompt = "Scan barcode...";
-        _barcodeEdit.Size = new Size(144, 24);
+        _barcodeEdit.Size = new Size(202, 24);
         _barcodeEdit.TabIndex = 1;
         _barcodeEdit.KeyDown += BarcodeEdit_KeyDown;
         // 
@@ -1742,11 +1808,11 @@ partial class RestaurantPosForm
         // 
         _addByBarcodeButton.AutoSize = true;
         _addByBarcodeButton.Dock = DockStyle.Fill;
-        _addByBarcodeButton.Location = new Point(208, 0);
+        _addByBarcodeButton.Location = new Point(266, 0);
         _addByBarcodeButton.Margin = new Padding(0, 0, 6, 0);
         _addByBarcodeButton.Name = "_addByBarcodeButton";
         _addByBarcodeButton.Padding = new Padding(10, 5, 10, 5);
-        _addByBarcodeButton.Size = new Size(64, 32);
+        _addByBarcodeButton.Size = new Size(58, 32);
         _addByBarcodeButton.TabIndex = 2;
         _addByBarcodeButton.Text = "➕ Add";
         _addByBarcodeButton.Click += AddByBarcodeButton_Click;
@@ -1754,13 +1820,13 @@ partial class RestaurantPosForm
         // _productSearchEdit
         // 
         _productSearchEdit.Dock = DockStyle.Fill;
-        _productSearchEdit.Location = new Point(278, 0);
+        _productSearchEdit.Location = new Point(330, 0);
         _productSearchEdit.Margin = new Padding(0);
         _productSearchEdit.Name = "_productSearchEdit";
         _productSearchEdit.Properties.Appearance.Font = new Font("Segoe UI", 10F);
         _productSearchEdit.Properties.Appearance.Options.UseFont = true;
         _productSearchEdit.Properties.NullValuePrompt = "Search menu items by name...";
-        _productSearchEdit.Size = new Size(393, 24);
+        _productSearchEdit.Size = new Size(341, 24);
         _productSearchEdit.TabIndex = 3;
         _productSearchEdit.EditValueChanged += ProductSearchEdit_EditValueChanged;
         // 
@@ -1779,6 +1845,38 @@ partial class RestaurantPosForm
         _categoryButtonsPanel.Size = new Size(683, 43);
         _categoryButtonsPanel.TabIndex = 2;
         // 
+        // _categorySortFlow
+        // 
+        _categorySortFlow.AutoSize = true;
+        _categorySortFlow.Controls.Add(_sortByNameButton);
+        _categorySortFlow.Controls.Add(_sortByColorButton);
+        _categorySortFlow.Location = new Point(9, 8);
+        _categorySortFlow.Name = "_categorySortFlow";
+        _categorySortFlow.Size = new Size(110, 26);
+        _categorySortFlow.TabIndex = 0;
+        // 
+        // _sortByNameButton
+        // 
+        _sortByNameButton.AutoSize = true;
+        _sortByNameButton.Location = new Point(0, 0);
+        _sortByNameButton.Margin = new Padding(0, 0, 6, 4);
+        _sortByNameButton.Name = "_sortByNameButton";
+        _sortByNameButton.Size = new Size(42, 22);
+        _sortByNameButton.TabIndex = 0;
+        _sortByNameButton.Text = "🔤  A-Z";
+        _sortByNameButton.Click += SortByNameButton_Click;
+        // 
+        // _sortByColorButton
+        // 
+        _sortByColorButton.AutoSize = true;
+        _sortByColorButton.Location = new Point(48, 0);
+        _sortByColorButton.Margin = new Padding(0, 0, 6, 4);
+        _sortByColorButton.Name = "_sortByColorButton";
+        _sortByColorButton.Size = new Size(56, 22);
+        _sortByColorButton.TabIndex = 1;
+        _sortByColorButton.Text = "🎨  Colour";
+        _sortByColorButton.Click += SortByColorButton_Click;
+        // 
         // _allCategoriesButton
         // 
         _allCategoriesButton.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
@@ -1787,7 +1885,7 @@ partial class RestaurantPosForm
         _allCategoriesButton.Appearance.Options.UseForeColor = true;
         _allCategoriesButton.Appearance.Options.UseTextOptions = true;
         _allCategoriesButton.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Near;
-        _allCategoriesButton.Location = new Point(6, 5);
+        _allCategoriesButton.Location = new Point(122, 5);
         _allCategoriesButton.Margin = new Padding(0, 0, 6, 4);
         _allCategoriesButton.Name = "_allCategoriesButton";
         _allCategoriesButton.Size = new Size(84, 32);
@@ -1813,65 +1911,13 @@ partial class RestaurantPosForm
         tlpMain.Size = new Size(1366, 710);
         tlpMain.TabIndex = 2;
         // 
-        // pnlTotalsRow2
-        // 
-        pnlTotalsRow2.AutoSize = true;
-        pnlTotalsRow2.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        pnlTotalsRow2.ColumnCount = 2;
-        pnlTotalsRow2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-        pnlTotalsRow2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-        pnlTotalsRow2.Controls.Add(_paidLabel, 0, 0);
-        pnlTotalsRow2.Controls.Add(_balanceLabel, 1, 0);
-        pnlTotalsRow2.Dock = DockStyle.Fill;
-        pnlTotalsRow2.Location = new Point(0, 0);
-        pnlTotalsRow2.Margin = new Padding(0);
-        pnlTotalsRow2.Name = "pnlTotalsRow2";
-        pnlTotalsRow2.RowCount = 1;
-        pnlTotalsRow2.RowStyles.Add(new RowStyle());
-        pnlTotalsRow2.Size = new Size(329, 18);
-        pnlTotalsRow2.TabIndex = 1;
-        // 
-        // _paidLabel
-        // 
-        _paidLabel.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        _paidLabel.Appearance.ForeColor = Color.FromArgb(71, 85, 105);
-        _paidLabel.Appearance.Options.UseFont = true;
-        _paidLabel.Appearance.Options.UseForeColor = true;
-        _paidLabel.Appearance.Options.UseTextOptions = true;
-        _paidLabel.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        _paidLabel.AutoSizeMode = LabelAutoSizeMode.Vertical;
-        _paidLabel.Dock = DockStyle.Fill;
-        _paidLabel.Location = new Point(0, 0);
-        _paidLabel.Margin = new Padding(0);
-        _paidLabel.MinimumSize = new Size(0, 14);
-        _paidLabel.Name = "_paidLabel";
-        _paidLabel.Size = new Size(164, 18);
-        _paidLabel.TabIndex = 0;
-        // 
-        // _balanceLabel
-        // 
-        _balanceLabel.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        _balanceLabel.Appearance.ForeColor = Color.FromArgb(71, 85, 105);
-        _balanceLabel.Appearance.Options.UseFont = true;
-        _balanceLabel.Appearance.Options.UseForeColor = true;
-        _balanceLabel.Appearance.Options.UseTextOptions = true;
-        _balanceLabel.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        _balanceLabel.AutoSizeMode = LabelAutoSizeMode.Vertical;
-        _balanceLabel.Dock = DockStyle.Fill;
-        _balanceLabel.Location = new Point(164, 0);
-        _balanceLabel.Margin = new Padding(0);
-        _balanceLabel.MinimumSize = new Size(0, 14);
-        _balanceLabel.Name = "_balanceLabel";
-        _balanceLabel.Size = new Size(165, 18);
-        _balanceLabel.TabIndex = 1;
-        // 
         // _customerPickerColumnCode
         // 
         _customerPickerColumnCode.Caption = "Code";
         _customerPickerColumnCode.FieldName = "CustomerCode";
         _customerPickerColumnCode.MinWidth = 50;
         _customerPickerColumnCode.Name = "_customerPickerColumnCode";
-        _customerPickerColumnCode.Visible = false;
+        _customerPickerColumnCode.Visible = true;
         _customerPickerColumnCode.VisibleIndex = 0;
         _customerPickerColumnCode.Width = 150;
         // 
@@ -1904,38 +1950,6 @@ partial class RestaurantPosForm
         _customerPickerColumnBalance.Visible = true;
         _customerPickerColumnBalance.VisibleIndex = 3;
         _customerPickerColumnBalance.Width = 180;
-        // 
-        // _categorySortFlow
-        // 
-        _categorySortFlow.AutoSize = true;
-        _categorySortFlow.Controls.Add(_sortByNameButton);
-        _categorySortFlow.Controls.Add(_sortByColorButton);
-        _categorySortFlow.Location = new Point(0, 0);
-        _categorySortFlow.Name = "_categorySortFlow";
-        _categorySortFlow.Size = new Size(200, 100);
-        _categorySortFlow.TabIndex = 0;
-        // 
-        // _sortByNameButton
-        // 
-        _sortByNameButton.AutoSize = true;
-        _sortByNameButton.Location = new Point(3, 3);
-        _sortByNameButton.Margin = new Padding(0, 0, 6, 4);
-        _sortByNameButton.Name = "_sortByNameButton";
-        _sortByNameButton.Size = new Size(84, 28);
-        _sortByNameButton.TabIndex = 0;
-        _sortByNameButton.Text = "🔤  A-Z";
-        _sortByNameButton.Click += SortByNameButton_Click;
-        // 
-        // _sortByColorButton
-        // 
-        _sortByColorButton.AutoSize = true;
-        _sortByColorButton.Location = new Point(93, 3);
-        _sortByColorButton.Margin = new Padding(0, 0, 6, 4);
-        _sortByColorButton.Name = "_sortByColorButton";
-        _sortByColorButton.Size = new Size(84, 28);
-        _sortByColorButton.TabIndex = 1;
-        _sortByColorButton.Text = "🎨  Colour";
-        _sortByColorButton.Click += SortByColorButton_Click;
         // 
         // _moreActionsMenu
         // 
@@ -2046,7 +2060,6 @@ partial class RestaurantPosForm
         pnlCurrentOrder.ResumeLayout(false);
         pnlCurrentOrder.PerformLayout();
         pnlCart.ResumeLayout(false);
-        pnlCart.PerformLayout();
         ((System.ComponentModel.ISupportInitialize)_lineGrid).EndInit();
         _lineContextMenu.ResumeLayout(false);
         ((System.ComponentModel.ISupportInitialize)_lineGridView).EndInit();
@@ -2060,6 +2073,8 @@ partial class RestaurantPosForm
         tlpTotals.PerformLayout();
         pnlTotalsRow1.ResumeLayout(false);
         pnlTotalsRow1.PerformLayout();
+        pnlTotalsRow2.ResumeLayout(false);
+        pnlTotalsRow2.PerformLayout();
         _lifecycleFlow.ResumeLayout(false);
         _lifecycleFlow.PerformLayout();
         pnlOrderContext.ResumeLayout(false);
@@ -2073,6 +2088,7 @@ partial class RestaurantPosForm
         pnlProducts.ResumeLayout(false);
         pnlProducts.PerformLayout();
         _productTilesFlow.ResumeLayout(false);
+        _productTilesFlow.PerformLayout();
         pnlSearch.ResumeLayout(false);
         pnlSearch.PerformLayout();
         tlpSearch.ResumeLayout(false);
@@ -2081,10 +2097,10 @@ partial class RestaurantPosForm
         ((System.ComponentModel.ISupportInitialize)_barcodeEdit.Properties).EndInit();
         ((System.ComponentModel.ISupportInitialize)_productSearchEdit.Properties).EndInit();
         _categoryButtonsPanel.ResumeLayout(false);
-        tlpMain.ResumeLayout(false);
-        pnlTotalsRow2.ResumeLayout(false);
-        pnlTotalsRow2.PerformLayout();
+        _categoryButtonsPanel.PerformLayout();
         _categorySortFlow.ResumeLayout(false);
+        _categorySortFlow.PerformLayout();
+        tlpMain.ResumeLayout(false);
         _moreActionsMenu.ResumeLayout(false);
         ResumeLayout(false);
         PerformLayout();

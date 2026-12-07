@@ -10,6 +10,7 @@ using Clovent.Catalog.Application.Categories.Dtos;
 using Clovent.Catalog.Application.Categories.Queries;
 using Clovent.Catalog.Application.Prices.Queries;
 using Clovent.Catalog.Application.Variants.Dtos;
+using Clovent.Catalog.Application.Variants;
 using Clovent.Catalog.Application.Variants.Queries;
 using Clovent.Catalog.Application.Products.Queries;
 using Clovent.Catalog.Prices;
@@ -134,6 +135,7 @@ public sealed partial class RestaurantPosForm : XtraForm
     private ToolStripMenuItem _endOfDayMenuItem = null!;
     private ToolStripMenuItem _backOfficeMenuItem = null!;
     private bool _canAccessBackOffice;
+    private bool _canOpenCustomerCollections;
     private bool _canPerformRefund;
     private IContinuityCoordinator? _continuityCoordinator;
     private IActiveOrderCheckpointStore? _checkpointStore;
@@ -1803,7 +1805,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             if (_currentOrder is null) return;
             await EnsureOrderResumedIfHeldAsync();
             var totals = await _mediator.Send(new GetOrderSummaryQuery(_currentOrder.OrderId));
-            if (totals.Balance > 0.005m)
+            if (totals.Balance > 0m)
             {
                 ShowPaymentDialog();
             }
@@ -1849,7 +1851,8 @@ public sealed partial class RestaurantPosForm : XtraForm
 
 
         // Customer context row with dedicated bottom separator
-        int customerRowH = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(32, this);
+        int inputRowGap = DesktopDpi.Scale(DesktopStyle.ControlGap / 2, this);
+        int inputRowHeight = DesktopDpi.Scale(32, this) + 2 * inputRowGap;
         int sepRowH = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(8, this);
 
         pnlOrderContext.Dock = DockStyle.Fill;
@@ -1871,8 +1874,9 @@ public sealed partial class RestaurantPosForm : XtraForm
         tlpOrderContext.ColumnCount = 1;
         tlpOrderContext.RowCount = 2;
         tlpOrderContext.AutoSize = false;
+        tlpOrderContext.Dock = DockStyle.Fill;
         tlpOrderContext.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        tlpOrderContext.RowStyles.Add(new RowStyle(SizeType.Absolute, customerRowH));
+        tlpOrderContext.RowStyles.Add(new RowStyle(SizeType.Absolute, inputRowHeight));
         tlpOrderContext.RowStyles.Add(new RowStyle(SizeType.Absolute, sepRowH));
 
         // Customer row: Percent column for picker + fixed-width column for "+ New"
@@ -1880,7 +1884,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         _customerContainer.AutoSize = false;
         _customerContainer.Dock = DockStyle.Fill;
         _customerContainer.Margin = new Padding(0);
-        _customerContainer.Padding = new Padding(0);
+        _customerContainer.Padding = new Padding(0, inputRowGap, 0, inputRowGap);
         _customerContainer.ColumnStyles.Clear();
         _customerContainer.RowStyles.Clear();
         _customerContainer.ColumnCount = 2;
@@ -1890,7 +1894,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         _customerContainer.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
         _customerPicker.Dock = DockStyle.Fill;
-        _customerPicker.Margin = new Padding(0, 0, 6, 0);
+        _customerPicker.Margin = new Padding(0, 0, DesktopDpi.Scale(DesktopStyle.ControlGap, this), 0);
         _customerPicker.Properties.AutoHeight = false;
         _customerPicker.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple;
         _customerPicker.Properties.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple;
@@ -2090,18 +2094,18 @@ public sealed partial class RestaurantPosForm : XtraForm
         pnlAmountTendered.Dock = DockStyle.Fill;
         pnlAmountTendered.AutoSize = false;
         pnlAmountTendered.Margin = new Padding(0);
-        pnlAmountTendered.Padding = new Padding(0);
+        pnlAmountTendered.Padding = new Padding(0, inputRowGap, 0, inputRowGap);
         pnlAmountTendered.Controls.Clear();
         pnlAmountTendered.ColumnStyles.Clear();
         pnlAmountTendered.RowStyles.Clear();
         pnlAmountTendered.ColumnCount = 5;
         pnlAmountTendered.RowCount = 1;
         pnlAmountTendered.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));                                                            // label
-        pnlAmountTendered.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38F));                                                        // amount edit
+        pnlAmountTendered.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60F));                                                        // amount edit
         pnlAmountTendered.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(62, this)));     // Exact
         pnlAmountTendered.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));                                                            // CHANGE label
-        pnlAmountTendered.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38F));                                                        // change value
-        pnlAmountTendered.RowStyles.Add(new RowStyle(SizeType.Absolute, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(32, this)));
+        pnlAmountTendered.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40F));                                                        // change value
+        pnlAmountTendered.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
         _amountTitleLabel.Dock = DockStyle.None;
         _amountTitleLabel.AutoSize = true;
@@ -2351,11 +2355,10 @@ public sealed partial class RestaurantPosForm : XtraForm
         };
         _tlpRightRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
-        int row0H = customerRowH + sepRowH + Clovent.Desktop.Forms.Base.DesktopDpi.Scale(2, this);
+        int row0H = inputRowHeight + sepRowH + Clovent.Desktop.Forms.Base.DesktopDpi.Scale(2, this);
         int row1H = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(28, this);
         int row3H = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(60, this);
         int row4H = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(32, this);
-        int row5H = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(32, this);
         int row6H = cashModuleH + Clovent.Desktop.Forms.Base.DesktopDpi.Scale(2, this);
         int row7H = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(66, this);
 
@@ -2364,7 +2367,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         _tlpRightRows.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));   // Row 2: Ordered Items viewport (flexible)
         _tlpRightRows.RowStyles.Add(new RowStyle(SizeType.Absolute, row3H));  // Row 3: Payment Summary (60px)
         _tlpRightRows.RowStyles.Add(new RowStyle(SizeType.Absolute, row4H));  // Row 4: Payment Method (32px)
-        _tlpRightRows.RowStyles.Add(new RowStyle(SizeType.Absolute, row5H));  // Row 5: Amount Tendered (32px)
+        _tlpRightRows.RowStyles.Add(new RowStyle(SizeType.Absolute, inputRowHeight)); // Row 5: Amount Tendered with vertical spacing
         _tlpRightRows.RowStyles.Add(new RowStyle(SizeType.Absolute, row6H));  // Row 6: Keypad (Left) + Quick Cash (Right)
         _tlpRightRows.RowStyles.Add(new RowStyle(SizeType.Absolute, row7H));  // Row 7: Hold/Recall (32px) + Record/Split/Print/Place Order (32px)
 
@@ -3894,7 +3897,8 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task ProductTileTappedAsync(Guid variantId)
     {
-        if (_variantsById.TryGetValue(variantId, out var variantInfo) && !variantInfo.IsAvailable)
+        if (_variantsById.TryGetValue(variantId, out var variantInfo)
+            && !ProductSaleAvailability.CanSell(variantInfo.Status, variantInfo.ProductStatus, variantInfo.IsAvailable))
         {
             XtraMessageBox.Show(this, $"'{variantInfo.Name}' is currently SOLD OUT and cannot be added to an order.", "Item Sold Out", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
@@ -3983,6 +3987,9 @@ public sealed partial class RestaurantPosForm : XtraForm
     {
         if (_continuityCoordinator?.IsContinuityModeActive == true)
         {
+            var cachedVariant = _continuityCoordinator.ActiveCache?.GetSellableVariant(variantId)
+                ?? throw new InvalidOperationException("This item is unavailable in the offline menu.");
+
             if (_currentOrder == null)
             {
                 var whId = _warehousePicker.SelectedId ?? Guid.Empty;
@@ -3996,11 +4003,9 @@ public sealed partial class RestaurantPosForm : XtraForm
                 l.ProductVariantId == variantId &&
                 string.IsNullOrEmpty(l.Notes));
 
-            var cachedVariant = _continuityCoordinator.ActiveCache?.GetVariant(variantId);
-            var unitPrice = expectedUnitPrice
-                ?? _sellingPricesByVariantId.GetValueOrDefault(variantId, cachedVariant?.SellingPrice ?? 0m);
-            var taxRate = cachedVariant?.TaxRatePercentage ?? 0m;
-            var taxIsInc = cachedVariant?.TaxIsInclusive ?? false;
+            var unitPrice = expectedUnitPrice ?? cachedVariant.SellingPrice;
+            var taxRate = cachedVariant.TaxRatePercentage;
+            var taxIsInc = cachedVariant.TaxIsInclusive;
 
             OrderLineDto lineDto;
             if (existingLine is not null)
@@ -4038,6 +4043,10 @@ public sealed partial class RestaurantPosForm : XtraForm
 
             return lineDto;
         }
+
+        if (_variantsById.TryGetValue(variantId, out var variant)
+            && !ProductSaleAvailability.CanSell(variant.Status, variant.ProductStatus, variant.IsAvailable))
+            throw new InvalidOperationException($"'{variant.Name}' is currently unavailable for sale.");
 
         await EnsureOrderResumedIfHeldAsync();
         _hasUnsavedEdits = true;
@@ -4330,7 +4339,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             {
                 _variantsById[variant.ProductVariantId] = variant;
             }
-            _activeVariants = [.. variants.Where(v => v.Status == "Active" && (v.ProductStatus is null || v.ProductStatus == "Active")).OrderBy(v => v.SortOrder).ThenBy(v => v.Name)];
+            _activeVariants = [.. variants.Where(v => ProductSaleAvailability.CanSell(v.Status, v.ProductStatus, v.IsAvailable)).OrderBy(v => v.SortOrder).ThenBy(v => v.Name)];
 
             var products = await _mediator.Send(new ListProductsQuery());
             _productNamesById.Clear();
@@ -4422,7 +4431,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
 
         var activeVariantsList = new List<ProductVariantDto>();
-        foreach (var v in cache.Payload.Variants.Where(x => x.Status == "Active"))
+        foreach (var v in cache.ActiveVariants)
         {
             var dto = new ProductVariantDto(
                 v.ProductVariantId,
@@ -4444,7 +4453,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             activeVariantsList.Add(dto);
         }
 
-        _activeVariants = [.. activeVariantsList.OrderBy(v => v.SortOrder).ThenBy(v => v.Name)];
+        _activeVariants = activeVariantsList;
 
         _loadedCategories = [.. cache.Payload.Categories.Select(c => new ProductCategoryDto(
             c.ProductCategoryId,
@@ -4988,9 +4997,8 @@ public sealed partial class RestaurantPosForm : XtraForm
     /// <summary>
     /// Builds one grid-view product card. Sizing is fully delegated to the
     /// layout engine: the card is <see cref="DockStyle.Fill"/> inside its
-    /// grid cell, and its internal rows are percentages of the card height
-    /// (image ~38%, name, portion/price buttons), so every card resizes
-    /// deterministically with the viewport - no manual width/height math.
+    /// grid cell. The name and category take their preferred height, then
+    /// the image and portion buttons share the remaining card height.
     /// </summary>
     private Control BuildProductTile(IReadOnlyList<ProductVariantDto> productVariants)
     {
@@ -5022,12 +5030,12 @@ public sealed partial class RestaurantPosForm : XtraForm
         };
         cardLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         
-        // Consistent proportions for all cards (image or no image)
-        cardLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 32F)); // Image/Placeholder takes 32%
-        cardLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 28F)); // Product information takes 28%
-        cardLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 40F)); // Price/Portion buttons takes 40%
+        cardLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 65F));
+        cardLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        cardLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 35F));
 
-        // 1. Top zone: large centered image, or clean placeholder.
+        // Keep square catalog photos uncropped and use the same media surface for placeholders.
+        var mediaBackColor = Color.FromArgb(241, 245, 249);
         Control topControl;
         if (hasImage && image is not null)
         {
@@ -5036,36 +5044,21 @@ public sealed partial class RestaurantPosForm : XtraForm
                 Dock = DockStyle.Fill,
                 Image = image,
                 SizeMode = PictureBoxSizeMode.Zoom,
-                BackColor = TileBackColor
+                BackColor = mediaBackColor
             };
         }
         else
         {
-            var placeholder = new DevExpress.XtraEditors.PanelControl
+            topControl = new Label
             {
-                Dock = DockStyle.Fill,
-                BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder,
-            };
-            placeholder.Appearance.BackColor = Color.FromArgb(241, 245, 249);
-            placeholder.Appearance.Options.UseBackColor = true;
-
-            var initial = productName.Length > 0 ? productName[0].ToString().ToUpper() : "?";
-            var initialLabel = new DevExpress.XtraEditors.LabelControl
-            {
-                Text = initial,
-                Dock = DockStyle.Fill,
                 Name = "PlaceholderInitial",
+                Text = productName.Length > 0 ? productName[0].ToString().ToUpper() : "?",
+                TextAlign = ContentAlignment.MiddleCenter,
+                Dock = DockStyle.Fill,
+                Font = new Font("Segoe UI Semibold", 20F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(71, 85, 105),
+                BackColor = mediaBackColor
             };
-            initialLabel.Appearance.Font = new Font("Segoe UI Semibold", 20F, FontStyle.Bold);
-            initialLabel.Appearance.ForeColor = Color.FromArgb(148, 163, 184); // slate-400
-            initialLabel.Appearance.Options.UseFont = true;
-            initialLabel.Appearance.Options.UseForeColor = true;
-            initialLabel.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-            initialLabel.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-            initialLabel.Appearance.Options.UseTextOptions = true;
-
-            placeholder.Controls.Add(initialLabel);
-            topControl = placeholder;
         }
 
         // 2. Middle zone: Product Name (Top/Bold) & Category (Bottom/Muted) stacked cleanly
@@ -5075,7 +5068,9 @@ public sealed partial class RestaurantPosForm : XtraForm
             ColumnCount = 1,
             RowCount = 2,
             Margin = new Padding(0),
-            Padding = new Padding(4, 0, 4, 0),
+            Padding = new Padding(4, 2, 4, 4),
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BackColor = Color.Transparent
         };
         textPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -5749,6 +5744,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             DeliveryFee: dialog.DeliveryFee,
             RiderName: string.IsNullOrWhiteSpace(dialog.DeliveryRiderName) ? null : dialog.DeliveryRiderName,
             RiderPhone: string.IsNullOrWhiteSpace(dialog.DeliveryRiderPhone) ? null : dialog.DeliveryRiderPhone,
+            DeliveryPacking: dialog.Packing,
             CustomerId: dialog.SelectedCustomerId ?? customerId));
 
         _hasUnsavedEdits = true;
@@ -6038,12 +6034,16 @@ public sealed partial class RestaurantPosForm : XtraForm
     private async Task CompleteAsync()
     {
         var totals = await _mediator.Send(new GetOrderSummaryQuery(_currentOrder!.OrderId));
-        if (totals.Balance > 0.005m)
+        if (!PosPaymentRules.IsSettled(totals.Balance))
         {
+            var outstanding = totals.Balance > 0m;
+            var message = outstanding
+                ? $"This bill still has {CurrencyDisplay.FormatPlain(totals.Balance)} outstanding. Collect payment before completing the order."
+                : "The recorded payments exceed this bill's total. Resolve the overpayment before completing the order.";
             XtraMessageBox.Show(
                 this,
-                $"This bill still has {CurrencyDisplay.FormatPlain(totals.Balance)} outstanding. Collect payment before completing the order.",
-                "Payment Not Collected",
+                message,
+                outstanding ? "Payment Not Collected" : "Overpayment",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             return;
@@ -6888,6 +6888,7 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task UpdatePermissionsAsync()
     {
+        _canOpenCustomerCollections = false;
         if (_currentSession.UserId is not { } userId)
         {
             _permissions = [];
@@ -6920,6 +6921,8 @@ public sealed partial class RestaurantPosForm : XtraForm
                 }
 
                 _canAccessBackOffice = codeSet.Any(c => c.StartsWith("menu.", StringComparison.OrdinalIgnoreCase) && !c.Equals("menu.pos", StringComparison.OrdinalIgnoreCase));
+                _canOpenCustomerCollections = codeSet.Contains("menu.customerreceivables")
+                    && codeSet.Contains("feature.customerreceivables.view");
             }
             else
             {
@@ -6964,6 +6967,11 @@ public sealed partial class RestaurantPosForm : XtraForm
         // 2. Cash Movement
         _cashMovementMenuItem = new ToolStripMenuItem("Cash Movement", null, async (s, e) => await HandleCashMovementAsync());
         _operationsMenu.Items.Add(_cashMovementMenuItem);
+        if (_canOpenCustomerCollections)
+        {
+            _operationsMenu.Items.Add(new ToolStripMenuItem("Customer Collections", null,
+                async (_, _) => await TryRunAsync(OpenCustomerCollectionsAsync, "open customer collections")));
+        }
 
         // 3. Print Last Receipt
         _printLastReceiptMenuItem = new ToolStripMenuItem("Print Last Receipt", null, async (s, e) => await HandlePrintLastReceiptAsync());
@@ -7044,6 +7052,27 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     /// <summary>Gets the Open Shift menu item.</summary>
     public ToolStripMenuItem OpenShiftMenuItem => _openShiftMenuItem;
+
+    private async Task OpenCustomerCollectionsAsync()
+    {
+        if (!_canOpenCustomerCollections || _currentSession.UserId is not { } userId
+            || !await _featurePolicy.CanUseFeatureAsync(userId, "customerreceivables.view"))
+            return;
+
+        if (_continuityCoordinator?.IsContinuityModeActive == true)
+        {
+            XtraMessageBox.Show(this, "Restore the database connection before receiving customer payments.",
+                "Customer Collections", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        var factory = _scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>();
+        using var dialog = new XtraForm { Text = "Customer Collections" };
+        var view = new CustomerReceivablesReportView(factory, _currentSession) { Dock = DockStyle.Fill };
+        dialog.Controls.Add(view);
+        DesktopDialogSizing.Apply(dialog, 1040, 700, 560, 400, this, resizable: true);
+        dialog.ShowDialog(this);
+    }
 
     /// <summary>Gets the Current Shift menu item.</summary>
     public ToolStripMenuItem CurrentShiftMenuItem => _currentShiftMenuItem;
@@ -9756,7 +9785,7 @@ public sealed partial class RestaurantPosForm : XtraForm
 
         _quickOrdersToggle = new SimpleButton
         {
-            Text = "⚡ Quick Orders ▸",
+            Text = "Quick Orders ▸",
             Dock = DockStyle.Fill,
             Width = toggleWidth,
             Cursor = Cursors.Hand,
@@ -9773,6 +9802,10 @@ public sealed partial class RestaurantPosForm : XtraForm
         _quickOrdersToggle.Appearance.Options.UseBackColor = true;
         _quickOrdersToggle.Appearance.Options.UseForeColor = true;
         _quickOrdersToggle.Appearance.Options.UseBorderColor = true;
+        DesktopIcons.Apply(_quickOrdersToggle, DesktopIcons.Idea);
+        _quickOrdersToggle.ImageOptions.SvgImageSize = new Size(14, 14);
+        _quickOrdersToggle.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
+        _quickOrdersToggle.ImageOptions.ImageToTextIndent = 5;
         _quickOrdersToggle.Click += (_, _) => ToggleQuickOrdersStrip();
 
         _quickOrdersFlowPanel = new FlowLayoutPanel
@@ -9821,7 +9854,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             _tlpCenterRows.PerformLayout();
         }
 
-        _quickOrdersToggle.Text = _quickOrdersExpanded ? "⚡ Quick Orders ▾" : "⚡ Quick Orders ▸";
+        _quickOrdersToggle.Text = _quickOrdersExpanded ? "Quick Orders ▾" : "Quick Orders ▸";
         _quickOrdersFlowPanel.Visible = _quickOrdersExpanded;
         if (_moreQuickOrdersItem is not null)
         {
@@ -10361,7 +10394,10 @@ public sealed partial class RestaurantPosForm : XtraForm
             _searchDropdown.ItemInvoked += UniversalSearchItem_Invoked;
         }
 
-        if (!_searchDropdown.SetResults(results))
+        var sellableProducts = results.Products.Where(result =>
+            _variantsById.TryGetValue(result.VariantId, out var variant)
+            && ProductSaleAvailability.CanSell(variant.Status, variant.ProductStatus, variant.IsAvailable)).ToList();
+        if (!_searchDropdown.SetResults(results with { Products = sellableProducts }))
         {
             _searchDropdown.Hide();
             return;

@@ -1,3 +1,4 @@
+using DevExpress.Images;
 using DevExpress.XtraEditors;
 
 namespace Clovent.Desktop.Forms.Base;
@@ -50,13 +51,66 @@ public static class DesktopIcons
     /// <summary>Standard "operations / properties / gear" gallery icon.</summary>
     public const string Operations = "svgimages/setup/properties.svg";
 
+    /// <summary>Adds missing glyphs to Back Office commands, including controls added after the screen opens.</summary>
+    internal static void ApplyMissingToTree(Control root)
+    {
+        if (root is SimpleButton button)
+        {
+            var options = button.ImageOptions;
+            if (!options.HasSvgImage && options.Image is null &&
+                options.ImageIndex < 0 && string.IsNullOrEmpty(options.ImageUri.Uri))
+            {
+                options.SvgImage = ImageResourceCache.Default.GetSvgImage(GetCommandIcon(button.Text))
+                    ?? ImageResourceCache.Default.GetSvgImage(Operations);
+                options.SvgImageSize = new Size(16, 16);
+                options.ImageToTextAlignment = ImageAlignToText.LeftCenter;
+            }
+        }
+
+        // The handler is static, so observing a child control cannot keep the shell alive.
+        root.ControlAdded -= ChildControlAdded;
+        root.ControlAdded += ChildControlAdded;
+        foreach (Control child in root.Controls)
+            ApplyMissingToTree(child);
+    }
+
+    private static void ChildControlAdded(object? sender, ControlEventArgs e)
+    {
+        if (e.Control is { } child)
+            ApplyMissingToTree(child);
+    }
+
+    private static string GetCommandIcon(string caption)
+    {
+        var text = caption.TrimStart(' ', '&', '+');
+        var firstWord = text.Split([' ', '…', '.', ':'], 2)[0].ToUpperInvariant();
+
+        return firstWord switch
+        {
+            "ADD" or "CREATE" or "NEW" => Add,
+            "EDIT" or "UPDATE" or "RENAME" or "CHANGE" => Edit,
+            "OK" or "YES" or "CONFIRM" or "APPLY" or "APPROVE" or "ACTIVATE" or "ENABLE" or "SELECT" => ActivateIcon,
+            "CANCEL" or "NO" or "CLOSE" or "DEACTIVATE" or "DISABLE" or "REJECT" => CancelIcon,
+            "DELETE" or "REMOVE" => "svgimages/icon%20builder/actions_delete.svg",
+            "SAVE" => Save,
+            "SEARCH" or "FIND" or "FILTER" => Search,
+            "REFRESH" or "RELOAD" or "RETRY" or "SYNC" => Refresh,
+            "PRINT" => "svgimages/print/print.svg",
+            "EXPORT" => "svgimages/export/exportfile.svg",
+            "IMPORT" => "svgimages/scheduling/import.svg",
+            "CLEAR" or "RESET" => "devav/actions/clear.svg",
+            "VIEW" or "SHOW" or "DETAILS" or "PREVIEW" or "GENERATE" => "svgimages/business%20objects/bo_report.svg",
+            _ => Operations
+        };
+    }
+
     /// <summary>Assigns <paramref name="imageUri"/> to <paramref name="button"/> - a no-op visually if the gallery cannot resolve it.</summary>
     public static void Apply(SimpleButton button, string imageUri)
     {
         button.ImageOptions.ImageUri = imageUri;
         if (button.ImageOptions.SvgImage == null)
         {
-            button.ImageOptions.SvgImage = DevExpress.Images.ImageResourceCache.Default.GetSvgImage(imageUri);
+            button.ImageOptions.SvgImage = ImageResourceCache.Default.GetSvgImage(imageUri);
         }
     }
 }

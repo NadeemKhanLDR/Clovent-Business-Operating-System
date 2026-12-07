@@ -19,7 +19,8 @@ public sealed record CreateOrderCommand(
     decimal DeliveryFee = 0m,
     string? RiderName = null,
     string? RiderPhone = null,
-    Guid? CustomerId = null) : IRequest<OrderDto>;
+    Guid? CustomerId = null,
+    bool? DeliveryPacking = null) : IRequest<OrderDto>;
 
 /// <summary>Handles <see cref="CreateOrderCommand"/>.</summary>
 public sealed class CreateOrderCommandHandler(
@@ -67,7 +68,8 @@ public sealed class CreateOrderCommandHandler(
                 request.DeliveryNotes,
                 request.DeliveryFee,
                 request.RiderName,
-                request.RiderPhone);
+                request.RiderPhone,
+                request.DeliveryPacking);
 
             if (request.DeliveryFee > 0 && serviceChargeRepository is not null)
             {

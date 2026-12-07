@@ -57,6 +57,8 @@ public sealed partial class LoginForm : XtraForm
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ICurrentSession _currentSession;
     private readonly ISplashScreenService _splashScreenService;
+    private readonly Color _posAccentColor;
+    private readonly Color _backOfficeAccentColor;
     private readonly System.Collections.Generic.Dictionary<string, string> _languagesByDisplay = new(System.StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -94,6 +96,8 @@ public sealed partial class LoginForm : XtraForm
         _splashScreenService = splashScreenService;
 
         InitializeComponent();
+        _posAccentColor = cardPos.Appearance.BackColor;
+        _backOfficeAccentColor = cardBackOffice.Appearance.BackColor;
     }
 
     /// <summary>
@@ -580,7 +584,7 @@ public sealed partial class LoginForm : XtraForm
     /// <summary>Resolves the card a mouse/keyboard event belongs to - <paramref name="sender"/> is already the card itself when the event came from the card panel directly, or a child icon/title/subtitle label whose <c>Tag</c> was set to its owning card in <c>LoginForm.Designer.cs</c>.</summary>
     private static PanelControl? GetCard(object? sender) => sender as PanelControl ?? (sender as Control)?.Tag as PanelControl;
 
-    private Color GetAccentColor(PanelControl card) => ReferenceEquals(card, cardPos) ? PosAccentColor : BackOfficeAccentColor;
+    private Color GetAccentColor(PanelControl card) => ReferenceEquals(card, cardPos) ? _posAccentColor : _backOfficeAccentColor;
 
     private static void SetCardBackColor(PanelControl card, Color color)
     {
@@ -601,8 +605,8 @@ public sealed partial class LoginForm : XtraForm
     private void SetLoading(bool isLoading)
     {
         prgLoading.Visible = isLoading;
-        SetCardEnabled(cardPos, lblPosSubtitle, !isLoading, PosAccentColor);
-        SetCardEnabled(cardBackOffice, lblBackOfficeSubtitle, !isLoading, BackOfficeAccentColor);
+        SetCardEnabled(cardPos, lblPosSubtitle, !isLoading, _posAccentColor);
+        SetCardEnabled(cardBackOffice, lblBackOfficeSubtitle, !isLoading, _backOfficeAccentColor);
         txtUsername.Enabled = !isLoading;
         txtPassword.Enabled = !isLoading;
         txtPin.Enabled = !isLoading;

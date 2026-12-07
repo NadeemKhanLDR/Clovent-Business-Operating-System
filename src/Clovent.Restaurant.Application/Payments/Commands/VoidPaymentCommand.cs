@@ -1,3 +1,4 @@
+using Clovent.Restaurant.Application.Security;
 using Clovent.Restaurant.Application.Payments.Dtos;
 using Clovent.Restaurant.Payments;
 using Clovent.Restaurant.Orders;
@@ -16,13 +17,17 @@ public sealed class VoidPaymentCommandHandler(
     IOrderRepository orderRepository,
     ICustomerRepository customerRepository,
     ICustomerLedgerEntryRepository ledgerRepository,
-    IPaymentMethodRepository paymentMethodRepository) : IRequestHandler<VoidPaymentCommand, PaymentDto>
+    IPaymentMethodRepository paymentMethodRepository,
+    IFinancialCompanyScope? companyScope = null) : IRequestHandler<VoidPaymentCommand, PaymentDto>
 {
     /// <inheritdoc/>
     public async Task<PaymentDto> Handle(VoidPaymentCommand request, CancellationToken cancellationToken)
     {
         var payment = await repository.GetByIdAsync(new PaymentId(request.PaymentId), cancellationToken)
             ?? throw new NotFoundException(nameof(Payment), request.PaymentId);
+
+        if (companyScope is not null)
+            await companyScope.AuthorizeOrderAsync(payment.OrderId.Value, null, cancellationToken);
 
         if (payment.IsVoided)
         {

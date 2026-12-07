@@ -87,20 +87,22 @@ public class PosPaymentRulesTests
         Assert.False(PosPaymentRules.ShouldAutoComplete("Completed", 0m, paymentRecorded: true));
     }
 
-    [Theory]
-    [InlineData(0.004)]
-    [InlineData(0.0)]
-    [InlineData(-0.01)]
-    public void TreatsSubCentAndOverpaidBalancesAsSettled(decimal balance)
+    [Fact]
+    public void TreatsExactZeroBalanceAsSettled()
     {
-        Assert.True(PosPaymentRules.IsSettled(balance));
+        Assert.True(PosPaymentRules.IsSettled(0m));
     }
 
     [Theory]
+    [InlineData(-0.01)]
+    [InlineData(-0.004)]
+    [InlineData(0.004)]
+    [InlineData(0.005)]
     [InlineData(0.01)]
     [InlineData(272.50)]
-    public void TreatsRemainingBalanceAsUnsettled(decimal balance)
+    public void DoesNotSettleOrAutoCompleteWithANonzeroBalance(decimal balance)
     {
         Assert.False(PosPaymentRules.IsSettled(balance));
+        Assert.False(PosPaymentRules.ShouldAutoComplete("Open", balance, paymentRecorded: true));
     }
 }

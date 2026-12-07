@@ -1,3 +1,4 @@
+using Clovent.Restaurant.Application.Security;
 using Clovent.Inventory.Application.Transactions.Queries;
 using Clovent.Inventory.Application.WarehouseStocks.Commands;
 using Clovent.Inventory.Application.WarehouseStocks.Queries;
@@ -45,11 +46,15 @@ public sealed class CompleteOrderCommandHandler(
     IDailySalesSequenceRepository dailySalesSequenceRepository,
     IMediator mediator,
     IOutboxRepository? outboxRepository = null,
-    IOutboxProcessor? outboxProcessor = null) : IRequestHandler<CompleteOrderCommand, OrderDto>
+    IOutboxProcessor? outboxProcessor = null,
+    IFinancialCompanyScope? companyScope = null) : IRequestHandler<CompleteOrderCommand, OrderDto>
 {
     /// <inheritdoc/>
     public async Task<OrderDto> Handle(CompleteOrderCommand request, CancellationToken cancellationToken)
     {
+        if (companyScope is not null)
+            await companyScope.AuthorizeOrderAsync(request.OrderId, request.BranchId, cancellationToken, organizationId: request.OrganizationId);
+
         var orderId = new OrderId(request.OrderId);
         var order = await orderRepository.GetByIdAsync(orderId, cancellationToken)
             ?? throw new NotFoundException(nameof(Order), request.OrderId);

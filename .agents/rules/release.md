@@ -48,7 +48,7 @@ Certified production releases must be built and published using the standard com
 
 ```powershell
 # 1. Build Release configuration across all projects
-dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Release
+dotnet build Clovent.BusinessOperatingSystem.slnx -c Release
 
 # 2. Publish self-contained win-x64 package
 dotnet publish "src\Clovent.Desktop\Clovent.Desktop.csproj" `

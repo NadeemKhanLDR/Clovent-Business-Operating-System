@@ -1,6 +1,7 @@
 using Clovent.Catalog.Application.Prices.Commands;
 using Clovent.Catalog.Application.Prices.Dtos;
 using Clovent.Catalog.Application.Prices.Queries;
+using Clovent.Catalog.Application.Products.Queries;
 using Clovent.Catalog.Application.Variants.Queries;
 using Clovent.Desktop.Forms.Base;
 using Clovent.Desktop.MasterData;
@@ -30,6 +31,7 @@ public sealed partial class ProductPriceManagementView : XtraUserControl
     private readonly IMediator _mediator;
     private readonly IFeatureAuthorizationPolicy _featurePolicy;
     private readonly ICurrentSession _currentSession;
+    private readonly LabelControl _unitProfit = new() { AutoSizeMode = LabelAutoSizeMode.Vertical, Dock = DockStyle.Fill, Padding = new Padding(8) };
 
     /// <summary>Builds the screen and starts its own DI scope for the Scoped services it needs.</summary>
     public ProductPriceManagementView(IServiceScopeFactory scopeFactory, ICurrentSession currentSession)
@@ -73,10 +75,28 @@ public sealed partial class ProductPriceManagementView : XtraUserControl
     {
         if (_variantPicker.SelectedId is not { } variantId)
         {
+            _unitProfit.Text = string.Empty;
             return [];
         }
 
         var items = await _mediator.Send(new ListProductPricesByVariantQuery(variantId), cancellationToken);
+        var variant = await _mediator.Send(new GetProductVariantByIdQuery(variantId), cancellationToken);
+        var product = await _mediator.Send(new GetProductByIdQuery(variant.ProductId), cancellationToken);
+        var margins = ResaleUnitProfit.GetMargins(product.ItemType, items, DateTimeOffset.UtcNow);
+        if (product.ItemType == "PurchasedResale")
+        {
+            var currencies = await _mediator.Send(new ListCurrenciesQuery(), cancellationToken);
+            var codes = currencies.ToDictionary(c => c.CurrencyId, c => c.Code);
+            _unitProfit.Text = margins.Count == 0
+                ? "Gross profit per unit is unavailable until active cost and selling prices use the same currency."
+                : string.Join(Environment.NewLine, margins.Select(m =>
+                    $"Gross profit per unit: {codes.GetValueOrDefault(m.CurrencyId, m.CurrencyId.ToString())} {m.Profit:N2} ({m.Selling:N2} selling − {m.Cost:N2} cost)"));
+        }
+        else
+        {
+            _unitProfit.Text = string.Empty;
+        }
+
         return [.. items];
     }
 

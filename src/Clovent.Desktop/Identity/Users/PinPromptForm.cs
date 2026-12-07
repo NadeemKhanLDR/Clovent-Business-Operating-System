@@ -16,20 +16,16 @@ public sealed partial class PinPromptForm : MasterDataEditFormBase
     /// <summary>Builds the dialog for the Visual Studio Designer - never used at runtime.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     [Obsolete("Designer only", true)]
-    public PinPromptForm() : this("Set PIN")
+    public PinPromptForm()
     {
+        InitializeComponent();
     }
 
     /// <summary>Builds the dialog. <paramref name="title"/> is the dialog's caption, e.g. "Set PIN - cashier1".</summary>
-    public PinPromptForm(string title) : base(title)
+    public PinPromptForm(string title)
     {
         InitializeComponent();
-
-        if (Clovent.Desktop.Forms.Base.DesignModeHelper.IsInDesignMode)
-            return;
-
-        AddField("New PIN:", _newPinEdit);
-        AddField("Confirm PIN:", _confirmPinEdit);
+        Text = title;
     }
 
     /// <summary>The entered new PIN (trimmed - PINs never carry whitespace).</summary>

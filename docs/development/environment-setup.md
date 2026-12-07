@@ -52,7 +52,7 @@ dotnet nuget add source "https://nuget.devexpress.com/<YOUR_API_KEY>/api" -n "De
 
 ### Step 3: Restore Solution Dependencies
 ```powershell
-dotnet restore solution/Clovent.BusinessOperatingSystem.slnx
+dotnet restore Clovent.BusinessOperatingSystem.slnx
 ```
 
 ---
@@ -61,7 +61,7 @@ dotnet restore solution/Clovent.BusinessOperatingSystem.slnx
 
 ### Step 1: Compile Debug Solution
 ```powershell
-dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug
+dotnet build Clovent.BusinessOperatingSystem.slnx -c Debug
 ```
 *Expected Result:* `Build succeeded. 0 Warning(s). 0 Error(s).`
 

@@ -11,6 +11,7 @@ using Clovent.Restaurant.Application.Customers.Commands;
 using Clovent.Restaurant.Application.Customers.Dtos;
 using Clovent.Restaurant.Application.Customers.Queries;
 using Clovent.Restaurant.Application.PaymentMethods.Queries;
+using Clovent.Restaurant.Application.Shifts.Queries;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid.Views.Grid;
 using MediatR;
@@ -35,6 +36,7 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
     private readonly ICurrentSession? _currentSession;
 
     private bool _isLoading;
+    private RecordCustomerPaymentCommand? _pendingCollection;
 
     /// <summary>Builds the report view and starts its DI scope.</summary>
     public CustomerReceivablesReportView(IServiceScopeFactory scopeFactory, ICurrentSession currentSession)
@@ -144,6 +146,13 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
     {
         if (_mediator == null) return;
         var row = GetFocusedRow();
+        if (_pendingCollection is not null)
+        {
+            if (XtraMessageBox.Show(this, "Retry the previous collection using the original payment details?",
+                    "Retry Collection", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                await SubmitPendingCollectionAsync();
+            return;
+        }
         if (row == null)
         {
             XtraMessageBox.Show(this, "Select a customer from the grid first.", "No Selection", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -155,7 +164,7 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
 
         var paymentMethods = await _mediator.Send(new ListPaymentMethodsQuery());
         var activeMethodNames = paymentMethods
-            .Where(m => m.Status == "Active")
+            .Where(m => m.Status == "Active" && CustomerCollectionTender.IsReceivable(m.Name))
             .Select(m => m.Name)
             .ToList();
 
@@ -168,16 +177,46 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
         using var form = new CustomerPaymentForm(customer, activeMethodNames);
         if (form.ShowDialog(this) == DialogResult.OK)
         {
-            var res = await _mediator.Send(new RecordCustomerPaymentCommand(
-                customer.CustomerId,
-                form.Amount,
-                form.PaymentMethod,
-                form.Reference,
-                form.Notes));
+            var shift = _currentSession?.UserId is { } cashierId
+                ? await _mediator.Send(new GetActiveShiftQuery(CashierId: cashierId))
+                : null;
+            if (shift is null && string.Equals(form.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase))
+            {
+                XtraMessageBox.Show(this, "Open your POS shift before receiving cash.", "Active Shift Required",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
 
-            var detailMsg = $"Received payment of {CurrencyDisplay.FormatPlain(form.Amount)} for {customer.Name} ({customer.Code}). Outstanding: {CurrencyDisplay.FormatPlain(res.OutstandingAfter)}.";
-            XtraMessageBox.Show(this, detailMsg, "Payment Recorded", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            _pendingCollection = new RecordCustomerPaymentCommand(customer.CustomerId, form.Amount,
+                form.PaymentMethod, form.Reference, form.Notes, shift?.ShiftId, Guid.NewGuid());
+            await SubmitPendingCollectionAsync();
+        }
+    }
+
+    private async Task SubmitPendingCollectionAsync()
+    {
+        if (_pendingCollection is not { } request || _scope is null || !_btnReceivePayment.Enabled)
+            return;
+
+        _btnReceivePayment.Enabled = false;
+        try
+        {
+            await using var attemptScope = _scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
+            var result = await attemptScope.ServiceProvider.GetRequiredService<IMediator>().Send(request);
+            _pendingCollection = null;
+            XtraMessageBox.Show(this,
+                $"Received {CurrencyDisplay.FormatPlain(result.PaymentReceived)}. Outstanding: {CurrencyDisplay.FormatPlain(result.OutstandingAfter)}.",
+                "Payment Recorded", MessageBoxButtons.OK, MessageBoxIcon.Information);
             await RefreshReportAsync();
+        }
+        catch (Exception ex)
+        {
+            XtraMessageBox.Show(this, $"Collection could not be confirmed. Select Receive Payment to retry the same collection.\n\n{ex.Message}",
+                "Collection Pending", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            _btnReceivePayment.Enabled = true;
         }
     }
 
@@ -185,7 +224,8 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
     {
         if (_mediator == null) return;
         var focusedRow = GetFocusedRow();
-        using var bulkDialog = new BulkCustomerPaymentForm(_mediator, focusedRow?.CustomerId);
+        using var bulkDialog = new BulkCustomerPaymentForm(_mediator, focusedRow?.CustomerId, _currentSession?.UserId,
+            _scope?.ServiceProvider.GetRequiredService<IServiceScopeFactory>());
         if (bulkDialog.ShowDialog(this) == DialogResult.OK)
         {
             await RefreshReportAsync();

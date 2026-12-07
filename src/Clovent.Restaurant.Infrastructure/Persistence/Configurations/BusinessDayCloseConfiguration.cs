@@ -50,6 +50,7 @@ internal sealed class BusinessDayCloseConfiguration : IEntityTypeConfiguration<B
         builder.Property(c => c.Tax).HasPrecision(18, 2).IsRequired();
         builder.Property(c => c.CashIn).HasPrecision(18, 2).IsRequired();
         builder.Property(c => c.CashOut).HasPrecision(18, 2).IsRequired();
+        builder.Property(c => c.CustomerCollections).HasPrecision(18, 2);
 
         builder.Property(c => c.ShiftCount).IsRequired();
         builder.Property(c => c.TotalShiftVariance).HasPrecision(18, 2).IsRequired();

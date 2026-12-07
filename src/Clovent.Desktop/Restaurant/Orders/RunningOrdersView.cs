@@ -151,7 +151,8 @@ public sealed partial class RunningOrdersView : XtraUserControl
             order.DeliveryStatus,
             order.RiderName ?? "-",
             custDisplay,
-            order.OrderSource);
+            order.OrderSource,
+            order.DeliveryPacking switch { true => "Yes", false => "No", _ => string.Empty });
     }
 
     private async Task UpdateDeliveryStatusAsync(OrderRow row, DeliveryStatus newStatus, string? riderNameOverride = null)
@@ -171,6 +172,22 @@ public sealed partial class RunningOrdersView : XtraUserControl
             riderName,
             order.RiderPhone,
             DeliveryStatus: newStatus));
+        await _listView.RefreshAsync();
+    }
+
+    private async Task EditDeliveryAsync(OrderRow row)
+    {
+        var order = await _mediator.Send(new GetOrderByIdQuery(row.OrderId));
+        var source = Enum.TryParse<OrderSource>(order.OrderSource, out var currentSource) ? currentSource : OrderSource.Phone;
+        using var form = new DeliveryDetailsDialog(order.DeliveryCustomerName, order.DeliveryPhone,
+            order.DeliveryAddress, source, order.DeliveryFee, order.RiderName, order.DeliveryNotes, _mediator,
+            order.RiderPhone, order.DeliveryPacking);
+        if (form.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        await _mediator.Send(new UpdateDeliveryDetailsCommand(row.OrderId, form.OrderSource,
+            form.CustomerName, form.CustomerPhone, form.DeliveryAddress, form.DeliveryNotes,
+            form.DeliveryFee, form.DeliveryRiderName, form.DeliveryRiderPhone, DeliveryPacking: form.Packing));
         await _listView.RefreshAsync();
     }
 
@@ -249,5 +266,6 @@ public sealed partial class RunningOrdersView : XtraUserControl
         string DeliveryStatus,
         string RiderName,
         string CustomerInfo,
-        string OrderSource);
+        string OrderSource,
+        string Packing);
 }

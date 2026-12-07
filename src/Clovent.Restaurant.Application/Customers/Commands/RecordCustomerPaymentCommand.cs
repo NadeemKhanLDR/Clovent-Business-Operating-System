@@ -1,3 +1,4 @@
+using Clovent.Restaurant.Application.Security;
 using Clovent.Restaurant.Customers;
 using Clovent.Restaurant.Orders;
 using Clovent.Restaurant.PaymentMethods;
@@ -25,7 +26,8 @@ public sealed record RecordCustomerPaymentCommand(
     string? PaymentMethodName = null,
     string? Reference = null,
     string? Notes = null,
-    Guid? ShiftId = null) : IRequest<CustomerPaymentResult>;
+    Guid? ShiftId = null,
+    Guid? CollectionAttemptId = null) : IRequest<CustomerPaymentResult>;
 
 /// <summary>Handles <see cref="RecordCustomerPaymentCommand"/>.</summary>
 public sealed class RecordCustomerPaymentCommandHandler(
@@ -34,7 +36,9 @@ public sealed class RecordCustomerPaymentCommandHandler(
     IOrderRepository? orderRepository = null,
     IPaymentRepository? paymentRepository = null,
     IPaymentMethodRepository? paymentMethodRepository = null,
-    ICustomerPaymentAllocationRepository? allocationRepository = null) : IRequestHandler<RecordCustomerPaymentCommand, CustomerPaymentResult>
+    ICustomerPaymentAllocationRepository? allocationRepository = null,
+    IShiftRepository? shiftRepository = null,
+    IFinancialCompanyScope? companyScope = null) : IRequestHandler<RecordCustomerPaymentCommand, CustomerPaymentResult>
 {
     /// <inheritdoc/>
     public async Task<CustomerPaymentResult> Handle(RecordCustomerPaymentCommand request, CancellationToken cancellationToken)
@@ -42,7 +46,44 @@ public sealed class RecordCustomerPaymentCommandHandler(
         if (request.AmountReceived <= 0)
             throw new ArgumentOutOfRangeException(nameof(request.AmountReceived), "Payment amount must be positive.");
 
+        if (companyScope is not null)
+            await companyScope.AuthorizeCollectionAsync(request.CustomerId, request.ShiftId, cancellationToken);
+
         var customerId = new CustomerId(request.CustomerId);
+        var method = !string.IsNullOrWhiteSpace(request.PaymentMethodName) ? request.PaymentMethodName.Trim() : "Cash";
+        ShiftId? shiftId = request.ShiftId.HasValue ? new ShiftId(request.ShiftId.Value) : null;
+
+        if (request.CollectionAttemptId is { } attemptId)
+        {
+            if (attemptId == Guid.Empty || Clovent.Restaurant.DomainServices.MoneyRoundingPolicy.RoundMoney(request.AmountReceived) != request.AmountReceived)
+                throw new ArgumentException("Collections require an attempt identifier and an amount in whole cents.", nameof(request));
+
+            var existing = await ledgerRepository.GetByCollectionAttemptAsync(attemptId, cancellationToken);
+            if (existing is not null)
+            {
+                if (existing.CustomerId != customerId || existing.Credit != request.AmountReceived ||
+                    !string.Equals(existing.PaymentMethod, method, StringComparison.OrdinalIgnoreCase) ||
+                    existing.ShiftId != shiftId ||
+                    (!string.IsNullOrWhiteSpace(request.Reference) && existing.Reference != request.Reference.Trim()))
+                    throw new InvalidOperationException("This collection attempt was already used with different payment details.");
+
+                var previousBalance = existing.RunningBalance + existing.Credit;
+                var previousApplied = Math.Min(existing.Credit, Math.Max(0m, previousBalance));
+                return new CustomerPaymentResult(previousBalance, existing.Credit, previousApplied, existing.RunningBalance,
+                    0m, existing.Credit - previousApplied, Math.Max(0m, -previousBalance), Math.Max(0m, -existing.RunningBalance));
+            }
+
+            if (!CustomerCollectionTender.IsReceivable(method))
+                throw new InvalidOperationException("Choose a tender that receives money from the customer.");
+
+            if (string.Equals(method, "Cash", StringComparison.OrdinalIgnoreCase) && shiftId is null)
+                throw new InvalidOperationException("Open your cashier shift before recording a cash collection.");
+
+            if (shiftId is { } id && shiftRepository is not null &&
+                (await shiftRepository.GetByIdAsync(id, cancellationToken))?.Status != ShiftStatus.Open)
+                throw new InvalidOperationException("The cashier shift is no longer open.");
+        }
+
         var customer = await customerRepository.GetByIdAsync(customerId, cancellationToken)
             ?? throw new NotFoundException(nameof(Customer), request.CustomerId);
 
@@ -65,8 +106,6 @@ public sealed class RecordCustomerPaymentCommandHandler(
         var advanceAfter = Math.Max(0m, -customer.OutstandingBalance);
 
         var nextRef = !string.IsNullOrWhiteSpace(request.Reference) ? request.Reference.Trim() : $"PAY-{DateTime.UtcNow:yyyyMMddHHmmss}";
-        var method = !string.IsNullOrWhiteSpace(request.PaymentMethodName) ? request.PaymentMethodName.Trim() : "Cash";
-
         string description;
         if (receivableBefore == 0m)
         {
@@ -87,8 +126,6 @@ public sealed class RecordCustomerPaymentCommandHandler(
                 : $"Customer Payment ({method})";
         }
 
-        ShiftId? shiftId = request.ShiftId.HasValue ? new ShiftId(request.ShiftId.Value) : null;
-
         var entry = CustomerLedgerEntry.Create(
             customerId,
             nextRef,
@@ -97,7 +134,8 @@ public sealed class RecordCustomerPaymentCommandHandler(
             request.AmountReceived,
             customer.OutstandingBalance,
             shiftId,
-            method);
+            method,
+            collectionAttemptId: request.CollectionAttemptId);
         await ledgerRepository.AddAsync(entry, cancellationToken);
 
         if (appliedAmount > 0 && orderRepository is not null && paymentRepository is not null && paymentMethodRepository is not null && allocationRepository is not null)

@@ -51,42 +51,14 @@ partial class TaxSummaryReportView
 
     private void InitializeComponent()
     {
-        ((System.ComponentModel.ISupportInitialize)_warehouseCombo.Properties).BeginInit();
-        ((System.ComponentModel.ISupportInitialize)_periodCombo.Properties).BeginInit();
-        ((System.ComponentModel.ISupportInitialize)_fromDateEdit.Properties.CalendarTimeProperties).BeginInit();
-        ((System.ComponentModel.ISupportInitialize)_fromDateEdit.Properties).BeginInit();
-        ((System.ComponentModel.ISupportInitialize)_toDateEdit.Properties.CalendarTimeProperties).BeginInit();
-        ((System.ComponentModel.ISupportInitialize)_toDateEdit.Properties).BeginInit();
-        ((System.ComponentModel.ISupportInitialize)_filterPanel).BeginInit();
-        _filterPanel.SuspendLayout();
-        ((System.ComponentModel.ISupportInitialize)_kpiPanel).BeginInit();
-        _kpiPanel.SuspendLayout();
-        ((System.ComponentModel.ISupportInitialize)_gridControl).BeginInit();
-        ((System.ComponentModel.ISupportInitialize)_gridView).BeginInit();
         SuspendLayout();
-
-        Dock = DockStyle.Fill;
+        // 
+        // TaxSummaryReportView
+        // 
         Name = "TaxSummaryReportView";
-
-        BuildLayout();
-        WireEvents();
-
-        ((System.ComponentModel.ISupportInitialize)_warehouseCombo.Properties).EndInit();
-        ((System.ComponentModel.ISupportInitialize)_periodCombo.Properties).EndInit();
-        ((System.ComponentModel.ISupportInitialize)_fromDateEdit.Properties.CalendarTimeProperties).EndInit();
-        ((System.ComponentModel.ISupportInitialize)_fromDateEdit.Properties).EndInit();
-        ((System.ComponentModel.ISupportInitialize)_toDateEdit.Properties.CalendarTimeProperties).EndInit();
-        ((System.ComponentModel.ISupportInitialize)_toDateEdit.Properties).EndInit();
-        _filterPanel.ResumeLayout(false);
-        ((System.ComponentModel.ISupportInitialize)_filterPanel).EndInit();
-        _kpiPanel.ResumeLayout(false);
-        ((System.ComponentModel.ISupportInitialize)_kpiPanel).EndInit();
-        ((System.ComponentModel.ISupportInitialize)_gridControl).EndInit();
-        ((System.ComponentModel.ISupportInitialize)_gridView).EndInit();
-        ResumeLayout(false);
-
-        AppearanceManager.Changed += AppearanceManager_Changed;
+        Size = new Size(1141, 732);
         Load += TaxSummaryReportView_Load;
+        ResumeLayout(false);
     }
 
     private void BuildLayout()

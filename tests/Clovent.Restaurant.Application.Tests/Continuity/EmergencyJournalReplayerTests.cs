@@ -19,7 +19,7 @@ public sealed class EmergencyJournalReplayerTests
     private readonly FakeOutboxRepository _outboxRepo = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
 
-    private EmergencyJournalReplayer CreateReplayer()
+    private EmergencyJournalReplayer CreateReplayer(IContinuityReplayScopeValidator? replayScope = null)
     {
         return new EmergencyJournalReplayer(
             _journalStore,
@@ -28,7 +28,7 @@ public sealed class EmergencyJournalReplayerTests
             _paymentRepo,
             _methodRepo,
             _unitOfWork,
-            _outboxRepo);
+            _outboxRepo, replayScope: replayScope);
     }
 
     private async Task SeedCashPaymentMethodAsync()
@@ -49,8 +49,10 @@ public sealed class EmergencyJournalReplayerTests
         Assert.Equal(0, result.FailedCount);
     }
 
-    [Fact]
-    public async Task ReplayPendingAsync_ValidTransaction_ReplaysToDatabaseAndEnqueuesOutbox()
+    [Theory]
+    [InlineData("PurchasedResale", 1)]
+    [InlineData("Service", 0)]
+    public async Task ReplayPendingAsync_ValidTransaction_ReplaysReceiptAndOnlyPostsPhysicalStock(string itemType, int stockItems)
     {
         await SeedCashPaymentMethodAsync();
 
@@ -71,7 +73,7 @@ public sealed class EmergencyJournalReplayerTests
 
         var snapshot = new EmergencyOrderSnapshot(
             "TakeAway", null, null,
-            [new EmergencyTransactionLine(Guid.NewGuid(), "SKU-BURGER", "Beef Burger", 1, 250m, 250m, null)],
+            [new EmergencyTransactionLine(Guid.NewGuid(), "ITEM-01", "Test item", 1, 250m, 250m, null, ItemType: itemType)],
             250m, 0m, 0m, 0m, grandTotal, "Customer note", null);
 
         var tx = new EmergencyTransaction
@@ -95,7 +97,14 @@ public sealed class EmergencyJournalReplayerTests
         };
         await _journalStore.AppendAsync(tx);
 
-        var replayer = CreateReplayer();
+        var scope = new ReplayScope(warehouseId, branchId);
+        var replayer = CreateReplayer(scope);
+        var denied = await replayer.ReplayPendingAsync();
+        Assert.Equal(1, denied.FailedCount);
+        Assert.Equal(ReconciliationStatus.PendingReplay, tx.ReconciliationStatus);
+        Assert.Empty(await _orderRepo.GetAllAsync());
+
+        scope.Allowed = true;
         var result = await replayer.ReplayPendingAsync();
 
         Assert.Equal(1, result.TotalProcessed);
@@ -117,7 +126,11 @@ public sealed class EmergencyJournalReplayerTests
 
         // Verify outbox messages enqueued
         Assert.True(_outboxRepo.AllMessages.Count >= 4);
-        Assert.Contains(_outboxRepo.AllMessages, m => m.MessageType == OutboxMessageType.InventoryPosting);
+        var inventoryMessage = Assert.Single(_outboxRepo.AllMessages, m => m.MessageType == OutboxMessageType.InventoryPosting);
+        var payload = System.Text.Json.JsonSerializer.Deserialize<
+            Clovent.Restaurant.Application.Outbox.Dtos.InventoryPostingPayload>(inventoryMessage.Payload);
+        Assert.NotNull(payload);
+        Assert.Equal(stockItems, payload.Items.Count);
         Assert.Contains(_outboxRepo.AllMessages, m => m.MessageType == OutboxMessageType.QuickBooksSync);
 
         // Verify UnitOfWork saved
@@ -416,5 +429,16 @@ public sealed class EmergencyJournalReplayerTests
         var updatedTx = (await _journalStore.GetAllAsync()).First();
         Assert.Equal(ReconciliationStatus.Conflict, updatedTx.ReconciliationStatus);
         Assert.Contains("Tamper check failed", updatedTx.ReconciliationDetails);
+    }
+    private sealed class ReplayScope(Guid warehouseId, Guid branchId) : IContinuityReplayScopeValidator
+    {
+        public bool Allowed { get; set; }
+
+        public Task ValidateAsync(Guid targetWarehouseId, Guid targetBranchId, CancellationToken cancellationToken)
+        {
+            if (!Allowed || targetWarehouseId != warehouseId || targetBranchId != branchId)
+                throw new Clovent.Platform.Execution.ScopeMismatchException("The replay target is outside the test operator's scope.");
+            return Task.CompletedTask;
+        }
     }
 }

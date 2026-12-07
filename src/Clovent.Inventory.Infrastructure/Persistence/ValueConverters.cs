@@ -1,6 +1,7 @@
 using System;
 using Clovent.Catalog.Variants;
 using Clovent.Inventory.Adjustments;
+using Clovent.Inventory.Recipes;
 using Clovent.Inventory.Transactions;
 using Clovent.Inventory.Transfers;
 using Clovent.Inventory.WarehouseStocks;
@@ -40,6 +41,10 @@ internal static class ValueConverters
     /// <summary><see cref="StockTransferId"/> &lt;-&gt; <see cref="Guid"/>.</summary>
     public static readonly ValueConverter<StockTransferId, Guid> StockTransferIdConverter =
         new(id => id.Value, value => new StockTransferId(value));
+
+    /// <summary><see cref="RecipeId"/> &lt;-&gt; <see cref="Guid"/>.</summary>
+    public static readonly ValueConverter<RecipeId, Guid> RecipeIdConverter =
+        new(id => id.Value, value => new RecipeId(value));
 
     /// <summary>
     /// <see cref="DateTimeOffset"/> (always UTC in this bounded context) &lt;-&gt; UTC ticks

@@ -27,6 +27,7 @@ partial class MasterDataEditFormBase
     /// </summary>
     private void InitializeComponent()
     {
+        System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(MasterDataEditFormBase));
         _contentPanel = new TableLayoutPanel();
         _buttonPanel = new FlowLayoutPanel();
         _cancelButton = new DevExpress.XtraEditors.SimpleButton();
@@ -70,6 +71,9 @@ partial class MasterDataEditFormBase
         _cancelButton.Margin = new Padding(6, 0, 0, 0);
         _cancelButton.DialogResult = DialogResult.Cancel;
         _cancelButton.Name = "_cancelButton";
+        _cancelButton.ImageOptions.SvgImage = ((DevExpress.Utils.Svg.SvgImage)(resources.GetObject("_cancelButton.ImageOptions.SvgImage")));
+        _cancelButton.ImageOptions.SvgImageSize = new Size(16, 16);
+        _cancelButton.ImageOptions.ImageToTextAlignment = DevExpress.XtraEditors.ImageAlignToText.LeftCenter;
         _cancelButton.Text = "Cancel";
         //
         // _okButton
@@ -79,6 +83,9 @@ partial class MasterDataEditFormBase
         _okButton.Size = new Size(85, 28);
         _okButton.Margin = new Padding(6, 0, 0, 0);
         _okButton.Name = "_okButton";
+        _okButton.ImageOptions.SvgImage = ((DevExpress.Utils.Svg.SvgImage)(resources.GetObject("_okButton.ImageOptions.SvgImage")));
+        _okButton.ImageOptions.SvgImageSize = new Size(16, 16);
+        _okButton.ImageOptions.ImageToTextAlignment = DevExpress.XtraEditors.ImageAlignToText.LeftCenter;
         _okButton.Text = "OK";
         _okButton.Click += OkButton_Click;
         //
@@ -91,6 +98,9 @@ partial class MasterDataEditFormBase
         _saveAndNewButton.Size = new Size(100, 28);
         _saveAndNewButton.Margin = new Padding(6, 0, 0, 0);
         _saveAndNewButton.Name = "_saveAndNewButton";
+        _saveAndNewButton.ImageOptions.SvgImage = ((DevExpress.Utils.Svg.SvgImage)(resources.GetObject("_saveAndNewButton.ImageOptions.SvgImage")));
+        _saveAndNewButton.ImageOptions.SvgImageSize = new Size(16, 16);
+        _saveAndNewButton.ImageOptions.ImageToTextAlignment = DevExpress.XtraEditors.ImageAlignToText.LeftCenter;
         _saveAndNewButton.Text = "Save && New";
         _saveAndNewButton.Click += SaveAndNewButton_Click;
         //

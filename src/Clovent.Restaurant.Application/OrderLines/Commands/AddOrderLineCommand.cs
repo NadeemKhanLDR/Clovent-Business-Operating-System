@@ -1,5 +1,6 @@
 using Clovent.Catalog.Application.Prices.Queries;
 using Clovent.Catalog.Application.Products.Queries;
+using Clovent.Catalog.Application.Variants;
 using Clovent.Catalog.Application.Variants.Queries;
 using Clovent.Restaurant.Application.OrderLines.Dtos;
 using Clovent.Restaurant.OrderLines;
@@ -35,6 +36,8 @@ public sealed class AddOrderLineCommandHandler(
 
         var variant = await mediator.Send(new GetProductVariantByIdQuery(request.ProductVariantId), cancellationToken);
         var product = await mediator.Send(new GetProductByIdQuery(variant.ProductId), cancellationToken);
+        if (!ProductSaleAvailability.CanSell(variant.Status, product.Status, variant.IsAvailable))
+            throw new InvalidOperationException($"'{variant.Name}' is currently unavailable for sale.");
         var prices = await mediator.Send(new ListProductPricesByVariantQuery(request.ProductVariantId), cancellationToken);
 
         var sellingPrice = prices

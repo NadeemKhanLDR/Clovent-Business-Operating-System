@@ -16,7 +16,8 @@ public sealed record UpdateDeliveryDetailsCommand(
     decimal DeliveryFee = 0m,
     string? RiderName = null,
     string? RiderPhone = null,
-    DeliveryStatus? DeliveryStatus = null) : IRequest<OrderDto>;
+    DeliveryStatus? DeliveryStatus = null,
+    bool? DeliveryPacking = null) : IRequest<OrderDto>;
 
 /// <summary>Handles <see cref="UpdateDeliveryDetailsCommand"/>.</summary>
 public sealed class UpdateDeliveryDetailsCommandHandler(
@@ -40,7 +41,8 @@ public sealed class UpdateDeliveryDetailsCommandHandler(
             request.DeliveryNotes,
             request.DeliveryFee,
             request.RiderName,
-            request.RiderPhone);
+            request.RiderPhone,
+            request.DeliveryPacking);
 
         if (request.DeliveryStatus.HasValue && request.DeliveryStatus.Value != Clovent.Restaurant.Orders.DeliveryStatus.None)
         {

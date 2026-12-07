@@ -5,7 +5,7 @@ using MediatR;
 namespace Clovent.Restaurant.Application.Customers.Queries;
 
 /// <summary>Queries the currently configured active default customer for POS orders.</summary>
-public sealed record GetDefaultCustomerQuery : IRequest<CustomerDto?>;
+public sealed record GetDefaultCustomerQuery : IRequest<CustomerDto?>, Clovent.Platform.Execution.IRequireCompanyScope;
 
 /// <summary>Handles <see cref="GetDefaultCustomerQuery"/>.</summary>
 public sealed class GetDefaultCustomerQueryHandler(ICustomerRepository repository) : IRequestHandler<GetDefaultCustomerQuery, CustomerDto?>

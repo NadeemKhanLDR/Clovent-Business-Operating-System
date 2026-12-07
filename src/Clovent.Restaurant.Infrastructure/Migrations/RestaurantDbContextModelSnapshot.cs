@@ -182,6 +182,7 @@ namespace Clovent.Restaurant.Infrastructure.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("OutstandingBalance")
+                        .IsConcurrencyToken()
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
@@ -196,17 +197,31 @@ namespace Clovent.Restaurant.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "Id").IsUnique().HasFilter(null);
 
                     b.HasIndex("Code")
                         .IsUnique();
 
-                    b.ToTable("Customers", "Restaurant");
+                    b.ToTable("Customers", "Restaurant", t =>
+                        {
+                            t.HasTrigger("TR_Customers_CompanyImmutable");
+                            t.HasTrigger("TR_Customers_NoDelete");
+                            t.HasTrigger("TR_Customers_RequireApprovedLegacyOwner");
+                            t.UseSqlOutputClause(false);
+                        });
                 });
 
             modelBuilder.Entity("Clovent.Restaurant.Customers.CustomerLedgerEntry", b =>
                 {
                     b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CollectionAttemptId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("Credit")
@@ -244,13 +259,27 @@ namespace Clovent.Restaurant.Infrastructure.Migrations
                     b.Property<Guid?>("ShiftId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "CustomerId");
+
+                    b.HasIndex("CollectionAttemptId")
+                        .IsUnique()
+                        .HasFilter("[CollectionAttemptId] IS NOT NULL");
 
                     b.HasIndex("CustomerId");
 
                     b.HasIndex("ShiftId");
 
-                    b.ToTable("CustomerLedgerEntries", "Restaurant");
+                    b.ToTable("CustomerLedgerEntries", "Restaurant", t =>
+                        {
+                            t.HasTrigger("TR_CustomerLedgerEntries_CompanyImmutable");
+                            t.HasTrigger("TR_CustomerLedgerEntries_NoDelete");
+                            t.UseSqlOutputClause(false);
+                        });
                 });
 
             modelBuilder.Entity("Clovent.Restaurant.Customers.CustomerPaymentAllocation", b =>
@@ -329,6 +358,10 @@ namespace Clovent.Restaurant.Infrastructure.Migrations
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal?>("CustomerCollections")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("Discounts")
                         .HasPrecision(18, 2)
@@ -604,6 +637,9 @@ namespace Clovent.Restaurant.Infrastructure.Migrations
                     b.Property<string>("DeliveryNotes")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool?>("DeliveryPacking")
+                        .HasColumnType("bit");
 
                     b.Property<string>("DeliveryPhone")
                         .HasMaxLength(50)
@@ -1904,6 +1940,14 @@ namespace Clovent.Restaurant.Infrastructure.Migrations
                     b.Navigation("CashMovements");
                 });
 #pragma warning restore 612, 618
+            modelBuilder.Entity("Clovent.Restaurant.Customers.CustomerLedgerEntry", b =>
+                {
+                    b.HasOne("Clovent.Restaurant.Customers.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
         }
     }
 }

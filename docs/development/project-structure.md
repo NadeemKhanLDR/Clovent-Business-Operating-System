@@ -12,7 +12,7 @@
 
 ## 1. Solution Root Organization
 
-The CBOS repository is structured using the modern XML-based Visual Studio solution format: `solution/Clovent.BusinessOperatingSystem.slnx`. The repository layout enforces strict separation between domain code, presentation hosts, build utilities, installers, and documentation:
+The CBOS repository is structured using the modern XML-based Visual Studio solution format: `Clovent.BusinessOperatingSystem.slnx`. The repository layout enforces strict separation between domain code, presentation hosts, build utilities, installers, and documentation:
 
 ```text
 D:\CBOS\Repository\
@@ -20,7 +20,7 @@ D:\CBOS\Repository\
 ├── docs/                    # Authoritative technical, architectural, and operational documentation
 ├── installer/               # Inno Setup sources, templates, provisioner and candidate scripts
 ├── obsidian/                # Vault notes, templates, images and local settings
-├── solution/                # Clovent.BusinessOperatingSystem.slnx
+├── Clovent.BusinessOperatingSystem.slnx  # Canonical solution
 ├── src/                     # Application projects organized by bounded context
 ├── tests/                   # Automated test projects
 ├── Tools/                   # Independent CLI, build security and licensing tools

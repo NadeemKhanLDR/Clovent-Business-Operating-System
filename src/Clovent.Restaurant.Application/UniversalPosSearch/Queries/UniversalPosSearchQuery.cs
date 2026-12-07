@@ -1,6 +1,7 @@
 using Clovent.Catalog.Application.Categories.Queries;
 using Clovent.Catalog.Application.Prices.Queries;
 using Clovent.Catalog.Application.Products.Queries;
+using Clovent.Catalog.Application.Variants;
 using Clovent.Catalog.Application.Variants.Queries;
 using Clovent.Restaurant.Application.UniversalPosSearch.Dtos;
 using Clovent.Restaurant.Customers;
@@ -68,7 +69,7 @@ public sealed class UniversalPosSearchQueryHandler(
             .ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.EffectiveFromUtc).First().Amount);
 
         var matches = variants
-            .Where(v => v.Status == "Active" && (v.ProductStatus is null || v.ProductStatus == "Active"))
+            .Where(v => ProductSaleAvailability.CanSell(v.Status, productById.GetValueOrDefault(v.ProductId)?.Status, v.IsAvailable))
             .Where(v => Contains(v.Name, term)
                 || (productById.TryGetValue(v.ProductId, out var product) && Contains(product.Name, term)))
             .OrderBy(v => v.SortOrder)

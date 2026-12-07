@@ -45,53 +45,118 @@ partial class BranchEditForm
         ((System.ComponentModel.ISupportInitialize)_postalCodeEdit.Properties).BeginInit();
         ((System.ComponentModel.ISupportInitialize)_countryEdit.Properties).BeginInit();
         SuspendLayout();
-        _contentPanel.SuspendLayout();
-        _contentPanel.RowCount = 6;
-        for (int i = 0; i < 6; i++)
-        {
-            _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        }
-        _contentPanel.Controls.Add(label1, 0, 0);
-        _contentPanel.Controls.Add(_nameEdit, 1, 0);
-        _contentPanel.Controls.Add(label2, 0, 1);
-        _contentPanel.Controls.Add(_streetEdit, 1, 1);
-        _contentPanel.Controls.Add(label3, 0, 2);
-        _contentPanel.Controls.Add(_cityEdit, 1, 2);
-        _contentPanel.Controls.Add(label4, 0, 3);
-        _contentPanel.Controls.Add(_stateEdit, 1, 3);
-        _contentPanel.Controls.Add(label5, 0, 4);
-        _contentPanel.Controls.Add(_postalCodeEdit, 1, 4);
-        _contentPanel.Controls.Add(label6, 0, 5);
-        _contentPanel.Controls.Add(_countryEdit, 1, 5);
-        //
-        // labels
-        //
+        // 
+        // label1
+        // 
+        label1.Dock = DockStyle.Left;
+        label1.Location = new Point(15, 15);
+        label1.Name = "label1";
+        label1.Padding = new Padding(0, 4, 0, 4);
+        label1.Size = new Size(31, 21);
+        label1.TabIndex = 0;
         label1.Text = "Name:";
+        // 
+        // _nameEdit
+        // 
+        _nameEdit.Dock = DockStyle.Top;
+        _nameEdit.Location = new Point(82, 15);
+        _nameEdit.Name = "_nameEdit";
+        _nameEdit.Size = new Size(383, 20);
+        _nameEdit.TabIndex = 1;
+        // 
+        // label2
+        // 
+        label2.Dock = DockStyle.Left;
+        label2.Location = new Point(15, 42);
+        label2.Name = "label2";
+        label2.Padding = new Padding(0, 4, 0, 4);
+        label2.Size = new Size(34, 21);
+        label2.TabIndex = 2;
         label2.Text = "Street:";
+        // 
+        // _streetEdit
+        // 
+        _streetEdit.Dock = DockStyle.Top;
+        _streetEdit.Location = new Point(82, 42);
+        _streetEdit.Name = "_streetEdit";
+        _streetEdit.Size = new Size(383, 20);
+        _streetEdit.TabIndex = 3;
+        // 
+        // label3
+        // 
+        label3.Dock = DockStyle.Left;
+        label3.Location = new Point(15, 69);
+        label3.Name = "label3";
+        label3.Padding = new Padding(0, 4, 0, 4);
+        label3.Size = new Size(23, 21);
+        label3.TabIndex = 4;
         label3.Text = "City:";
+        // 
+        // _cityEdit
+        // 
+        _cityEdit.Dock = DockStyle.Top;
+        _cityEdit.Location = new Point(82, 69);
+        _cityEdit.Name = "_cityEdit";
+        _cityEdit.Size = new Size(383, 20);
+        _cityEdit.TabIndex = 5;
+        // 
+        // label4
+        // 
+        label4.Dock = DockStyle.Left;
+        label4.Location = new Point(15, 96);
+        label4.Name = "label4";
+        label4.Padding = new Padding(0, 4, 0, 4);
+        label4.Size = new Size(30, 21);
+        label4.TabIndex = 6;
         label4.Text = "State:";
+        // 
+        // _stateEdit
+        // 
+        _stateEdit.Dock = DockStyle.Top;
+        _stateEdit.Location = new Point(82, 96);
+        _stateEdit.Name = "_stateEdit";
+        _stateEdit.Size = new Size(383, 20);
+        _stateEdit.TabIndex = 7;
+        // 
+        // label5
+        // 
+        label5.Dock = DockStyle.Left;
+        label5.Location = new Point(15, 123);
+        label5.Name = "label5";
+        label5.Padding = new Padding(0, 4, 0, 4);
+        label5.Size = new Size(61, 21);
+        label5.TabIndex = 8;
         label5.Text = "Postal Code:";
+        // 
+        // _postalCodeEdit
+        // 
+        _postalCodeEdit.Dock = DockStyle.Top;
+        _postalCodeEdit.Location = new Point(82, 123);
+        _postalCodeEdit.Name = "_postalCodeEdit";
+        _postalCodeEdit.Size = new Size(383, 20);
+        _postalCodeEdit.TabIndex = 9;
+        // 
+        // label6
+        // 
+        label6.Dock = DockStyle.Left;
+        label6.Location = new Point(15, 150);
+        label6.Name = "label6";
+        label6.Padding = new Padding(0, 4, 0, 4);
+        label6.Size = new Size(43, 21);
+        label6.TabIndex = 10;
         label6.Text = "Country:";
-        foreach (var label in new[] { label1, label2, label3, label4, label5, label6 })
-        {
-            label.AutoSize = true;
-            label.Dock = System.Windows.Forms.DockStyle.Left;
-            label.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
-        }
-        //
-        // editors
-        //
-        foreach (var editor in new Control[] { _nameEdit, _streetEdit, _cityEdit, _stateEdit, _postalCodeEdit, _countryEdit })
-        {
-            editor.Dock = System.Windows.Forms.DockStyle.Top;
-            editor.Width = 260;
-        }
-        _contentPanel.ResumeLayout(false);
-        _contentPanel.PerformLayout();
-        //
+        // 
+        // _countryEdit
+        // 
+        _countryEdit.Dock = DockStyle.Top;
+        _countryEdit.Location = new Point(82, 150);
+        _countryEdit.Name = "_countryEdit";
+        _countryEdit.Size = new Size(383, 20);
+        _countryEdit.TabIndex = 11;
+        // 
         // BranchEditForm
-        //
-        ClientSize = new System.Drawing.Size(480, 360);
+        // 
+        ClientSize = new Size(480, 360);
         Name = "BranchEditForm";
         ((System.ComponentModel.ISupportInitialize)_nameEdit.Properties).EndInit();
         ((System.ComponentModel.ISupportInitialize)_streetEdit.Properties).EndInit();

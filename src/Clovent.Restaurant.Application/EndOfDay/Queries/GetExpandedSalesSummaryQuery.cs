@@ -1,3 +1,4 @@
+using Clovent.Restaurant.Application.Security;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -43,7 +44,8 @@ public sealed class GetExpandedSalesSummaryQueryHandler(
     ITableRepository tableRepository,
     IMediator mediator,
     Clovent.Restaurant.Application.Shifts.Services.IBusinessDateProvider? businessDateProvider = null,
-    Clovent.Restaurant.Refunds.IRefundRepository? refundRepository = null) : IRequestHandler<GetExpandedSalesSummaryQuery, ExpandedSalesSummaryDto>
+    Clovent.Restaurant.Refunds.IRefundRepository? refundRepository = null,
+    IFinancialCompanyScope? companyScope = null) : IRequestHandler<GetExpandedSalesSummaryQuery, ExpandedSalesSummaryDto>
 {
     private const string CashMethodName = "Cash";
     private const string CardFragment = "card";
@@ -51,6 +53,9 @@ public sealed class GetExpandedSalesSummaryQueryHandler(
     /// <inheritdoc/>
     public async Task<ExpandedSalesSummaryDto> Handle(GetExpandedSalesSummaryQuery request, CancellationToken cancellationToken)
     {
+        if (companyScope is not null)
+            await companyScope.AuthorizeWarehouseAsync(request.WarehouseId, cancellationToken);
+
         var warehouseId = new WarehouseId(request.WarehouseId);
         var allOrders = await orderRepository.GetAllAsync(cancellationToken);
 

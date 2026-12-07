@@ -42,14 +42,14 @@ flowchart TD
 ### Phase 2: Solution Build
 Compile both configurations from root:
 ```powershell
-dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug
-dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Release
+dotnet build Clovent.BusinessOperatingSystem.slnx -c Debug
+dotnet build Clovent.BusinessOperatingSystem.slnx -c Release
 ```
 - Must succeed with **0 warnings** and **0 errors**.
 
 ### Phase 3: Complete Automated Test Suite
 ```powershell
-dotnet test solution/Clovent.BusinessOperatingSystem.slnx -c Release
+dotnet test Clovent.BusinessOperatingSystem.slnx -c Release
 ```
 - Must pass with 100% success rate (1,824+ passing, 0 failed).
 

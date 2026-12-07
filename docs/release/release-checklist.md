@@ -43,11 +43,11 @@ In accordance with CBOS quality standards:
 ## 3. Build & Compilation Verification Gate
 
 - [ ] **Clean Solution Build (Debug)**
-  - [ ] Executed: `dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug`
+  - [ ] Executed: `dotnet build Clovent.BusinessOperatingSystem.slnx -c Debug`
   - [ ] Exit Code: `0`
   - [ ] Zero compile errors; zero compile warnings treated as errors.
 - [ ] **Clean Solution Build (Release)**
-  - [ ] Executed: `dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Release`
+  - [ ] Executed: `dotnet build Clovent.BusinessOperatingSystem.slnx -c Release`
   - [ ] Exit Code: `0`
   - [ ] Release binaries produced in `bin\Release\net10.0-windows\` and `bin\Release\net10.0\`.
 - [ ] **Assembly Metadata & Version Alignment**

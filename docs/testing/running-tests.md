@@ -15,7 +15,7 @@
 To execute all 1,824+ automated unit, integration, and UI tests across all 42 projects in the CBOS solution:
 
 ```powershell
-dotnet test solution/Clovent.BusinessOperatingSystem.slnx -c Release --verbosity normal
+dotnet test Clovent.BusinessOperatingSystem.slnx -c Release --verbosity normal
 ```
 
 - **Execution Time:** ~30–45 seconds on modern multi-core workstations.
@@ -91,7 +91,7 @@ powershell -ExecutionPolicy Bypass -File tools\ReleaseGuard\ScanReleasePackage.p
 To generate cross-platform code coverage metrics:
 
 ```powershell
-dotnet test solution/Clovent.BusinessOperatingSystem.slnx -c Release `
+dotnet test Clovent.BusinessOperatingSystem.slnx -c Release `
     --collect:"XPlat Code Coverage" `
     --results-directory ./TestResults
 ```

@@ -57,6 +57,9 @@ public sealed class BusinessDayClose : AggregateRoot<BusinessDayCloseId>
     /// <summary>Total cash removed from drawers via Cash Out movements during this business date.</summary>
     public decimal CashOut { get; }
 
+    /// <summary>Customer collections posted to shifts on this date. Null for older close records.</summary>
+    public decimal? CustomerCollections { get; }
+
     /// <summary>Total number of cashier shifts contained within this business date.</summary>
     public int ShiftCount { get; }
 
@@ -94,7 +97,8 @@ public sealed class BusinessDayClose : AggregateRoot<BusinessDayCloseId>
         decimal totalShiftVariance,
         int orderCount,
         string? notes,
-        DateTimeOffset createdAtUtc)
+        DateTimeOffset createdAtUtc,
+        decimal? customerCollections)
     {
         Id = id;
         BranchId = branchId;
@@ -112,6 +116,7 @@ public sealed class BusinessDayClose : AggregateRoot<BusinessDayCloseId>
         Tax = tax;
         CashIn = cashIn;
         CashOut = cashOut;
+        CustomerCollections = customerCollections;
         ShiftCount = shiftCount;
         TotalShiftVariance = totalShiftVariance;
         OrderCount = orderCount;
@@ -137,7 +142,8 @@ public sealed class BusinessDayClose : AggregateRoot<BusinessDayCloseId>
         int shiftCount,
         decimal totalShiftVariance,
         int orderCount,
-        string? notes = null)
+        string? notes = null,
+        decimal? customerCollections = null)
     {
         if (string.IsNullOrWhiteSpace(closedByUserName))
             throw new ArgumentException("ClosedBy user name is required.", nameof(closedByUserName));
@@ -170,7 +176,8 @@ public sealed class BusinessDayClose : AggregateRoot<BusinessDayCloseId>
             totalShiftVariance,
             orderCount,
             notes?.Trim(),
-            now);
+            now,
+            customerCollections);
 
         entity.AddDomainEvent(new BusinessDayClosed(
             entity.Id,

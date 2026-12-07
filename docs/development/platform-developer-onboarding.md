@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Document Version** | 1.0.0 — CBOS Engineering Guide |
 | **Target Audience** | Software Engineers, Solution Architects, QA Leads |
-| **Solution File** | `solution/Clovent.BusinessOperatingSystem.slnx` |
+| **Solution File** | `Clovent.BusinessOperatingSystem.slnx` |
 | **Target Runtimes** | .NET 10 (`net10.0` Core/Platform/App, `net10.0-windows` Desktop/UI) |
 | **Status** | **ACTIVE ENGINEERING STANDARD** |
 | **Classification** | **PUBLIC-SAFE** |
@@ -116,8 +116,8 @@ src/
 ## 6. Build, Testing & Quality Assurance Protocol
 
 ### Standard Build Commands:
-- Debug Build: `dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Debug`
-- Release Build: `dotnet build solution/Clovent.BusinessOperatingSystem.slnx -c Release`
+- Debug Build: `dotnet build Clovent.BusinessOperatingSystem.slnx -c Debug`
+- Release Build: `dotnet build Clovent.BusinessOperatingSystem.slnx -c Release`
 
 ### Running Tests:
 - Run targeted tests for your modified assembly:

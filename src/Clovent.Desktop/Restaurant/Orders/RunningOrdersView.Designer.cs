@@ -75,6 +75,7 @@ partial class RunningOrdersView
             new MasterDataColumn("OrderType", "Type", 85),
             new MasterDataColumn("TableCode", "Table", 75),
             new MasterDataColumn("DeliveryStatus", "Delivery Status", 115),
+            new MasterDataColumn("Packing", "Packing", 72),
             new MasterDataColumn("RiderName", "Rider", 95),
             new MasterDataColumn("CustomerInfo", "Customer", 130),
             new MasterDataColumn("LineCount", "Lines", 55),
@@ -84,6 +85,7 @@ partial class RunningOrdersView
         [
             new MasterDataListAction<OrderRow>("Hold", row => _mediator.Send(new HoldOrderCommand(row.OrderId)), FeatureOperation: "hold"),
             new MasterDataListAction<OrderRow>("Send to Kitchen", row => _mediator.Send(new SendOrderToKitchenCommand(row.OrderId)), FeatureOperation: "sendtokitchen"),
+            new MasterDataListAction<OrderRow>("Edit Delivery", EditDeliveryAsync, row => row.OrderType == "Delivery", FeatureOperation: "edit"),
             new MasterDataListAction<OrderRow>("Preparing", SetPreparingAsync, row => row.OrderType == "Delivery" && row.DeliveryStatus is "Received" or "None", FeatureOperation: "edit"),
             new MasterDataListAction<OrderRow>("Ready", SetReadyAsync, row => row.OrderType == "Delivery" && row.DeliveryStatus is "Preparing", FeatureOperation: "edit"),
             new MasterDataListAction<OrderRow>("Assign Rider", AssignRiderAsync, row => row.OrderType == "Delivery" && row.DeliveryStatus is "Ready" or "Preparing", FeatureOperation: "edit"),
