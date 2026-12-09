@@ -12,6 +12,7 @@ using Clovent.Identity.Application.Organizations.Queries;
 using Clovent.Identity.Application.Companies.Queries;
 using Clovent.Identity.Application.Branches.Queries;
 using Clovent.Identity.Users;
+using Clovent.Inventory.Application.Transactions.Dtos;
 using Clovent.Inventory.Application.Transactions.Queries;
 using Clovent.Inventory.Application.WarehouseStocks.Queries;
 using Clovent.MasterData.Application.FiscalYears.Queries;
@@ -401,8 +402,11 @@ public sealed partial class DashboardView : BaseForm
         var recentTransactions = await _mediator.Send(new ListRecentInventoryTransactionsQuery(10));
         PopulateList(lstStockMovements, [.. recentTransactions
             .OrderByDescending(t => t.OccurredAtUtc)
-            .Select(t => $"{t.OccurredAtUtc:g}  -  {t.TransactionType} {t.Quantity}")], "No recent stock movements.");
+            .Select(FormatStockMovement)], "No recent stock movements.");
     }
+
+    internal static string FormatStockMovement(InventoryTransactionDto movement) =>
+        $"{movement.OccurredAtUtc:g}  -  {movement.TransactionType} {QuantityDisplay.Format(movement.Quantity)}";
 
     /// <summary>
     /// Loads the restaurant widgets: Open Tables, Running Orders, Kitchen Queue,
