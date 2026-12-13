@@ -62,6 +62,8 @@ partial class EndOfDayReportView
     private readonly GridControl _itemTypesGrid = new() { Dock = DockStyle.Fill };
     private readonly GridView _itemTypesGridView = new();
 
+    private readonly GridControl _ownerGrid = new() { Dock = DockStyle.Fill };
+    private readonly GridView _ownerGridView = new();
     private readonly GridControl _cashSummaryGrid = new() { Dock = DockStyle.Fill };
     private readonly GridView _cashSummaryGridView = new();
 
@@ -213,8 +215,26 @@ partial class EndOfDayReportView
             ("ExpectedCash", "Expected Cash", 105),
             ("CountedCash", "Counted Cash", 105),
             ("Variance", "Variance", 85),
-            ("Status", "Status", 75)
+            ("Status", "Status", 85),
+            ("Outcome", "Count result", 110),
+            ("Expenses", "Cash expenses", 120),
+            ("OwnerWithdrawals", "Owner withdrawals", 145),
+            ("Retained", "Retained", 100),
+            ("CreditSales", "Credit sales", 110),
+            ("TotalSales", "Sales", 110),
+            ("OnlineSales", "Online sales", 110),
+            ("PreviousCashier", "Previous cashier", 130),
+            ("HandoverDifference", "Opening difference", 140),
+            ("Branch", "Branch", 155),
+            ("Register", "Register", 155),
+            ("PunchIn", "Punch in", 160),
+            ("PunchOut", "Punch out", 160),
+            ("ShiftStart", "Opened", 160),
+            ("ShiftEnd", "Closed", 160),
+            ("Duration", "Duration", 115)
         ]);
+        _cashSummaryGridView.OptionsView.ColumnAutoWidth = false;
+        _cashSummaryGridView.OptionsView.ShowAutoFilterRow = true;
 
         // Tab 9: Inventory Movement
         BuildGrid(_inventoryMovementGrid, _inventoryMovementGridView,
@@ -228,6 +248,9 @@ partial class EndOfDayReportView
         {
             _inventoryMovementGridView.Columns["Quantity"].SummaryItem.SetSummary(DevExpress.Data.SummaryItemType.None, string.Empty);
         }
+
+        BuildGrid(_ownerGrid, _ownerGridView, [("Section", "Section", 170), ("Metric", "Metric", 320), ("Result", "Result", 390)]);
+        _ownerGridView.OptionsView.ShowAutoFilterRow = true;
 
         // Tab 10: Stock Remaining
         BuildGrid(_stockRemainingGrid, _stockRemainingGridView,
@@ -261,6 +284,7 @@ partial class EndOfDayReportView
         _tabControl.TabPages.Add(BuildGridPage("Cash Summary", _cashSummaryGrid));
         _tabControl.TabPages.Add(BuildGridPage("Inventory Movement", _inventoryMovementGrid));
         _tabControl.TabPages.Add(BuildGridPage("Stock Remaining", _stockRemainingGrid));
+        _tabControl.TabPages.Add(BuildGridPage("Owner Summary", _ownerGrid));
         _tabControl.SelectedPageChanged += TabControl_SelectedPageChanged;
 
         // Header: title + muted subtitle
@@ -495,6 +519,7 @@ partial class EndOfDayReportView
         "NewOnAccountSales", "CustomerPayments", "AdvanceApplied", "ClosingReceivable",
         "OpeningAdvance", "AdvanceReceived", "AdvanceUsed", "ClosingAdvance", "DeliveryFees",
         "AverageOrderValue", "LineTotal", "ServiceCharge", "Fees", "Subtotal",
+        "Expenses", "OwnerWithdrawals", "Retained", "CreditSales", "OnlineSales", "HandoverDifference",
         "OpeningFloat", "StartingCash", "CashSales", "CashCollections", "CashIn", "CashOut",
         "CashRefunds", "CustomerAccountCreditRefunds",
         "ExpectedCash", "CountedCash", "Variance", "CashVariance",
@@ -509,7 +534,9 @@ partial class EndOfDayReportView
 
     private static readonly System.Collections.Generic.HashSet<string> ExcludedFromSumSummary = new(StringComparer.OrdinalIgnoreCase)
     {
-        "UnitPrice", "CostPrice", "AverageOrderValue", "MarginPercent", "PercentOfTotalSales", "PercentOfTotal", "Percent", "ShiftNumber", "ShiftId", "Status"
+        "UnitPrice", "CostPrice", "AverageOrderValue", "MarginPercent", "PercentOfTotalSales", "PercentOfTotal", "Percent", "ShiftNumber", "ShiftId", "Status",
+        // Successive shift balances reuse retained cash. Sum only flows in this grid.
+        "OpeningFloat", "ExpectedCash", "CountedCash", "Retained"
     };
 
     private static readonly System.Collections.Generic.HashSet<string> CustomCostSummaryFields = new(StringComparer.OrdinalIgnoreCase)
@@ -1027,7 +1054,7 @@ partial class EndOfDayReportView
         {
             _ordersGridView, _ordersDetailView, _itemsGridView, _customersGridView,
             _paymentsGridView, _receivablesGridView, _orderTypesGridView, _itemTypesGridView,
-            _cashSummaryGridView, _inventoryMovementGridView, _stockRemainingGridView
+            _cashSummaryGridView, _inventoryMovementGridView, _stockRemainingGridView, _ownerGridView
         };
 
         int rowH = DesktopDpi.Scale(28, this);

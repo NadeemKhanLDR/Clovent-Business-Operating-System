@@ -230,6 +230,40 @@ public sealed class CustomerEditFormLayoutTests
     }
 
     [Fact]
+    public void CustomerEditForm_ContactAndDefaultRowsFit_AndNotesStayCompactAsWindowGrows()
+    {
+        using var form = new CustomerEditForm("New Customer");
+        form.CreateControl();
+        var contentPanel = (TableLayoutPanel)typeof(CustomerEditForm)
+            .GetField("_contentPanel", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .GetValue(form)!;
+        var notes = contentPanel.GetControlFromPosition(1, 12)!;
+
+        foreach (int height in new[] { 525, 750 })
+        {
+            form.ClientSize = new Size(DesktopDpi.Scale(820, form), DesktopDpi.Scale(height, form));
+            form.PerformLayout();
+            contentPanel.PerformLayout();
+
+            int[] rowHeights = contentPanel.GetRowHeights();
+            foreach (int row in new[] { 4, 5, 10 })
+            {
+                var label = contentPanel.GetControlFromPosition(0, row)!;
+                var editor = contentPanel.GetControlFromPosition(1, row)!;
+                Assert.True(rowHeights[row] >= editor.Height + editor.Margin.Vertical);
+                Assert.True(label.Height >= label.PreferredSize.Height, $"Label on row {row} is clipped.");
+            }
+
+            var mobile = contentPanel.GetControlFromPosition(1, 3)!;
+            var phone = contentPanel.GetControlFromPosition(1, 4)!;
+            var address = contentPanel.GetControlFromPosition(1, 5)!;
+            Assert.True(phone.Top > mobile.Bottom);
+            Assert.True(address.Top > phone.Bottom);
+            Assert.InRange(notes.Height, DesktopDpi.Scale(50, form), DesktopDpi.Scale(64, form));
+        }
+    }
+
+    [Fact]
     public void CustomerEditForm_DisablesWindowPlacementPersistence_And_AutoComputeClientSize()
     {
         using var form = new CustomerEditForm("New Customer");

@@ -57,7 +57,7 @@ public class BusinessDayCloseHandlerTests
 
         // Assert
         Assert.False(summary.CanClose);
-        Assert.Single(summary.OpenShifts);
+        Assert.Equal(100m, Assert.Single(summary.OpenShifts).ExpectedCash);
         Assert.Empty(summary.ClosedShifts);
         Assert.Contains("open", summary.BlockingReason, StringComparison.OrdinalIgnoreCase);
     }
@@ -90,7 +90,7 @@ public class BusinessDayCloseHandlerTests
         // Assert
         Assert.True(summary.CanClose);
         Assert.Empty(summary.OpenShifts);
-        Assert.Single(summary.ClosedShifts);
+        Assert.Equal(120m, Assert.Single(summary.ClosedShifts).ExpectedCash);
         Assert.Equal(1, summary.TotalShifts);
     }
 

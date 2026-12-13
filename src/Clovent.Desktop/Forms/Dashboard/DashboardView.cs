@@ -11,6 +11,7 @@ using Clovent.Identity.Application.Organizations.Queries;
 using Clovent.Identity.Application.Companies.Queries;
 using Clovent.Identity.Application.Branches.Queries;
 using Clovent.Identity.Users;
+using Clovent.Inventory.Application.Transactions.Dtos;
 using Clovent.Inventory.Application.Transactions.Queries;
 using Clovent.Inventory.Application.WarehouseStocks.Queries;
 using Clovent.MasterData.Application.FiscalYears.Queries;
@@ -27,7 +28,6 @@ using Clovent.Restaurant.Application.Tables.Queries;
 using DevExpress.XtraEditors;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
-using Clovent.Desktop.Shared.Shell;
 
 namespace Clovent.Desktop.Forms.Dashboard;
 
@@ -35,7 +35,7 @@ namespace Clovent.Desktop.Forms.Dashboard;
 /// The default view <see cref="Program"/> navigates to immediately after
 /// showing <see cref="Shell.MainForm"/>. Every number/list shown is real
 /// data (the current user's own active sessions and recent login attempts,
-/// the Shell's own notifications and recent-companies/branches, and live
+/// the Shell's own notifications, and live
 /// Catalog/Inventory/Restaurant query results) - never a hardcoded
 /// placeholder. Since this system has no tenant-switcher UI, "current"
 /// organization/company/branch resolves to the first one in the system (in
@@ -71,7 +71,6 @@ public sealed partial class DashboardView : BaseForm
     private IMediator _mediator = null!;
     private readonly ICurrentSession _currentSession;
     private readonly INotificationService _notificationService;
-    private readonly IRecentItemsService _recentItemsService;
     private readonly INavigationService? _navigationService;
 
     /// <summary>
@@ -84,13 +83,11 @@ public sealed partial class DashboardView : BaseForm
         IServiceScopeFactory scopeFactory,
         ICurrentSession currentSession,
         INotificationService notificationService,
-        IRecentItemsService recentItemsService,
         INavigationService? navigationService = null)
     {
         _scopeFactory = scopeFactory;
         _currentSession = currentSession;
         _notificationService = notificationService;
-        _recentItemsService = recentItemsService;
         _navigationService = navigationService;
 
         InitializeComponent();
@@ -112,7 +109,6 @@ public sealed partial class DashboardView : BaseForm
     {
         _currentSession = null!;
         _notificationService = null!;
-        _recentItemsService = null!;
 
         InitializeComponent();
         WireDrilldowns();
@@ -185,40 +181,19 @@ public sealed partial class DashboardView : BaseForm
     /// </summary>
     public override async Task RefreshAsync()
     {
+        if (_isLoading) return;
         EnsureServicesResolved();
         await LoadAsync();
     }
 
-    private async void BtnRefresh_Click(object? sender, EventArgs e) => await RefreshAsync();
-
-    private void BtnViewNotifications_Click(object? sender, EventArgs e)
-    {
-        using var form = new NotificationsForm(_notificationService.Notifications);
-        form.ShowDialog(this);
-    }
-
-    private void CmbCompany_SelectedIndexChanged(object? sender, EventArgs e)
-    {
-        if (cmbCompany.SelectedItem is string company)
-        {
-            _recentItemsService.RecordCompanySelected(company);
-        }
-    }
-
-    private void CmbBranch_SelectedIndexChanged(object? sender, EventArgs e)
-    {
-        if (cmbBranch.SelectedItem is string branch)
-        {
-            _recentItemsService.RecordBranchSelected(branch);
-        }
-    }
+    private bool _isLoading;
+    private Guid? _dashboardBranch;
 
     private async Task LoadAsync()
     {
         SetLoading(true);
         try
         {
-            PopulateSelectors();
             await LoadBusinessContextAsync();
             await LoadCatalogInventoryContextAsync();
             await LoadRestaurantContextAsync();
@@ -251,6 +226,8 @@ public sealed partial class DashboardView : BaseForm
 
     private async Task LoadBusinessContextAsync()
     {
+        _dashboardBranch = null;
+        lblDrawerSummary.Text = "";
         lblCurrentUserValue.Text = _currentSession.DisplayName ?? "Not signed in";
 
         var organizations = await _mediator.Send(new ListOrganizationsQuery());
@@ -273,6 +250,7 @@ public sealed partial class DashboardView : BaseForm
         if (company is not null)
         {
             var branches = await _mediator.Send(new ListBranchesByCompanyQuery(company.CompanyId));
+            _dashboardBranch = branches.FirstOrDefault()?.BranchId;
             lblBranchValue.Text = branches.FirstOrDefault()?.Name ?? "None configured";
         }
         else
@@ -332,8 +310,11 @@ public sealed partial class DashboardView : BaseForm
         var recentTransactions = await _mediator.Send(new ListRecentInventoryTransactionsQuery(10));
         PopulateList(lstStockMovements, [.. recentTransactions
             .OrderByDescending(t => t.OccurredAtUtc)
-            .Select(t => $"{t.OccurredAtUtc:g}  -  {t.TransactionType} {t.Quantity}")], "No recent stock movements.");
+            .Select(FormatStockMovement)], "No recent stock movements.");
     }
+
+    internal static string FormatStockMovement(InventoryTransactionDto movement) =>
+        $"{movement.OccurredAtUtc:g}  -  {movement.TransactionType} {QuantityDisplay.Format(movement.Quantity)}";
 
     /// <summary>
     /// Loads the restaurant widgets: Open Tables, Running Orders, Kitchen Queue,
@@ -409,46 +390,29 @@ public sealed partial class DashboardView : BaseForm
             lblNetReceivablesValue.Text = receivablesReport.NetPosition.ToString("N" + CurrencyDisplay.DecimalPlaces);
 
             var warehouses = await _mediator.Send(new Clovent.MasterData.Application.Warehouses.Queries.ListAllWarehousesQuery());
-            var warehouse = warehouses.FirstOrDefault();
+            var warehouse = warehouses.FirstOrDefault(w => w.BranchId == _dashboardBranch);
             if (warehouse is not null)
             {
                 var summary = await _mediator.Send(new GetExpandedSalesSummaryQuery(warehouse.WarehouseId, businessToday, businessToday));
+                var policy = _scope!.ServiceProvider.GetService<Clovent.Identity.Application.Authorization.IFeatureAuthorizationPolicy>();
+                if (_currentSession.UserId is Guid user && policy != null && await policy.CanUseFeatureAsync(user, "shifts.history"))
+                {
+                    var open = await _mediator.Send(new Clovent.Restaurant.Application.Shifts.Queries.ListShiftsQuery(
+                        Status: Clovent.Restaurant.Shifts.ShiftStatus.Open));
+                    var current = open.Where(s => s.WarehouseId == warehouse.WarehouseId).ToArray();
+                    lblDrawerSummary.Text = $"{warehouse.Name}    Open drawers {current.Length}    Expected {CurrencyDisplay.Format(current.Sum(s => s.ExpectedCash))}    Today's expenses {CurrencyDisplay.Format(summary.ShiftDrawers?.Sum(d => d.Expenses) ?? 0)}";
+                }
                 lblTodaysOnAccountValue.Text = summary.Kpis.OnAccountCreated.ToString("N" + CurrencyDisplay.DecimalPlaces);
                 lblTodaysCollectionsValue.Text = summary.Kpis.CustomerPaymentsCollected.ToString("N" + CurrencyDisplay.DecimalPlaces);
             }
         }
-        catch
+        catch (Exception ex)
         {
-            lblTotalReceivablesValue.Text = "0.00";
-            lblCustomersWithBalanceValue.Text = "0";
-            lblCustomerAdvancesValue.Text = "0.00";
-            lblTodaysOnAccountValue.Text = "0.00";
-            lblTodaysCollectionsValue.Text = "0.00";
-            lblNetReceivablesValue.Text = "0.00";
+            lblDrawerSummary.Text = "Financial summary unavailable";
+            lblTotalReceivablesValue.Text = lblCustomersWithBalanceValue.Text = lblCustomerAdvancesValue.Text =
+                lblTodaysOnAccountValue.Text = lblTodaysCollectionsValue.Text = lblNetReceivablesValue.Text = "N/A";
+            lblDrawerSummary.ToolTip = ex.Message;
         }
-    }
-
-    private void PopulateSelectors()
-    {
-        PopulateCombo(cmbCompany, _recentItemsService.RecentCompanies, "No recent companies");
-        PopulateCombo(cmbBranch, _recentItemsService.RecentBranches, "No recent branches");
-    }
-
-    private static void PopulateCombo(ComboBoxEdit combo, IReadOnlyList<string> items, string emptyText)
-    {
-        combo.Properties.Items.Clear();
-        if (items.Count == 0)
-        {
-            combo.Properties.Items.Add(emptyText);
-            combo.Enabled = false;
-        }
-        else
-        {
-            combo.Properties.Items.AddRange([.. items]);
-            combo.Enabled = true;
-        }
-
-        combo.SelectedIndex = 0;
     }
 
     private static void PopulateList(ListBoxControl list, string[] items, string emptyText)
@@ -460,6 +424,6 @@ public sealed partial class DashboardView : BaseForm
     private void SetLoading(bool isLoading)
     {
         prgLoading.Visible = isLoading;
-        btnRefresh.Enabled = !isLoading;
+        _isLoading = isLoading;
     }
 }

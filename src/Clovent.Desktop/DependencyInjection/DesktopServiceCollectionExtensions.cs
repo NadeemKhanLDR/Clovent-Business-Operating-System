@@ -138,6 +138,9 @@ public static class DesktopServiceCollectionExtensions
         services.AddScoped<IStartupTask, WorldLanguageSeedStartupTask>();
 
         services.TryAddSingleton<ICurrentSession, CurrentSession>();
+        services.TryAddScoped<Clovent.Restaurant.Application.Shifts.Services.IDrawerAccess, Clovent.Desktop.Restaurant.Shifts.DrawerAccess>();
+        services.TryAddScoped<Clovent.Restaurant.Application.PaymentMethods.IPaymentMethodManagementAccess,
+            Clovent.Desktop.Forms.Restaurant.Setup.PaymentMethodManagementAccess>();
         services.TryAddScoped<RestaurantExecutionScope>();
         // The trusted scope must enclose both the handler and its unit-of-work commit.
         services.Insert(0, ServiceDescriptor.Scoped(typeof(MediatR.IPipelineBehavior<,>),

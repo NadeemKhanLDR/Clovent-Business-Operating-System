@@ -40,6 +40,7 @@ partial class DashboardView
         scrollHost = new Panel();
         tlpMain = new TableLayoutPanel();
         pnlTitleBar = new DevExpress.XtraEditors.PanelControl();
+        lblDrawerSummary = new DevExpress.XtraEditors.LabelControl();
         lblDashboardTitle = new DevExpress.XtraEditors.LabelControl();
         prgLoading = new DevExpress.XtraEditors.ProgressBarControl();
         tlpContext = new TableLayoutPanel();
@@ -121,13 +122,6 @@ partial class DashboardView
         pnlTopSellingItems = new DevExpress.XtraEditors.PanelControl();
         lstTopSellingItems = new DevExpress.XtraEditors.ListBoxControl();
         lblTopSellingItemsCaption = new DevExpress.XtraEditors.LabelControl();
-        flowBottom = new FlowLayoutPanel();
-        lblCompanySelectorCaption = new DevExpress.XtraEditors.LabelControl();
-        cmbCompany = new DevExpress.XtraEditors.ComboBoxEdit();
-        lblBranchSelectorCaption = new DevExpress.XtraEditors.LabelControl();
-        cmbBranch = new DevExpress.XtraEditors.ComboBoxEdit();
-        btnRefresh = new DevExpress.XtraEditors.SimpleButton();
-        btnViewNotifications = new DevExpress.XtraEditors.SimpleButton();
         ((System.ComponentModel.ISupportInitialize)ToolbarPanel).BeginInit();
         ((System.ComponentModel.ISupportInitialize)ContentPanel).BeginInit();
         ContentPanel.SuspendLayout();
@@ -187,9 +181,6 @@ partial class DashboardView
         ((System.ComponentModel.ISupportInitialize)pnlTopSellingItems).BeginInit();
         pnlTopSellingItems.SuspendLayout();
         ((System.ComponentModel.ISupportInitialize)lstTopSellingItems).BeginInit();
-        flowBottom.SuspendLayout();
-        ((System.ComponentModel.ISupportInitialize)cmbCompany.Properties).BeginInit();
-        ((System.ComponentModel.ISupportInitialize)cmbBranch.Properties).BeginInit();
         SuspendLayout();
         // 
         // ToolbarPanel
@@ -222,23 +213,28 @@ partial class DashboardView
         tlpMain.Controls.Add(tlpContext, 0, 1);
         tlpMain.Controls.Add(tlpKpi, 0, 2);
         tlpMain.Controls.Add(tlpLists, 0, 3);
-        tlpMain.Controls.Add(flowBottom, 0, 4);
         tlpMain.Dock = DockStyle.Fill;
         tlpMain.Location = new Point(0, 0);
         tlpMain.MinimumSize = new Size(0, 700);
         tlpMain.Name = "tlpMain";
         tlpMain.Padding = new Padding(8);
-        tlpMain.RowCount = 5;
+        tlpMain.RowCount = 4;
         tlpMain.RowStyles.Add(new RowStyle(SizeType.Absolute, 132F));
         tlpMain.RowStyles.Add(new RowStyle());
         tlpMain.RowStyles.Add(new RowStyle(SizeType.Absolute, 443F));
         tlpMain.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        tlpMain.RowStyles.Add(new RowStyle());
         tlpMain.Size = new Size(2048, 1495);
         tlpMain.TabIndex = 0;
         // 
         // pnlTitleBar
         // 
+        lblDrawerSummary.Name = "lblDrawerSummary";
+        lblDrawerSummary.Dock = DockStyle.Fill;
+        lblDrawerSummary.AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.None;
+        lblDrawerSummary.Appearance.Font = new Font("Segoe UI", 10F);
+        lblDrawerSummary.Appearance.Options.UseFont = true;
+        lblDrawerSummary.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        pnlTitleBar.Controls.Add(lblDrawerSummary);
         pnlTitleBar.Controls.Add(lblDashboardTitle);
         pnlTitleBar.Controls.Add(prgLoading);
         pnlTitleBar.Dock = DockStyle.Top;
@@ -1295,95 +1291,6 @@ partial class DashboardView
         lblTopSellingItemsCaption.TabIndex = 0;
         lblTopSellingItemsCaption.Text = "Top Selling Items";
         // 
-        // flowBottom
-        // 
-        flowBottom.AutoSize = true;
-        flowBottom.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        flowBottom.Controls.Add(lblCompanySelectorCaption);
-        flowBottom.Controls.Add(cmbCompany);
-        flowBottom.Controls.Add(lblBranchSelectorCaption);
-        flowBottom.Controls.Add(cmbBranch);
-        flowBottom.Controls.Add(btnRefresh);
-        flowBottom.Controls.Add(btnViewNotifications);
-        flowBottom.Dock = DockStyle.Fill;
-        flowBottom.Location = new Point(11, 1420);
-        flowBottom.Name = "flowBottom";
-        flowBottom.Padding = new Padding(0, 8, 0, 0);
-        flowBottom.Size = new Size(2026, 64);
-        flowBottom.TabIndex = 4;
-        // 
-        // lblCompanySelectorCaption
-        // 
-        lblCompanySelectorCaption.Appearance.Font = new Font("Segoe UI", 9F);
-        lblCompanySelectorCaption.Appearance.Options.UseFont = true;
-        lblCompanySelectorCaption.Location = new Point(0, 16);
-        lblCompanySelectorCaption.Margin = new Padding(0, 8, 4, 0);
-        lblCompanySelectorCaption.Name = "lblCompanySelectorCaption";
-        lblCompanySelectorCaption.Size = new Size(55, 15);
-        lblCompanySelectorCaption.TabIndex = 0;
-        lblCompanySelectorCaption.Text = "Company:";
-        // 
-        // cmbCompany
-        // 
-        cmbCompany.Location = new Point(59, 12);
-        cmbCompany.Margin = new Padding(0, 4, 8, 4);
-        cmbCompany.Name = "cmbCompany";
-        cmbCompany.Properties.Appearance.Font = new Font("Segoe UI", 10F);
-        cmbCompany.Properties.Appearance.Options.UseFont = true;
-        cmbCompany.Size = new Size(220, 24);
-        cmbCompany.TabIndex = 1;
-        cmbCompany.SelectedIndexChanged += CmbCompany_SelectedIndexChanged;
-        // 
-        // lblBranchSelectorCaption
-        // 
-        lblBranchSelectorCaption.Appearance.Font = new Font("Segoe UI", 9F);
-        lblBranchSelectorCaption.Appearance.Options.UseFont = true;
-        lblBranchSelectorCaption.Location = new Point(287, 16);
-        lblBranchSelectorCaption.Margin = new Padding(0, 8, 4, 0);
-        lblBranchSelectorCaption.Name = "lblBranchSelectorCaption";
-        lblBranchSelectorCaption.Size = new Size(40, 15);
-        lblBranchSelectorCaption.TabIndex = 2;
-        lblBranchSelectorCaption.Text = "Branch:";
-        // 
-        // cmbBranch
-        // 
-        cmbBranch.Location = new Point(331, 12);
-        cmbBranch.Margin = new Padding(0, 4, 8, 4);
-        cmbBranch.Name = "cmbBranch";
-        cmbBranch.Properties.Appearance.Font = new Font("Segoe UI", 10F);
-        cmbBranch.Properties.Appearance.Options.UseFont = true;
-        cmbBranch.Size = new Size(220, 24);
-        cmbBranch.TabIndex = 3;
-        cmbBranch.SelectedIndexChanged += CmbBranch_SelectedIndexChanged;
-        // 
-        // btnRefresh
-        // 
-        btnRefresh.Appearance.Font = new Font("Segoe UI", 10F);
-        btnRefresh.Appearance.Options.UseFont = true;
-        btnRefresh.AutoSize = true;
-        btnRefresh.Location = new Point(567, 12);
-        btnRefresh.Margin = new Padding(8, 4, 4, 4);
-        btnRefresh.MinimumSize = new Size(80, 30);
-        btnRefresh.Name = "btnRefresh";
-        btnRefresh.Size = new Size(80, 30);
-        btnRefresh.TabIndex = 4;
-        btnRefresh.Text = "Refresh";
-        btnRefresh.Click += BtnRefresh_Click;
-        // 
-        // btnViewNotifications
-        // 
-        btnViewNotifications.Appearance.Font = new Font("Segoe UI", 10F);
-        btnViewNotifications.Appearance.Options.UseFont = true;
-        btnViewNotifications.AutoSize = true;
-        btnViewNotifications.Location = new Point(655, 12);
-        btnViewNotifications.Margin = new Padding(4);
-        btnViewNotifications.MinimumSize = new Size(130, 30);
-        btnViewNotifications.Name = "btnViewNotifications";
-        btnViewNotifications.Size = new Size(130, 30);
-        btnViewNotifications.TabIndex = 5;
-        btnViewNotifications.Text = "View All Notifications";
-        btnViewNotifications.Click += BtnViewNotifications_Click;
-        // 
         // DashboardView
         // 
         Name = "DashboardView";
@@ -1473,10 +1380,6 @@ partial class DashboardView
         pnlTopSellingItems.ResumeLayout(false);
         pnlTopSellingItems.PerformLayout();
         ((System.ComponentModel.ISupportInitialize)lstTopSellingItems).EndInit();
-        flowBottom.ResumeLayout(false);
-        flowBottom.PerformLayout();
-        ((System.ComponentModel.ISupportInitialize)cmbCompany.Properties).EndInit();
-        ((System.ComponentModel.ISupportInitialize)cmbBranch.Properties).EndInit();
         ResumeLayout(false);
     }
 
@@ -1485,6 +1388,7 @@ partial class DashboardView
     private Panel scrollHost;
     private TableLayoutPanel tlpMain;
     private DevExpress.XtraEditors.PanelControl pnlTitleBar;
+    private DevExpress.XtraEditors.LabelControl lblDrawerSummary;
     private DevExpress.XtraEditors.LabelControl lblDashboardTitle;
     private DevExpress.XtraEditors.ProgressBarControl prgLoading;
     private TableLayoutPanel tlpContext;
@@ -1566,11 +1470,4 @@ partial class DashboardView
     private DevExpress.XtraEditors.PanelControl pnlTopSellingItems;
     private DevExpress.XtraEditors.LabelControl lblTopSellingItemsCaption;
     private DevExpress.XtraEditors.ListBoxControl lstTopSellingItems;
-    private FlowLayoutPanel flowBottom;
-    private DevExpress.XtraEditors.LabelControl lblCompanySelectorCaption;
-    private DevExpress.XtraEditors.ComboBoxEdit cmbCompany;
-    private DevExpress.XtraEditors.LabelControl lblBranchSelectorCaption;
-    private DevExpress.XtraEditors.ComboBoxEdit cmbBranch;
-    private DevExpress.XtraEditors.SimpleButton btnRefresh;
-    private DevExpress.XtraEditors.SimpleButton btnViewNotifications;
 }

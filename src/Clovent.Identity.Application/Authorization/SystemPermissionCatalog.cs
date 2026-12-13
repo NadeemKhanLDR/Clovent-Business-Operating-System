@@ -105,7 +105,7 @@ public static class SystemPermissionCatalog
         ("endofday", ["view", "close"]),
         ("menuitems", ["create", "edit", "activate", "deactivate", "createcategory"]),
         ("restaurantsetup", ["edit"]),
-        ("paymentmethods", ["create", "edit", "activate", "deactivate"]),
+        ("paymentmethods", ["create", "edit", "activate", "deactivate", "viewtransactions"]),
         ("activitylog", ["view"]),
         ("appearance", ["create", "edit", "delete"]),
         ("customers", ["create", "edit", "activate", "deactivate", "viewledger", "payment"]),

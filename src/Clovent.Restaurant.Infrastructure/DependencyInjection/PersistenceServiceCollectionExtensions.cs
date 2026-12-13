@@ -1,6 +1,7 @@
 using Clovent.Platform.Bootstrap;
 using Clovent.Restaurant.ActivityLogs;
 using Clovent.Restaurant.Application;
+using Clovent.Restaurant.Application.PaymentMethods;
 using Clovent.Restaurant.Continuity;
 using Clovent.Restaurant.Customers;
 using Clovent.Restaurant.DiningAreas;
@@ -62,6 +63,7 @@ public static class PersistenceServiceCollectionExtensions
         services.TryAddScoped<IKitchenTicketRepository, KitchenTicketRepository>();
         services.TryAddScoped<IPaymentRepository, PaymentRepository>();
         services.TryAddScoped<IPaymentMethodRepository, PaymentMethodRepository>();
+        services.TryAddScoped<IPaymentMethodTransactionReader, PaymentMethodTransactionReader>();
         services.TryAddScoped<IDiscountRepository, DiscountRepository>();
         services.TryAddScoped<IServiceChargeRepository, ServiceChargeRepository>();
         services.TryAddScoped<IDailySalesSequenceRepository, DailySalesSequenceRepository>();

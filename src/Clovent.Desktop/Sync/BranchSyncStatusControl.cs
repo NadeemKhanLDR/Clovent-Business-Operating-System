@@ -192,7 +192,7 @@ public sealed class BranchSyncStatusControl : XtraUserControl
         _mainLayout.Dock = DockStyle.Fill;
         _mainLayout.RowCount = 3;
         _mainLayout.ColumnCount = 1;
-        _mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(60, this)));
+        _mainLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(110, this)));
         _mainLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         _mainLayout.Padding = new Padding(DesktopDpi.Scale(8, this));
@@ -215,62 +215,49 @@ public sealed class BranchSyncStatusControl : XtraUserControl
         _headerPanel.Dock = DockStyle.Fill;
         _headerPanel.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
 
+        _headerPanel.AutoSize = true;
+        _headerPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+
         var titleLabel = new LabelControl
         {
             Text = "Multi-Terminal Branch Replication & Delta-Sync Monitor",
             Font = DesktopStyle.PageHeaderFont,
-            Location = new Point(0, DesktopDpi.Scale(4, this)),
-            AutoSizeMode = LabelAutoSizeMode.None,
-            Size = new Size(DesktopDpi.Scale(600, this), DesktopDpi.Scale(28, this))
+            Dock = DockStyle.Top,
+            AutoSizeMode = LabelAutoSizeMode.Vertical
         };
-
-        var subtitleLabel = new LabelControl
-        {
-            Text = "Local-First Architecture • Autonomous Offline POS • Commutative Delta Reconciliation",
-            Font = DesktopStyle.SmallCaptionFont,
-            ForeColor = DesktopStyle.CaptionForeColor,
-            Location = new Point(0, DesktopDpi.Scale(34, this)),
-            AutoSizeMode = LabelAutoSizeMode.None,
-            Size = new Size(DesktopDpi.Scale(600, this), DesktopDpi.Scale(20, this))
-        };
-
-        var btnY = DesktopDpi.Scale(10, this);
-        var btnH = DesktopDpi.Scale(DesktopStyle.ToolbarControlHeight, this);
-        var gap = DesktopDpi.Scale(DesktopStyle.ControlGap, this);
 
         _btnPushNow.Text = "Push Now";
         _btnPushNow.Font = DesktopStyle.ButtonFontBold;
-        _btnPushNow.Size = new Size(DesktopDpi.Scale(DesktopStyle.ButtonWidthMedium, this), btnH);
-        _btnPushNow.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-
         _btnResetBreaker.Text = "Reset Breaker";
         _btnResetBreaker.Font = DesktopStyle.ButtonFont;
-        _btnResetBreaker.Size = new Size(DesktopDpi.Scale(DesktopStyle.ButtonWidthLarge, this), btnH);
-        _btnResetBreaker.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-
         _btnToggleNetwork.Text = "Toggle Network";
         _btnToggleNetwork.Font = DesktopStyle.ButtonFont;
-        _btnToggleNetwork.Size = new Size(DesktopDpi.Scale(DesktopStyle.ButtonWidthLarge, this), btnH);
-        _btnToggleNetwork.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-
         _btnRefresh.Text = "Refresh";
         _btnRefresh.Font = DesktopStyle.ButtonFont;
-        _btnRefresh.Size = new Size(DesktopDpi.Scale(DesktopStyle.ButtonWidthSmall, this), btnH);
-        _btnRefresh.Anchor = AnchorStyles.Top | AnchorStyles.Right;
 
-        // Position toolbar buttons from right to left
-        var rightEdge = DesktopDpi.Scale(960, this);
-        _btnRefresh.Location = new Point(rightEdge - _btnRefresh.Width, btnY);
-        _btnToggleNetwork.Location = new Point(_btnRefresh.Left - _btnToggleNetwork.Width - gap, btnY);
-        _btnResetBreaker.Location = new Point(_btnToggleNetwork.Left - _btnResetBreaker.Width - gap, btnY);
-        _btnPushNow.Location = new Point(_btnResetBreaker.Left - _btnPushNow.Width - gap, btnY);
+        var actions = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            ColumnCount = 4,
+            RowCount = 1,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(0, DesktopDpi.Scale(4, this), 0, 0)
+        };
+        actions.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
+        foreach (var button in new[] { _btnPushNow, _btnResetBreaker, _btnToggleNetwork, _btnRefresh })
+        {
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            button.AutoSize = true;
+            button.Anchor = AnchorStyles.Left;
+            button.MinimumSize = new Size(0, DesktopDpi.Scale(DesktopStyle.ToolbarControlHeight, this));
+            button.Margin = new Padding(0, 0, DesktopDpi.Scale(DesktopStyle.ControlGap, this), 0);
+            actions.Controls.Add(button);
+        }
+
+        _headerPanel.Controls.Add(actions);
         _headerPanel.Controls.Add(titleLabel);
-        _headerPanel.Controls.Add(subtitleLabel);
-        _headerPanel.Controls.Add(_btnPushNow);
-        _headerPanel.Controls.Add(_btnResetBreaker);
-        _headerPanel.Controls.Add(_btnToggleNetwork);
-        _headerPanel.Controls.Add(_btnRefresh);
     }
 
     private void BuildKpiCards()

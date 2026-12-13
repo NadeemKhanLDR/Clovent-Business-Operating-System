@@ -232,16 +232,9 @@ public partial class MasterDataEditFormBase : XtraForm
 
         Clovent.Desktop.Forms.Base.Localization.LocalizationHelper.LocalizeControl(this);
 
-        // Ensure proper Z-order docking layout so Dock=Fill content takes remaining space correctly.
-        _contentPanel.SendToBack();
-        _buttonPanel.BringToFront();
-        foreach (Control c in Controls.Cast<Control>().ToList())
-        {
-            if (c != _contentPanel && c != _buttonPanel && c.Dock is DockStyle.Top or DockStyle.Bottom)
-            {
-                c.BringToFront();
-            }
-        }
+        // WinForms docks in reverse z-order. The footer and any headings
+        // must reserve their space before the content panel fills the rest.
+        _contentPanel.BringToFront();
 
         // Convert any default percent-based row styles to AutoSize so fields don't stretch/align poorly,
         // but ignore empty spacer rows (rows that have no controls at all in any column).
@@ -265,6 +258,11 @@ public partial class MasterDataEditFormBase : XtraForm
                     style.SizeType = SizeType.AutoSize;
                 }
             }
+        }
+
+        if (AutoComputeClientSize && _contentPanel.ColumnCount == 2)
+        {
+            SizeSingleLineEditorRows();
         }
 
         // Force layout initialization before sizing calculations
@@ -369,6 +367,38 @@ public partial class MasterDataEditFormBase : XtraForm
         if (PersistWindowPlacement)
         {
             WindowPlacementStore.Restore(this, GetType().Name);
+        }
+    }
+
+    private void SizeSingleLineEditorRows()
+    {
+        var rowGap = DesktopDpi.Scale(4, this);
+        var labelGap = DesktopDpi.Scale(12, this);
+        var minimumHeight = DesktopDpi.Scale(32, this);
+        for (var row = 0; row < _contentPanel.RowStyles.Count; row++)
+        {
+            var label = _contentPanel.GetControlFromPosition(0, row);
+            if (_contentPanel.RowStyles[row].SizeType != SizeType.AutoSize ||
+                label is not (Label or LabelControl) ||
+                _contentPanel.GetControlFromPosition(1, row) is not TextEdit editor ||
+                editor.Dock != DockStyle.Top || !editor.Properties.AutoHeight ||
+                _contentPanel.GetRowSpan(editor) != 1 || _contentPanel.GetColumnSpan(editor) != 1)
+            {
+                continue;
+            }
+
+            var preferredEditorHeight = editor.PreferredSize.Height;
+            label.Dock = DockStyle.None;
+            label.Anchor = AnchorStyles.Left;
+            label.Padding = Padding.Empty;
+            label.Margin = new Padding(0, 0, labelGap, 0);
+            editor.Properties.AutoHeight = false;
+            editor.Margin = new Padding(0, rowGap, 0, rowGap);
+            editor.Dock = DockStyle.Fill;
+
+            var textHeight = Math.Max(label.GetPreferredSize(Size.Empty).Height, editor.Font.Height);
+            var editorHeight = Math.Max(minimumHeight, Math.Max(preferredEditorHeight, textHeight + rowGap * 2));
+            _contentPanel.RowStyles[row] = new RowStyle(SizeType.Absolute, editorHeight + editor.Margin.Vertical);
         }
     }
 

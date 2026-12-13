@@ -13,6 +13,14 @@ public interface IShiftRepository
     /// <summary>Gets a shift by its unique identifier.</summary>
     Task<Shift?> GetByIdAsync(ShiftId id, CancellationToken cancellationToken = default);
 
+    /// <summary>Read committed state without reusing an earlier session snapshot.</summary>
+    Task<Shift?> ReadSummaryAsync(ShiftId id, CancellationToken cancellationToken = default) => GetByIdAsync(id, cancellationToken);
+
+    /// <summary>Last closed drawer before a selected period, including overnight handovers.</summary>
+    async Task<Shift?> PreviousClosedAsync(TerminalId terminal, DateTimeOffset before, CancellationToken token) =>
+        (await SearchShiftsAsync(terminal, status: ShiftStatus.Closed, toDateUtc: before, cancellationToken: token))
+            .Where(s => s.ClosedAtUtc <= before).OrderByDescending(s => s.ClosedAtUtc).FirstOrDefault();
+
     /// <summary>Gets the currently open shift for a specific terminal, or null if none is open.</summary>
     Task<Shift?> GetActiveShiftForTerminalAsync(TerminalId terminalId, CancellationToken cancellationToken = default);
 

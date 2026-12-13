@@ -1,4 +1,5 @@
-using Clovent.Desktop.MasterData;
+using Clovent.Desktop.Forms.Base;
+using DevExpress.XtraEditors;
 
 namespace Clovent.Desktop.MasterData.FiscalYears;
 
@@ -15,30 +16,37 @@ public sealed partial class FiscalYearEditForm : MasterDataEditFormBase
     public FiscalYearEditForm() : base("Edit Fiscal Year")
     {
         InitializeComponent();
-        }
+    }
 
     /// <summary>
     /// Builds the dialog. <paramref name="title"/> is the dialog's caption;
     /// <paramref name="name"/> pre-populates the display name. Pass
     /// <paramref name="startDate"/>/<paramref name="endDate"/> when editing so
-    /// the (disabled) fields still show them - both are only enabled when
+    /// their read-only fields still show them. Both are editable only when
     /// <paramref name="isNew"/> is <see langword="true"/>, since a fiscal
     /// year's period is immutable after creation.
     /// </summary>
     public FiscalYearEditForm(string title, string? name = null, DateOnly? startDate = null, DateOnly? endDate = null, bool isNew = true) : base(title)
     {
         InitializeComponent();
-        if (Clovent.Desktop.Forms.Base.DesignModeHelper.IsInDesignMode)
+        if (DesignModeHelper.IsInDesignMode)
             return;
 
         _nameEdit.Text = name ?? string.Empty;
-        _startDateEdit.DateTime = (startDate ?? DateOnly.FromDateTime(DateTime.Today)).ToDateTime(TimeOnly.MinValue);
-        _endDateEdit.DateTime = (endDate ?? DateOnly.FromDateTime(DateTime.Today).AddYears(1)).ToDateTime(TimeOnly.MinValue);
-        _startDateEdit.Enabled = isNew;
-        _endDateEdit.Enabled = isNew;
+        ConfigureDate(_startDateEdit, startDate ?? DateOnly.FromDateTime(DateTime.Today), isNew);
+        ConfigureDate(_endDateEdit, endDate ?? DateOnly.FromDateTime(DateTime.Today).AddYears(1), isNew);
+        DialogOkButton.Text = "Save";
     }
 
-
+    private static void ConfigureDate(DateEdit editor, DateOnly date, bool isNew)
+    {
+        editor.Properties.Mask.EditMask = BusinessDateFormatter.Pattern;
+        editor.Properties.Mask.UseMaskAsDisplayFormat = true;
+        editor.Properties.ReadOnly = !isNew;
+        editor.Properties.Buttons[0].Visible = isNew;
+        editor.TabStop = isNew;
+        editor.DateTime = date.ToDateTime(TimeOnly.MinValue);
+    }
 
     /// <summary>The entered fiscal year name/label.</summary>
     public string FiscalYearNameValue => _nameEdit.Text.Trim();
@@ -54,12 +62,14 @@ public sealed partial class FiscalYearEditForm : MasterDataEditFormBase
     {
         if (string.IsNullOrWhiteSpace(_nameEdit.Text))
         {
+            _nameEdit.Focus();
             error = "Name is required.";
             return false;
         }
 
-        if (_startDateEdit.Enabled && EndDate <= StartDate)
+        if (!_startDateEdit.Properties.ReadOnly && EndDate <= StartDate)
         {
+            _endDateEdit.Focus();
             error = "End date must be after start date.";
             return false;
         }
@@ -67,5 +77,4 @@ public sealed partial class FiscalYearEditForm : MasterDataEditFormBase
         error = string.Empty;
         return true;
     }
-
-    }
+}

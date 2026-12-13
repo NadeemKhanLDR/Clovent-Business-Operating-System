@@ -24,6 +24,14 @@ partial class UserEditForm
     /// </summary>
     private void InitializeComponent()
     {
+        _newPinLabel = new System.Windows.Forms.Label();
+        _confirmPinLabel = new System.Windows.Forms.Label();
+        _newPinEdit = new DevExpress.XtraEditors.TextEdit();
+        _confirmPinEdit = new DevExpress.XtraEditors.TextEdit();
+        _visibilityButton = new DevExpress.XtraEditors.SimpleButton();
+        _active = new System.Windows.Forms.CheckBox();
+        _clearPin = new System.Windows.Forms.CheckBox();
+        _pinActions = new System.Windows.Forms.FlowLayoutPanel();
         label1 = new System.Windows.Forms.Label();
         label2 = new System.Windows.Forms.Label();
         label3 = new System.Windows.Forms.Label();
@@ -44,7 +52,11 @@ partial class UserEditForm
         ((System.ComponentModel.ISupportInitialize)_rolesList).BeginInit();
         SuspendLayout();
         _contentPanel.SuspendLayout();
-        _contentPanel.RowCount = 6;
+        _contentPanel.RowCount = 9;
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
         _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
         _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
         _contentPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
@@ -112,6 +124,53 @@ partial class UserEditForm
         // _rolesList
         _rolesList.Height = 100;
         _rolesList.Dock = System.Windows.Forms.DockStyle.Fill;
+        _newPinLabel.Name = "_newPinLabel";
+        _confirmPinLabel.Name = "_confirmPinLabel";
+        _newPinEdit.Name = "_newPinEdit";
+        _confirmPinEdit.Name = "_confirmPinEdit";
+        _visibilityButton.Name = "_visibilityButton";
+        _active.Name = "_active";
+        _clearPin.Name = "_clearPin";
+        _pinActions.Name = "_pinActions";
+        _emailEdit.TabIndex = 0;
+        _userNameEdit.TabIndex = 1;
+        _displayNameEdit.TabIndex = 2;
+        _companyCombo.TabIndex = 3;
+        _branchCombo.TabIndex = 4;
+        _rolesList.TabIndex = 5;
+        _newPinEdit.TabIndex = 6;
+        _confirmPinEdit.TabIndex = 7;
+        _pinActions.TabIndex = 8;
+        _active.TabIndex = 9;
+        _newPinLabel.AutoSize = true;
+        _newPinLabel.Anchor = AnchorStyles.Left;
+        _newPinLabel.Text = "New PIN:";
+        _newPinEdit.Properties.PasswordChar = '*';
+        _newPinEdit.Dock = DockStyle.Fill;
+        _contentPanel.Controls.Add(_newPinLabel, 0, 6);
+        _contentPanel.Controls.Add(_newPinEdit, 1, 6);
+        _confirmPinLabel.AutoSize = true;
+        _confirmPinLabel.Anchor = AnchorStyles.Left;
+        _confirmPinLabel.Text = "Confirm PIN:";
+        _confirmPinEdit.Properties.PasswordChar = '*';
+        _confirmPinEdit.Dock = DockStyle.Fill;
+        _contentPanel.Controls.Add(_confirmPinLabel, 0, 7);
+        _contentPanel.Controls.Add(_confirmPinEdit, 1, 7);
+        _active.AutoSize = true;
+        _active.Text = "Active";
+        _active.Anchor = AnchorStyles.Left;
+        _clearPin.AutoSize = true;
+        _clearPin.Anchor = AnchorStyles.Left;
+        _clearPin.Text = "Clear PIN";
+        _visibilityButton.AutoSize = true;
+        _visibilityButton.Text = "Show both PINs";
+        _pinActions.AutoSize = true;
+        _pinActions.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _pinActions.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _pinActions.Controls.Add(_visibilityButton);
+        _pinActions.Controls.Add(_clearPin);
+        _contentPanel.Controls.Add(_active, 0, 8);
+        _contentPanel.Controls.Add(_pinActions, 1, 8);
         _contentPanel.ResumeLayout(false);
         _contentPanel.PerformLayout();
         //
@@ -176,4 +235,12 @@ partial class UserEditForm
     private System.Windows.Forms.Label label4;
     private System.Windows.Forms.Label label5;
     private System.Windows.Forms.Label label6;
+    private System.Windows.Forms.Label _newPinLabel;
+    private System.Windows.Forms.Label _confirmPinLabel;
+    private DevExpress.XtraEditors.TextEdit _newPinEdit;
+    private DevExpress.XtraEditors.TextEdit _confirmPinEdit;
+    private DevExpress.XtraEditors.SimpleButton _visibilityButton;
+    private System.Windows.Forms.CheckBox _active;
+    private System.Windows.Forms.CheckBox _clearPin;
+    private System.Windows.Forms.FlowLayoutPanel _pinActions;
 }

@@ -32,9 +32,16 @@ public static class GuardedAction
         {
             await action();
         }
+        catch (OperationCanceledException) when (owner is Control { IsDisposed: true } or Control { Disposing: true })
+        {
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             logger.LogError(ex, "Action failed: {Action}", actionDescription);
+            if (owner is Control { IsDisposed: true } or Control { Disposing: true })
+            {
+                return;
+            }
 
             var message = $"Unable to {actionDescription}.\n\nReason:\n{FriendlyErrorText.Summarize(ex)}\n\nPlease try again.";
             using (var dlg = new ErrorDialogForm(ex, null, message))

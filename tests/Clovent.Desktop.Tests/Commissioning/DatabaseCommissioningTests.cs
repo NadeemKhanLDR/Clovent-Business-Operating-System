@@ -174,7 +174,8 @@ public sealed class DatabaseCommissioningTests
         await Assert.ThrowsAsync<ArgumentException>(() => service.ApplyMigrationsAsync("   "));
     }
 
-    [Theory]
+    [ReleaseTheory]
+    [Trait("Category", ReleaseTooling.Category)]
     [InlineData("--unknown-flag")]
     [InlineData("--server")]
     [InlineData("--database")]
@@ -186,7 +187,7 @@ public sealed class DatabaseCommissioningTests
     public async Task ProvisionerCli_InvalidArguments_FailsBeforeSideEffectsWithExitCode64(params string[] invalidArgs)
     {
         var targetDll = TestRepositoryPaths.ProvisionerAssembly();
-        Assert.True(File.Exists(targetDll), $"Expected compiled provisioner assembly at '{targetDll}'.");
+        Assert.True(File.Exists(targetDll), $"Release tooling missing. Set CBOS_TEST_PROVISIONER_ASSEMBLY to the compiled provisioner. Looked at '{targetDll}'.");
 
         var tempLogPath = Path.Combine(Path.GetTempPath(), $"cbos-prov-should-not-exist-{Guid.NewGuid():N}.log");
         var argsWithLog = invalidArgs.Concat(["--log-file", tempLogPath]).ToArray();

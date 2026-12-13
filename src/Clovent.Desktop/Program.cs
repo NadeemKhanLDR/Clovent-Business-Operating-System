@@ -60,6 +60,9 @@ internal static class Program
     {
         ApplicationConfiguration.Initialize();
         Clovent.Desktop.Forms.Base.DesktopStyle.ApplyGlobalTypography();
+#if DEBUG
+        Clovent.Desktop.Restaurant.SmartPos.SmartPosLayoutTelemetry.LogAppBuildIdentity();
+#endif
 
         try
         {

@@ -164,6 +164,42 @@ public sealed class OutboxStartupLifecycleTests
         Assert.Equal(4, handler.StartedCount);
     }
 
+    [Fact]
+    public async Task StopAsync_CancelsActiveHandlerWithoutRecordingDeliveryFailure()
+    {
+        var message = OutboxMessage.Create("LifecycleTest", "Order", "test-order", "test-correlation", "{}");
+        var repository = new TestOutboxRepository { ClaimedMessages = [message] };
+        var handler = new CancelableOutboxHandler();
+        using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IOutboxRepository>(repository)
+            .AddSingleton<IOutboxMessageHandler>(handler)
+            .BuildServiceProvider();
+        using var processor = new OutboxProcessor(
+            services.GetRequiredService<IServiceScopeFactory>(),
+            services.GetRequiredService<ILogger<OutboxProcessor>>());
+
+        await processor.StartAsync();
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await processor.StopAsync(deadline.Token);
+
+        Assert.False(processor.IsRunning);
+        Assert.Null(await repository.GetByIdAsync(message.Id));
+    }
+
+    private sealed class CancelableOutboxHandler : IOutboxMessageHandler
+    {
+        public string MessageType => "LifecycleTest";
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task HandleAsync(OutboxMessage message, CancellationToken cancellationToken = default)
+        {
+            Started.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
+    }
+
     private sealed class BlockingOutboxHandler : IOutboxMessageHandler
     {
         private int _started;

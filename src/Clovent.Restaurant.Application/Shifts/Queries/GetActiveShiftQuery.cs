@@ -13,7 +13,7 @@ namespace Clovent.Restaurant.Application.Shifts.Queries;
 public sealed record GetActiveShiftQuery(Guid? TerminalId = null, Guid? CashierId = null) : IRequest<ShiftDto?>;
 
 /// <summary>Handles <see cref="GetActiveShiftQuery"/>.</summary>
-public sealed class GetActiveShiftQueryHandler(IShiftRepository shiftRepository) : IRequestHandler<GetActiveShiftQuery, ShiftDto?>
+public sealed class GetActiveShiftQueryHandler(IShiftRepository shiftRepository, ISender? sender = null) : IRequestHandler<GetActiveShiftQuery, ShiftDto?>
 {
     /// <inheritdoc/>
     public async Task<ShiftDto?> Handle(GetActiveShiftQuery request, CancellationToken cancellationToken)
@@ -21,13 +21,17 @@ public sealed class GetActiveShiftQueryHandler(IShiftRepository shiftRepository)
         if (request.TerminalId.HasValue)
         {
             var shift = await shiftRepository.GetActiveShiftForTerminalAsync(new TerminalId(request.TerminalId.Value), cancellationToken);
-            if (shift != null) return ShiftDto.FromDomain(shift);
+            if (shift != null) return sender != null && shift.Status == ShiftStatus.Open
+                ? (await sender.Send(new GetShiftSummaryQuery(shift.Id.Value), cancellationToken)).Shift
+                : ShiftDto.FromDomain(shift);
         }
 
         if (request.CashierId.HasValue)
         {
             var shift = await shiftRepository.GetActiveShiftForCashierAsync(new UserId(request.CashierId.Value), cancellationToken);
-            if (shift != null) return ShiftDto.FromDomain(shift);
+            if (shift != null) return sender != null && shift.Status == ShiftStatus.Open
+                ? (await sender.Send(new GetShiftSummaryQuery(shift.Id.Value), cancellationToken)).Shift
+                : ShiftDto.FromDomain(shift);
         }
 
         return null;

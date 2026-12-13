@@ -12,18 +12,16 @@
 
 ## 1. Solution Root Organization
 
-The CBOS repository is structured using the modern XML-based Visual Studio solution format: `Clovent.BusinessOperatingSystem.slnx`. The repository layout enforces strict separation between domain code, presentation hosts, build utilities, installers, and documentation:
+The root solution contains 42 projects and defines Debug and Release with x64 as its only platform. The original Obsidian vault is absent from this checkout. The CBOS repository is structured using the modern XML-based Visual Studio solution format: `Clovent.BusinessOperatingSystem.slnx`. The repository layout enforces strict separation between domain code, presentation hosts, build utilities, installers, and documentation:
 
 ```text
 D:\CBOS\Repository\
 ├── .agents/                 # AI coding agent operational guidelines and domain rules
 ├── docs/                    # Authoritative technical, architectural, and operational documentation
 ├── installer/               # Inno Setup sources, templates, provisioner and candidate scripts
-├── obsidian/                # Vault notes, templates, images and local settings
 ├── Clovent.BusinessOperatingSystem.slnx  # Canonical solution
 ├── src/                     # Application projects organized by bounded context
 ├── tests/                   # Automated test projects
-├── Tools/                   # Independent CLI, build security and licensing tools
 ├── README.md                # Master repository overview
 ├── CHANGELOG.md             # Semantic version history and release notes
 └── AGENTS.md                # Single authoritative source of truth for engineering agents
@@ -62,6 +60,14 @@ $$\mathbf{src/Clovent.\{Context\}} \quad \longrightarrow \quad \mathbf{src/Clove
 
 ---
 
+### Reviewed dependencies
+
+- Inventory uses Catalog's product variant identifiers and Master Data's warehouse identifiers in its stock, adjustment and transfer contracts. Its application and persistence projects declare the domain references they use directly. Inventory does not depend on another context's application or persistence layer.
+- Restaurant Application declares its Catalog, Inventory, Identity and Master Data references directly. Its Platform use is limited to execution scope, sync contracts, printer payloads and circuit breakers. Desktop composition and concrete persistence stay outside Restaurant Application.
+- SolutionArchitectureTests assert the reviewed project reference sets, the allowed Restaurant Application Platform namespaces and the root x64 project inventory.
+
+---
+
 ## 3. Test Suites Structure (tests/)
 
 Test projects live under tests/. Each bounded context maintains matching unit, application, and infrastructure suites:
@@ -72,11 +78,9 @@ Test projects live under tests/. Each bounded context maintains matching unit, a
 
 ---
 
-## 4. Build Tools & Packaging (`tools/` & `installer/`)
+## 4. Release tooling
 
-- **`tools/ReleaseGuard/ScanReleasePackage.ps1`**: Automated static security scanner for release packages.
-- **`tools/LicenseIssuer/`**: Offline vendor CLI tool for generating RSA-2048 signed customer licenses.
-- **`installer/Clovent.BusinessOperatingSystem.iss`**: Inno Setup 6 script compiling the production Windows setup wizard.
+Desktop development tests skip the release tooling category by default. Antigravity can opt in with CBOS_RUN_RELEASE_TOOLING_TESTS=1 and select Category=ReleaseTooling. Set CBOS_TEST_PROVISIONER_ASSEMBLY to the compiled provisioner and CBOS_TEST_RELEASE_GUARD_DIR to the directory containing ScanReleasePackage.ps1 and SignReleaseArtifacts.ps1. An opted-in check reports any missing prerequisite explicitly. Installer generation, signing, Windows Sandbox qualification and deployment are separate release tasks.
 
 ---
 

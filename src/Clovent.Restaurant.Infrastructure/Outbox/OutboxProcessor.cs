@@ -16,10 +16,13 @@ public sealed class OutboxProcessor : IOutboxProcessor, IHostedService, IDisposa
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<OutboxProcessor> _logger;
+    private readonly object _lifecycleLock = new();
+    private readonly Clovent.Platform.Sync.INetworkConnectivityProbe? _connectivityProbe;
     private readonly SemaphoreSlim _signal = new(0, 1);
     private readonly CancellationTokenSource _cts = new();
 
     private Task? _processingLoopTask;
+    private Task? _cancelTask;
     private volatile bool _isRunning;
     private readonly int _maxConcurrency = 4;
     private readonly int _batchSize = 20;
@@ -35,17 +38,16 @@ public sealed class OutboxProcessor : IOutboxProcessor, IHostedService, IDisposa
         _scopeFactory = scopeFactory;
         _logger = logger;
 
-        if (connectivityProbe != null)
+        _connectivityProbe = connectivityProbe;
+        if (_connectivityProbe is not null)
         {
-            connectivityProbe.ConnectivityChanged += (_, isOnline) =>
-            {
-                if (isOnline)
-                {
-                    _logger.LogInformation("Network connectivity restored; triggering immediate outbox push.");
-                    TriggerImmediate();
-                }
-            };
+            _connectivityProbe.ConnectivityChanged += ConnectivityChanged;
         }
+    }
+
+    private void ConnectivityChanged(object? sender, bool isOnline)
+    {
+        if (isOnline) TriggerImmediate();
     }
 
     /// <inheritdoc/>
@@ -57,19 +59,27 @@ public sealed class OutboxProcessor : IOutboxProcessor, IHostedService, IDisposa
     /// <inheritdoc/>
     public void TriggerImmediate()
     {
-        if (_signal.CurrentCount == 0)
+        lock (_lifecycleLock)
         {
-            try { _signal.Release(); } catch (SemaphoreFullException) { }
+            if (!_disposed && _signal.CurrentCount == 0)
+            {
+                _signal.Release();
+            }
         }
     }
 
     /// <inheritdoc/>
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
-        if (_isRunning) return Task.CompletedTask;
+        lock (_lifecycleLock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_processingLoopTask is not null) return Task.CompletedTask;
 
-        _isRunning = true;
-        _processingLoopTask = Task.Run(() => ProcessingLoopAsync(_cts.Token), CancellationToken.None);
+            _isRunning = true;
+            var stoppingToken = _cts.Token;
+            _processingLoopTask = Task.Run(() => ProcessingLoopAsync(stoppingToken), CancellationToken.None);
+        }
         _logger.LogInformation("Transactional Outbox processing engine started.");
         return Task.CompletedTask;
     }
@@ -77,22 +87,21 @@ public sealed class OutboxProcessor : IOutboxProcessor, IHostedService, IDisposa
     /// <inheritdoc/>
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
-        if (!_isRunning) return;
-
-        _isRunning = false;
-        _cts.Cancel();
-        TriggerImmediate();
-
-        if (_processingLoopTask != null)
+        Task processingStopped;
+        lock (_lifecycleLock)
         {
-            try
-            {
-                await _processingLoopTask.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogWarning(ex, "Outbox processing loop stopped with warning.");
-            }
+            if (_disposed || _processingLoopTask is null) return;
+            _isRunning = false;
+            processingStopped = Task.WhenAll(_cancelTask ??= _cts.CancelAsync(), _processingLoopTask);
+        }
+
+        try
+        {
+            await processingStopped.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Outbox processing loop stopped with warning.");
         }
 
         _logger.LogInformation("Transactional Outbox processing engine stopped.");
@@ -189,6 +198,11 @@ public sealed class OutboxProcessor : IOutboxProcessor, IHostedService, IDisposa
             await repository.UpdateAsync(message, CancellationToken.None).ConfigureAwait(false);
             _logger.LogDebug("Completed outbox message {Id} of type {MessageType}.", message.Id, message.MessageType);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Leave the claimed row for stale-processing recovery.
+            throw;
+        }
         catch (Clovent.Platform.Sync.NetworkOfflineException netEx)
         {
             var nextRetry = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(5);
@@ -242,6 +256,10 @@ public sealed class OutboxProcessor : IOutboxProcessor, IHostedService, IDisposa
         {
             await RecoverStaleProcessingMessagesAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to execute startup crash recovery for stale outbox messages.");
@@ -265,7 +283,14 @@ public sealed class OutboxProcessor : IOutboxProcessor, IHostedService, IDisposa
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred in OutboxProcessor background loop. Sleeping before retry.");
-                await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
             }
         }
     }
@@ -275,11 +300,38 @@ public sealed class OutboxProcessor : IOutboxProcessor, IHostedService, IDisposa
     /// <inheritdoc/>
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        Task? processingLoop;
+        lock (_lifecycleLock)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _isRunning = false;
+            var cancellation = _cancelTask ??= _cts.CancelAsync();
+            processingLoop = _processingLoopTask is null ? cancellation : Task.WhenAll(cancellation, _processingLoopTask);
+        }
 
-        try { _cts.Cancel(); } catch { }
-        _cts.Dispose();
-        _signal.Dispose();
+        if (_connectivityProbe is not null)
+        {
+            _connectivityProbe.ConnectivityChanged -= ConnectivityChanged;
+        }
+
+        _ = DisposeAfterLoopAsync(processingLoop);
+    }
+
+    private async Task DisposeAfterLoopAsync(Task? processingLoop)
+    {
+        try
+        {
+            if (processingLoop is not null) await processingLoop.ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _logger.LogWarning(ex, "Outbox worker failed during shutdown.");
+        }
+        finally
+        {
+            _cts.Dispose();
+            _signal.Dispose();
+        }
     }
 }

@@ -191,7 +191,27 @@ public sealed record ShiftDrawerCashSummaryDto(
     decimal? Variance,
     string Status,
     decimal CashRefunds = 0m,
-    decimal CustomerAccountCreditRefunds = 0m);
+    decimal CustomerAccountCreditRefunds = 0m,
+    decimal Expenses = 0m,
+    decimal OwnerWithdrawals = 0m,
+    decimal? Retained = null,
+    decimal CreditSales = 0m,
+    decimal TotalSales = 0m,
+    decimal OnlineSales = 0m,
+    Guid? Register = null,
+    Guid? Branch = null,
+    DateTimeOffset? ShiftStart = null,
+    DateTimeOffset? ShiftEnd = null,
+    DateTimeOffset? PunchIn = null,
+    DateTimeOffset? PunchOut = null,
+    decimal? HandoverDifference = null,
+    string? PreviousCashier = null)
+{
+    /// <summary>Physical count outcome, distinct from lifecycle status.</summary>
+    public string Outcome => Variance is decimal v ? Shifts.Dtos.ShiftSummaryDto.Describe(v) : Status;
+    /// <summary>Elapsed time preserves days for overnight shifts.</summary>
+    public TimeSpan? Duration => ShiftEnd - ShiftStart;
+}
 
 /// <summary>Root aggregated response of the Expanded Sales Summary query.</summary>
 public sealed record ExpandedSalesSummaryDto(
@@ -206,4 +226,17 @@ public sealed record ExpandedSalesSummaryDto(
     IReadOnlyList<ExpandedReceivableActivityRowDto> Receivables,
     IReadOnlyList<ExpandedOrderTypeBreakdownDto> OrderTypes,
     IReadOnlyList<ExpandedItemClassificationBreakdownDto> ItemTypes,
-    IReadOnlyList<ShiftDrawerCashSummaryDto>? ShiftDrawers = null);
+    IReadOnlyList<ShiftDrawerCashSummaryDto>? ShiftDrawers = null, decimal RefundTax = 0m)
+{
+    /// <summary>Tax-exclusive revenue after refunds, including billed fees.</summary>
+    public decimal EligibleNetSales => Orders.Sum(o => o.Total - o.Tax) - Kpis.TotalRefunds + RefundTax;
+
+    /// <summary>No cost estimate when prices or returned stock cost are missing.</summary>
+    public decimal? EstimatedCogs => Kpis.TotalRefunds != 0 || (Kpis.TotalOrders > 0 && Items.Count == 0)
+        || Items.Any(i => i.CostPrice is null or <= 0 || i.EstimatedCost is null)
+        ? null : Items.Sum(i => i.EstimatedCost);
+    /// <summary>Estimated gross profit from configured costs.</summary>
+    public decimal? EstimatedGrossProfit => EligibleNetSales - EstimatedCogs;
+    /// <summary>Zero revenue has no meaningful margin.</summary>
+    public decimal? EstimatedGrossMargin => EligibleNetSales == 0 ? null : EstimatedGrossProfit * 100 / EligibleNetSales;
+}

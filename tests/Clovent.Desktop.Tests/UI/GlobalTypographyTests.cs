@@ -200,16 +200,11 @@ public class GlobalTypographyTests
         Assert.Equal("Segoe UI", lstNotifications.Appearance.Font.Name);
         Assert.True(lstNotifications.Appearance.Font.SizeInPoints >= 10F);
 
-        // Bottom toolbar buttons
-        var btnRefresh = GetField<SimpleButton>(dashboard, "btnRefresh");
-        Assert.NotNull(btnRefresh);
-        Assert.Equal("Segoe UI", btnRefresh.Appearance.Font.Name);
-        Assert.True(btnRefresh.Appearance.Font.SizeInPoints >= 10F);
-
-        var btnViewAll = GetField<SimpleButton>(dashboard, "btnViewNotifications");
-        Assert.NotNull(btnViewAll);
-        Assert.Equal("Segoe UI", btnViewAll.Appearance.Font.Name);
-        Assert.True(btnViewAll.Appearance.Font.SizeInPoints >= 10F);
+        Assert.Empty(dashboard.Controls.Find("btnRefresh", true));
+        Assert.Empty(dashboard.Controls.Find("btnViewNotifications", true));
+        var drawer = GetField<LabelControl>(dashboard, "lblDrawerSummary");
+        Assert.Equal("Segoe UI", drawer.Appearance.Font.Name);
+        Assert.True(drawer.Appearance.Font.SizeInPoints >= 9F);
     }
 
     [Fact]

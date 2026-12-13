@@ -28,18 +28,21 @@ public sealed partial class TextPromptForm : MasterDataEditFormBase
 
         _required = required;
         _textEdit.Text = initialText ?? string.Empty;
-        _textEdit.Dock = System.Windows.Forms.DockStyle.Fill;
+        DialogOkButton.Text = "Confirm";
+    }
 
-        var okControls = this.Controls.Find("_okButton", true);
-        if (okControls.Length > 0 && okControls[0] is DevExpress.XtraEditors.SimpleButton okBtn)
-        {
-            okBtn.Text = "Confirm";
-        }
+    /// <inheritdoc/>
+    protected override bool PersistWindowPlacement => false;
 
-        this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
-        this.MinimizeBox = false;
-        this.MaximizeBox = false;
-        this.ClientSize = new System.Drawing.Size(420, 170);
+    /// <inheritdoc/>
+    protected override void OnLoad(EventArgs e)
+    {
+        // Measure the dialog with the memo's full, DPI-scaled row height.
+        SetFixedRowHeight(_textEdit, 64);
+        base.OnLoad(e);
+
+        // WinForms docks the button strip first so Fill uses the remaining space.
+        _contentPanel.BringToFront();
     }
 
     /// <summary>The entered text, trimmed, or <see langword="null"/> if blank.</summary>

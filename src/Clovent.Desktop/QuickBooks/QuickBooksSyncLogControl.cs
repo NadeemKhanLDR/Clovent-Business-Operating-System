@@ -146,7 +146,6 @@ public sealed class QuickBooksSyncLogControl : XtraUserControl
     private void InitializeLayout()
     {
         SuspendLayout();
-        AutoScaleMode = AutoScaleMode.None;
         Dock = DockStyle.Fill;
         BackColor = Color.FromArgb(248, 249, 250);
 
@@ -156,9 +155,9 @@ public sealed class QuickBooksSyncLogControl : XtraUserControl
         _mainLayout.ColumnStyles.Clear();
         _mainLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         _mainLayout.RowStyles.Clear();
-        _mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 56)); // Header
-        _mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 85)); // KPIs
-        _mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48)); // Toolbar
+        _mainLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Header
+        _mainLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // KPIs
+        _mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopStyle.ToolbarControlHeight)); // Toolbar
         _mainLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F)); // Grid
 
         BuildHeaderPanel();
@@ -181,28 +180,18 @@ public sealed class QuickBooksSyncLogControl : XtraUserControl
         _headerPanel.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
         _headerPanel.BackColor = Color.FromArgb(33, 37, 41);
         _headerPanel.Padding = new Padding(16, 10, 16, 10);
-        _headerPanel.MinimumSize = new Size(0, 56);
-        _headerPanel.Height = 56;
+        _headerPanel.AutoSize = true;
+        _headerPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
         var titleLabel = new LabelControl
         {
             Text = "QuickBooks Accounting Synchronization",
             Appearance = { Font = new Font("Segoe UI", 12.0f, FontStyle.Bold), ForeColor = Color.White },
-            Dock = DockStyle.Left,
-            AutoSizeMode = LabelAutoSizeMode.Horizontal
-        };
-
-        var subtitleLabel = new LabelControl
-        {
-            Text = "Durable Reference Mapping | Idempotent TxnID Registry | Manager Override",
-            Appearance = { Font = new Font("Segoe UI", 8.5f, FontStyle.Regular), ForeColor = Color.FromArgb(173, 181, 189) },
-            Dock = DockStyle.Right,
-            AutoSizeMode = LabelAutoSizeMode.Horizontal,
-            Padding = new Padding(0, 4, 0, 0)
+            Dock = DockStyle.Top,
+            AutoSizeMode = LabelAutoSizeMode.Vertical
         };
 
         _headerPanel.Controls.Add(titleLabel);
-        _headerPanel.Controls.Add(subtitleLabel);
     }
 
     private void BuildKpiCards()
@@ -210,8 +199,9 @@ public sealed class QuickBooksSyncLogControl : XtraUserControl
         _kpiCardLayout.Dock = DockStyle.Fill;
         _kpiCardLayout.ColumnCount = 4;
         _kpiCardLayout.RowCount = 1;
-        _kpiCardLayout.MinimumSize = new Size(0, 85);
-        _kpiCardLayout.Height = 85;
+        _kpiCardLayout.AutoSize = true;
+        _kpiCardLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _kpiCardLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _kpiCardLayout.Padding = new Padding(8, 4, 8, 4);
 
         for (int i = 0; i < 4; i++)
@@ -230,6 +220,8 @@ public sealed class QuickBooksSyncLogControl : XtraUserControl
         var panel = new PanelControl
         {
             Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple,
             BackColor = Color.White,
             Padding = new Padding(12, 6, 12, 6),
@@ -241,6 +233,7 @@ public sealed class QuickBooksSyncLogControl : XtraUserControl
             Text = caption,
             Appearance = { Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), ForeColor = Color.FromArgb(108, 117, 125) },
             Dock = DockStyle.Top,
+            AutoSizeMode = LabelAutoSizeMode.Vertical,
             Padding = new Padding(2)
         };
         lblCap.Appearance.Options.UseFont = true;
@@ -253,7 +246,8 @@ public sealed class QuickBooksSyncLogControl : XtraUserControl
         valueLabel.Appearance.Options.UseForeColor = true;
         valueLabel.Appearance.TextOptions.HAlignment = HorzAlignment.Near;
         valueLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
-        valueLabel.Dock = DockStyle.Fill;
+        valueLabel.Dock = DockStyle.Top;
+        valueLabel.AutoSizeMode = LabelAutoSizeMode.Vertical;
         valueLabel.Padding = new Padding(2);
 
         panel.Controls.Add(valueLabel);
@@ -265,31 +259,31 @@ public sealed class QuickBooksSyncLogControl : XtraUserControl
     {
         _toolbarPanel.Dock = DockStyle.Fill;
         _toolbarPanel.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
-        _toolbarPanel.MinimumSize = new Size(0, 48);
-        _toolbarPanel.Height = 48;
-        _toolbarPanel.Padding = new Padding(8, 6, 8, 6);
-
-        var toolbarFlow = new FlowLayoutPanel
+        var toolbarViewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        var toolbar = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
             AutoSize = true,
-            Padding = Padding.Empty,
-            Margin = Padding.Empty
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 6,
+            RowCount = 1,
+            Location = Point.Empty,
+            Padding = new Padding(8, 6, 8, 6)
         };
+        toolbar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        for (var column = 0; column < toolbar.ColumnCount; column++)
+            toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         _btnRetry.Text = "Retry Selected";
         _btnRetry.Appearance.Font = new Font("Segoe UI", 9.0f, FontStyle.Bold);
         _btnRetry.Appearance.Options.UseFont = true;
-        _btnRetry.Size = new Size(130, 34);
+        _btnRetry.AutoSize = true;
         _btnRetry.Margin = new Padding(0, 2, 8, 2);
         _btnRetry.Click += async (_, _) => await HandleRetryAsync();
 
         _btnInspectPayload.Text = "Inspect Payload";
         _btnInspectPayload.Appearance.Font = new Font("Segoe UI", 9.0f);
         _btnInspectPayload.Appearance.Options.UseFont = true;
-        _btnInspectPayload.Size = new Size(130, 34);
+        _btnInspectPayload.AutoSize = true;
         _btnInspectPayload.Margin = new Padding(0, 2, 8, 2);
         _btnInspectPayload.Click += (_, _) => HandleInspectPayload();
 
@@ -298,14 +292,14 @@ public sealed class QuickBooksSyncLogControl : XtraUserControl
         _btnManagerOverride.Appearance.ForeColor = Color.DarkRed;
         _btnManagerOverride.Appearance.Options.UseFont = true;
         _btnManagerOverride.Appearance.Options.UseForeColor = true;
-        _btnManagerOverride.Size = new Size(145, 34);
+        _btnManagerOverride.AutoSize = true;
         _btnManagerOverride.Margin = new Padding(0, 2, 8, 2);
         _btnManagerOverride.Click += async (_, _) => await HandleManagerOverrideAsync();
 
         _btnRefresh.Text = "Refresh";
         _btnRefresh.Appearance.Font = new Font("Segoe UI", 9.0f);
         _btnRefresh.Appearance.Options.UseFont = true;
-        _btnRefresh.Size = new Size(90, 34);
+        _btnRefresh.AutoSize = true;
         _btnRefresh.Margin = new Padding(0, 2, 16, 2);
         _btnRefresh.Click += (_, _) => LoadDataAsync();
 
@@ -313,26 +307,52 @@ public sealed class QuickBooksSyncLogControl : XtraUserControl
         {
             Text = "Filter Status:",
             Appearance = { Font = new Font("Segoe UI", 9.0f, FontStyle.Bold) },
-            Margin = new Padding(0, 8, 6, 2)
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 0, 6, 0)
         };
         lblFilter.Appearance.Options.UseFont = true;
 
         _cmbStatusFilter.Properties.Items.Clear();
         _cmbStatusFilter.Properties.Items.AddRange(new object[] { "All", "Pending", "Synchronized", "Failed", "ManualReview" });
         _cmbStatusFilter.SelectedIndex = 0;
-        _cmbStatusFilter.Properties.AutoHeight = false;
-        _cmbStatusFilter.Size = new Size(140, 34);
+        _cmbStatusFilter.Anchor = AnchorStyles.Left;
         _cmbStatusFilter.Margin = new Padding(0, 2, 8, 2);
         _cmbStatusFilter.SelectedIndexChanged += (_, _) => LoadDataAsync();
 
-        toolbarFlow.Controls.Add(_btnRetry);
-        toolbarFlow.Controls.Add(_btnInspectPayload);
-        toolbarFlow.Controls.Add(_btnManagerOverride);
-        toolbarFlow.Controls.Add(_btnRefresh);
-        toolbarFlow.Controls.Add(lblFilter);
-        toolbarFlow.Controls.Add(_cmbStatusFilter);
+        toolbar.Controls.Add(_btnRetry, 0, 0);
+        toolbar.Controls.Add(_btnInspectPayload, 1, 0);
+        toolbar.Controls.Add(_btnManagerOverride, 2, 0);
+        toolbar.Controls.Add(_btnRefresh, 3, 0);
+        toolbar.Controls.Add(lblFilter, 4, 0);
+        toolbar.Controls.Add(_cmbStatusFilter, 5, 0);
 
-        _toolbarPanel.Controls.Add(toolbarFlow);
+        toolbarViewport.Controls.Add(toolbar);
+        _toolbarPanel.Controls.Add(toolbarViewport);
+
+        void UpdateToolbarSize(object? sender, EventArgs e)
+        {
+            var minimumHeight = DesktopDpi.Scale(DesktopStyle.ToolbarControlHeight, this);
+            foreach (var button in new[] { _btnRetry, _btnInspectPayload, _btnManagerOverride, _btnRefresh })
+            {
+                button.MinimumSize = new Size(0, minimumHeight);
+                button.Padding = new Padding(DesktopDpi.Scale(8, this), 0, DesktopDpi.Scale(8, this), 0);
+                button.Anchor = AnchorStyles.Left;
+            }
+
+            _cmbStatusFilter.Width = DesktopDpi.Scale(140, this);
+            var content = toolbar.GetPreferredSize(Size.Empty);
+            var scrollbarHeight = content.Width > _toolbarPanel.ClientSize.Width
+                ? DesktopDpi.Scale(SystemInformation.HorizontalScrollBarHeight, this)
+                : 0;
+            var requiredHeight = content.Height + scrollbarHeight + _toolbarPanel.Margin.Vertical;
+            if (_mainLayout.RowStyles[2].Height != requiredHeight)
+                _mainLayout.RowStyles[2].Height = requiredHeight;
+        }
+
+        _toolbarPanel.ClientSizeChanged += UpdateToolbarSize;
+        toolbar.SizeChanged += UpdateToolbarSize;
+        toolbar.DpiChangedAfterParent += UpdateToolbarSize;
+        UpdateToolbarSize(null, EventArgs.Empty);
     }
 
     private void BuildGrid()

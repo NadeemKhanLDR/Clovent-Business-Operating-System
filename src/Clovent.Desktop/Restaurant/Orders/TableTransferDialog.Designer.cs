@@ -30,6 +30,7 @@ partial class TableTransferDialog
         _tableCombo = new ComboBoxEdit();
         ((System.ComponentModel.ISupportInitialize)_tableCombo.Properties).BeginInit();
         SuspendLayout();
+        _contentPanel.SuspendLayout();
         // 
         // label1
         // 
@@ -49,11 +50,19 @@ partial class TableTransferDialog
         _tableCombo.Size = new Size(390, 20);
         _tableCombo.TabIndex = 1;
         // 
+        // _contentPanel
+        //
+        _contentPanel.RowCount = 1;
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(label1, 0, 0);
+        _contentPanel.Controls.Add(_tableCombo, 1, 0);
+        //
         // TableTransferDialog
         // 
         ClientSize = new Size(480, 200);
         Name = "TableTransferDialog";
         ((System.ComponentModel.ISupportInitialize)_tableCombo.Properties).EndInit();
+        _contentPanel.ResumeLayout(false);
         ResumeLayout(false);
         PerformLayout();
     }

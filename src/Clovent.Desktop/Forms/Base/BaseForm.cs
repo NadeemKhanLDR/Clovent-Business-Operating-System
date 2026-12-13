@@ -78,7 +78,7 @@ public partial class BaseForm : XtraUserControl
 
     private bool _isDirty;
 
-    /// <summary>Whether this screen has unsaved changes. Drives the default <see cref="ConfirmClose"/> behavior.</summary>
+    /// <summary>Whether this screen has unsaved changes. Drives the default <see cref="ConfirmCloseAsync"/> behavior.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden), Browsable(false)]
     public bool IsDirty
     {
@@ -144,7 +144,10 @@ public partial class BaseForm : XtraUserControl
         }
         finally
         {
-            SetBusy(false);
+            if (!IsDisposed && !Disposing)
+            {
+                SetBusy(false);
+            }
         }
     }
 
@@ -194,16 +197,8 @@ public partial class BaseForm : XtraUserControl
     /// </summary>
     public virtual Task RefreshAsync() => Task.CompletedTask;
 
-    /// <summary>
-    /// Whether this document may close now. Called by <c>MainForm</c> from
-    /// <c>TabbedView.DocumentClosing</c>; returning <see langword="false"/>
-    /// cancels the close. Default: prompt to save if <see cref="IsDirty"/>.
-    /// The prompt (and, on "Yes", the save) runs synchronously because
-    /// <c>DocumentClosing</c> is itself a synchronous WinForms event - the
-    /// same accepted sync-over-async tradeoff <c>Program.cs</c> already
-    /// takes during startup (<c>BuildAndInitializeAsync().GetAwaiter().GetResult()</c>).
-    /// </summary>
-    public virtual bool ConfirmClose()
+    /// <summary>Prompts for unsaved changes and awaits any requested save before closing.</summary>
+    public virtual async Task<bool> ConfirmCloseAsync()
     {
         if (!IsDirty)
         {
@@ -219,7 +214,7 @@ public partial class BaseForm : XtraUserControl
 
         return result switch
         {
-            DialogResult.Yes => SaveAsync().GetAwaiter().GetResult(),
+            DialogResult.Yes => await SaveAsync(),
             DialogResult.No => true,
             _ => false,
         };

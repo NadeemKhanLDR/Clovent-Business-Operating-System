@@ -20,4 +20,22 @@ public sealed class LoginFormLayoutTests
         Assert.True(card.Enabled);
         Assert.True(card.TabStop);
     }
+
+    [Fact]
+    public void TimeClockSpansTheModuleWidthBelowBothCardsAndCanReceiveFocus()
+    {
+        using var form = new LoginForm();
+        form.PerformLayout();
+
+        var modules = Assert.Single(form.Controls.Find("tlpModules", searchAllChildren: true));
+        var button = Assert.IsType<SimpleButton>(Assert.Single(form.Controls.Find("btnTimeClock", searchAllChildren: true)));
+
+        Assert.Equal("Punch In / Out Time Clock", button.Text);
+        Assert.Same(modules.Parent, button.Parent);
+        Assert.Equal(modules.Left, button.Left);
+        Assert.Equal(modules.Width, button.Width);
+        Assert.True(button.Top >= modules.Bottom);
+        Assert.True(button.TabStop);
+        Assert.True(button.Bottom <= button.Parent!.ClientSize.Height);
+    }
 }

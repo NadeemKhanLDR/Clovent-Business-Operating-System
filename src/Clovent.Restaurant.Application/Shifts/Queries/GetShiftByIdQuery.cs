@@ -11,7 +11,7 @@ namespace Clovent.Restaurant.Application.Shifts.Queries;
 public sealed record GetShiftByIdQuery(Guid ShiftId) : IRequest<ShiftDto>;
 
 /// <summary>Handles <see cref="GetShiftByIdQuery"/>.</summary>
-public sealed class GetShiftByIdQueryHandler(IShiftRepository shiftRepository) : IRequestHandler<GetShiftByIdQuery, ShiftDto>
+public sealed class GetShiftByIdQueryHandler(IShiftRepository shiftRepository, ISender? sender = null) : IRequestHandler<GetShiftByIdQuery, ShiftDto>
 {
     /// <inheritdoc/>
     public async Task<ShiftDto> Handle(GetShiftByIdQuery request, CancellationToken cancellationToken)
@@ -20,6 +20,8 @@ public sealed class GetShiftByIdQueryHandler(IShiftRepository shiftRepository) :
         var shift = await shiftRepository.GetByIdAsync(shiftId, cancellationToken)
             ?? throw new NotFoundException(nameof(Shift), request.ShiftId);
 
-        return ShiftDto.FromDomain(shift);
+        return sender != null && shift.Status == ShiftStatus.Open
+                ? (await sender.Send(new GetShiftSummaryQuery(shift.Id.Value), cancellationToken)).Shift
+                : ShiftDto.FromDomain(shift);
     }
 }

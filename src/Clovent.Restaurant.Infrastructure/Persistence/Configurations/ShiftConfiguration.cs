@@ -65,7 +65,7 @@ internal sealed class ShiftConfiguration : IEntityTypeConfiguration<Shift>
         builder.Property(s => s.Notes).HasMaxLength(1000);
 
         builder.Property(s => s.CreatedAtUtc).IsRequired();
-        builder.Property(s => s.UpdatedAtUtc).IsRequired();
+        builder.Property(s => s.UpdatedAtUtc).IsRequired().IsConcurrencyToken();
 
         builder.HasMany(s => s.CashMovements)
             .WithOne()

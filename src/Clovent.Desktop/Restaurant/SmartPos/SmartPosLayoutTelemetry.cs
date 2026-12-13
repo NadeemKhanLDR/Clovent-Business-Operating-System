@@ -12,46 +12,16 @@ namespace Clovent.Desktop.Restaurant.SmartPos;
 
 /// <summary>
 /// Diagnostic layout telemetry helper for CBOS Smart POS Back Office screens.
-/// Records exact geometry, parentage, DPI, and lifecycle events to qa\runtime_layout\.
+/// Records geometry, DPI, and lifecycle events to the per-user CBOS logs.
 /// </summary>
 public static class SmartPosLayoutTelemetry
 {
     /// <summary>Directory path where runtime layout telemetry logs are written.</summary>
-    public static readonly string TelemetryDir = FindTelemetryDir();
-
-    private static bool IsLiveDesktopProcess()
-    {
-        var entryName = Assembly.GetEntryAssembly()?.GetName().Name;
-        return string.Equals(entryName, "Clovent.Desktop", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string FindTelemetryDir()
-    {
-        try
-        {
-            if (!IsLiveDesktopProcess())
-            {
-                return Path.Combine(AppContext.BaseDirectory, "qa", "runtime_layout");
-            }
-
-            var dir = AppContext.BaseDirectory;
-            while (!string.IsNullOrEmpty(dir))
-            {
-                if (File.Exists(Path.Combine(dir, "Clovent.BusinessOperatingSystem.slnx")))
-                {
-                    return Path.Combine(dir, "qa", "runtime_layout");
-                }
-                var parent = Directory.GetParent(dir);
-                if (parent == null) break;
-                dir = parent.FullName;
-            }
-            return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "qa", "runtime_layout");
-        }
-        catch
-        {
-            return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "qa", "runtime_layout");
-        }
-    }
+    public static readonly string TelemetryDir =
+        string.Equals(Assembly.GetEntryAssembly()?.GetName().Name, "Clovent.Desktop", StringComparison.OrdinalIgnoreCase)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Clovent", "Clovent.BusinessOperatingSystem", "Logs")
+            : Path.Combine(Path.GetTempPath(), "CBOS", $"layout-telemetry-{Environment.ProcessId}");
 
     private static readonly object FileLock = new();
 
@@ -302,15 +272,8 @@ public static class SmartPosLayoutTelemetry
     {
         try
         {
-            var logDir = IsLiveDesktopProcess()
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Clovent", "Clovent.BusinessOperatingSystem", "Logs")
-                : Path.Combine(TelemetryDir, "Logs");
-            if (!Directory.Exists(logDir))
-            {
-                Directory.CreateDirectory(logDir);
-            }
-
-            var logFile = Path.Combine(logDir, $"continuity_diagnostic_{DateTime.UtcNow:yyyyMMdd}.log");
+            EnsureDirectory();
+            var logFile = Path.Combine(TelemetryDir, $"continuity_diagnostic_{DateTime.UtcNow:yyyyMMdd}.log");
             var line = $"[{DateTime.UtcNow:O}] [{terminalCode}] [{(isContinuityActive ? "OFFLINE" : "ONLINE")}] {eventName} | Reason: {reason} | Details: {details ?? "None"}{Environment.NewLine}";
 
             lock (FileLock)

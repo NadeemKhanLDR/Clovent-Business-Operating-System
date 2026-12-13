@@ -6,6 +6,15 @@ internal static class TestRepositoryPaths
 {
     public static string Root { get; } = FindRoot();
 
+    public static string ReleaseGuardScript(string fileName)
+    {
+        var configuredDirectory = Environment.GetEnvironmentVariable("CBOS_TEST_RELEASE_GUARD_DIR");
+        var directory = string.IsNullOrWhiteSpace(configuredDirectory)
+            ? Path.Combine(Root, "Tools", "ReleaseGuard")
+            : configuredDirectory;
+        return Path.Combine(directory, fileName);
+    }
+
     public static string ProvisionerAssembly()
     {
         var configuredAssembly = Environment.GetEnvironmentVariable("CBOS_TEST_PROVISIONER_ASSEMBLY");

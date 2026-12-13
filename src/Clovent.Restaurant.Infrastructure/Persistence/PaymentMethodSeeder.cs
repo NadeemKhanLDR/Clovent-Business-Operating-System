@@ -13,7 +13,7 @@ public static class PaymentMethodSeeder
     /// <summary>
     /// Core payment method names required for standard POS and restaurant operations.
     /// </summary>
-    public static readonly IReadOnlyList<string> RequiredCoreMethods = ["Cash", "Card", "On Account"];
+    public static readonly IReadOnlyList<string> RequiredCoreMethods = PaymentMethod.RequiredCoreNames;
 
     /// <summary>
     /// Checks the database and idempotently inserts any missing core payment methods.

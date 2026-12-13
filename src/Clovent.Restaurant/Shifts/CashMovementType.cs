@@ -7,5 +7,15 @@ public enum CashMovementType
     CashIn = 0,
 
     /// <summary>Cash removed from the drawer (e.g. paid-out expense, safe drop, withdrawal).</summary>
-    CashOut = 1
+    CashOut = 1,
+    /// <summary>Operating cost paid once directly from the drawer.</summary>
+    OperatingExpense,
+    /// <summary>Stock purchases are not a second cost of goods sold.</summary>
+    InventoryPurchase,
+    /// <summary>Distribution, not an expense.</summary>
+    OwnerWithdrawal,
+    /// <summary>Transfer to safe.</summary>
+    SafeDrop,
+    /// <summary>Physical handoff after count. Excluded from pre-count withdrawals.</summary>
+    ClosingHandover
 }

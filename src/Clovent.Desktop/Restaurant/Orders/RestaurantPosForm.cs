@@ -84,15 +84,8 @@ public sealed partial class RestaurantPosForm : XtraForm
     private const string FeatureCode = "pos";
     private const int TenderStripHeight = 140;
 
-    // Declared and constructed here, NOT in RestaurantPosForm.Designer.cs.
-    // EntityPicker has no public parameterless constructor, so the WinForms
-    // Designer cannot serialize it and deletes it from InitializeComponent
-    // every time it regenerates that file - which left these fields null and
-    // crashed the screen on load with NullReferenceException. Anything the
-    // Designer cannot round-trip has to live in this hand-written half of the
-    // partial class, where it is safe from regeneration.
+    // EntityPicker requires a caption in its constructor.
     private readonly Clovent.Desktop.MasterData.EntityPicker _warehousePicker = new("Warehouse:");
-    private readonly TablePickerEdit _tablePicker = new();
 
     private static readonly Color PageBackColor = Color.FromArgb(241, 245, 249);
     private static readonly Color HeaderBackColor = Color.White;
@@ -151,65 +144,24 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private PosCloseInitiator _closeInitiator = PosCloseInitiator.None;
 
-    // View Toggle controls:
-    private SimpleButton _btnGridView = null!;
-    private SimpleButton _btnListView = null!;
-    private FlowLayoutPanel _togglePanel = null!;
     private string _viewMode = "Grid";
 
-    // Paging controls:
-    // Paging controls are created programmatically at runtime to avoid designer interference.
-    private TableLayoutPanel _paginationPanel = null!;
-    private SimpleButton _btnPrevPage = null!;
-    private SimpleButton _btnNextPage = null!;
-    private TableLayoutPanel _pnlPageButtons = null!;
-    private LabelControl _lblPageInfo = null!;
 
-    private FlowLayoutPanel _productListFlow = null!;
-
-    // The single product viewport (tiles grid + list view + empty label).
-    // Owned by InitializeRuntime, placed into the center layout by
-    // RestructureLayout.
-    private Panel _productViewport = null!;
 
     private bool _isRefreshingRail;
     private bool _hasUnsavedEdits;
 
     // Left Active Orders sidebar: one card per order,
     // vertical scroll, built from the existing read-side queries.
-    private Panel _sidebarPanel = null!;
-    private FlowLayoutPanel _sidebarOrdersFlow = null!;
-    private TableLayoutPanel _tlpRightRows = null!;
-    private DevExpress.XtraEditors.ComboBoxEdit _cboSidebarFilter = null!;
-    private SimpleButton _btnToggleActiveOrders = null!;
-    private TableLayoutPanel _tlpSidebar = null!;
-    private TableLayoutPanel _tlpBody = null!;
     private bool _activeOrdersExpanded = true;
+    private float _rightPanelWidth;
     private System.Windows.Forms.Timer? _sidebarAnimationTimer;
     private int _sidebarTargetWidth;
     
-    private LabelControl _lblFoodiesMenuHeader = null!;
-    private TableLayoutPanel _tlpCenterRows = null!;
-    private Panel _categoriesScrollContainer = null!;
-    private SimpleButton _btnCategoriesScrollLeft = null!;
-    private SimpleButton _btnCategoriesScrollRight = null!;
     
-    // Center selected order custom cart list
-    private FlowLayoutPanel _flowOrderedItems = null!;
-    private LabelControl _lblOrderedItemsHeader = null!;
-    private Panel _pnlOrderedItemsContainer = null!;
-    private LabelControl _lblCartTableNo = null!;
-    private LabelControl _lblCartOrderNo = null!;
-    private LabelControl _lblSummarySubtotal = null!;
-    private LabelControl _lblSummaryTax = null!;
-    private LabelControl _lblSummaryDiscount = null!;
-    private LabelControl _lblSummaryService = null!;
-    private LabelControl _lblSummaryTotalPayable = null!;
     
     // Active orders category filter selection: "ActiveOrders", "TakeAway", "Closed", "WaitList"
     private string _activeOrdersFilter = "ActiveOrders";
-    private readonly SimpleButton _newDiningButton = new();
-    private readonly SimpleButton _newDeliveryButton = new();
     private OrderType _currentOrderType = OrderType.DineIn;
 
     private int _currentPage = 1;
@@ -221,7 +173,9 @@ public sealed partial class RestaurantPosForm : XtraForm
     private Guid? _defaultCustomerId;
     private readonly Dictionary<Guid, ProductVariantDto> _variantsById = [];
     private readonly Dictionary<Guid, decimal> _sellingPricesByVariantId = [];
-    private readonly Dictionary<Guid, Image> _tileImagesByProductId = [];
+    private Dictionary<Guid, Image> _tileImagesByProductId = [];
+    private int _menuReloadVersion;
+    private readonly CancellationTokenSource _menuLifetime = new();
     private readonly Dictionary<Guid, string> _productNamesById = [];
     private Dictionary<string, bool> _permissions = [];
     private List<ProductVariantDto> _activeVariants = [];
@@ -238,7 +192,6 @@ public sealed partial class RestaurantPosForm : XtraForm
     private decimal _balance;
     private List<(Guid PaymentMethodId, string Name)> _paymentMethods = [];
     private Guid? _selectedPaymentMethodId;
-    private LookUpEdit _paymentMethodLookup = null!;
     private bool _methodsLoaded;
     private bool _amountEntryIsPreset = true;
     private bool _isRecordingPayment;
@@ -281,9 +234,6 @@ public sealed partial class RestaurantPosForm : XtraForm
     private readonly HashSet<Guid> _recordedOfferedVariantIds = [];
 
     // Quick Orders strip:
-    private Panel _quickOrdersStrip = null!;
-    private SimpleButton _quickOrdersToggle = null!;
-    private FlowLayoutPanel _quickOrdersFlowPanel = null!;
     private bool _quickOrdersExpanded;
     private IReadOnlyList<QuickOrderTemplateDto> _quickOrderTemplates = [];
 
@@ -295,7 +245,6 @@ public sealed partial class RestaurantPosForm : XtraForm
     // Rush mode:
     internal readonly RushModeState RushMode = new();
     private LabelControl _rushModeBadge = null!;
-    private TableLayoutPanel? _headerTable;
 
     // Universal smart search on the product search edit:
     private UniversalSearchDropdown? _searchDropdown;
@@ -313,6 +262,7 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     /// <summary>Label + creation time of one live Active Orders card, for cheap health ticks.</summary>
     private sealed record OrderHealthCardState(LabelControl StatusLabel, DateTimeOffset CreatedAtUtc, bool IsLive);
+
 
     /// <summary>Design-time-only constructor for Visual Studio WinForms Designer - never used at runtime.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -333,7 +283,10 @@ public sealed partial class RestaurantPosForm : XtraForm
             InitializeComponent();
             AttachPickers();
             BuildOperationsMenu();
-            InitializeDesignTime();
+            if (!DesignModeHelper.IsInDesignMode)
+            {
+                BuildEmbeddedSuggestionPanel();
+            }
         }
         catch (Exception ex)
         {
@@ -366,37 +319,12 @@ public sealed partial class RestaurantPosForm : XtraForm
             _checkpointStore = _scope.ServiceProvider.GetService<IActiveOrderCheckpointStore>();
             if (_continuityCoordinator != null)
             {
-                _continuityCoordinator.StateChanged += (_, _) =>
-                {
-                    if (IsHandleCreated && !IsDisposed)
-                    {
-                        BeginInvoke(async () =>
-                        {
-                            UpdateOrderStatusBadge();
-                            if (!_continuityCoordinator.IsContinuityModeActive)
-                            {
-                                XtraMessageBox.Show(
-                                    this,
-                                    "AUTHORITATIVE DATABASE RESTORED\n\nPrimary database connectivity has been verified. All emergency continuity transactions have been synchronized, and the counter has returned to Normal Mode.",
-                                    "Connectivity Restored - Normal Mode",
-                                    MessageBoxButtons.OK,
-                                    MessageBoxIcon.Information);
-                                try { await ReloadMenuItemsAsync(); } catch { }
-                            }
-                        });
-                    }
-                };
+                _continuityCoordinator.StateChanged += ContinuityStateChanged;
             }
 
             InitializeComponent();
             AttachPickers();
             BuildOperationsMenu();
-
-            if (Clovent.Desktop.Forms.Base.DesignModeHelper.IsInDesignMode)
-            {
-                InitializeDesignTime();
-                return;
-            }
 
             InitializeRuntime();
             _logger?.LogInformation("POS_FORM_CONSTRUCTED: RestaurantPosForm constructor completed.");
@@ -408,20 +336,11 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
     }
 
-    /// <summary>
-    /// Parents the two <see cref="Clovent.Desktop.MasterData.EntityPicker"/>s and wires the table
-    /// selection handler. Called immediately after every
-    /// <c>InitializeComponent()</c>, because the Designer cannot serialize
-    /// these controls and so cannot do it itself - see the field
-    /// declarations at the top of this file.
-    /// </summary>
     private void AttachPickers()
     {
         _warehousePicker.Name = nameof(_warehousePicker);
         _warehousePicker.Margin = new Padding(8);
 
-        _tablePicker.Name = nameof(_tablePicker);
-        _tablePicker.Margin = new Padding(0, 1, 4, 1);
         _tablePicker.SelectionChanged += TablePicker_SelectionChanged;
 
         _warehousePicker.Dock = DockStyle.Fill;
@@ -441,53 +360,7 @@ public sealed partial class RestaurantPosForm : XtraForm
     }
 
     /// <summary>Seeds this screen with fake design-time data.</summary>
-    private void InitializeDesignTime()
-    {
-        _warehousePicker.LoadItems(RestaurantPosDesignDataProvider.Warehouses);
-        _tablePicker.LoadItems(RestaurantPosDesignDataProvider.Tables);
-        _cashierLabel.Text = $"Cashier: {RestaurantPosDesignDataProvider.CashierName}";
 
-        _loadedCategories = RestaurantPosDesignDataProvider.Categories;
-        _activeVariants = [.. RestaurantPosDesignDataProvider.Variants];
-
-        _variantsById.Clear();
-        foreach (var variant in _activeVariants)
-        {
-            _variantsById[variant.ProductVariantId] = variant;
-        }
-
-        _sellingPricesByVariantId.Clear();
-        foreach (var (variantId, price) in RestaurantPosDesignDataProvider.SellingPricesByVariantId)
-        {
-            _sellingPricesByVariantId[variantId] = price;
-        }
-
-        BuildCategoryButtons();
-        RenderProductTiles(_activeVariants);
-
-        _lineGrid.DataSource = RestaurantPosDesignDataProvider.CartLines
-            .Select(l => new OrderLineRow(l.OrderLineId, l.Sku, l.Name, l.Quantity, l.UnitPrice, l.LineTotal, l.Notes, l.IsVoided, l.IsPriceOverridden))
-            .ToList();
-
-        var totals = RestaurantPosDesignDataProvider.SampleTotals;
-        _subtotalLabel.Text = $"{PosStrings.Subtotal}: {CurrencyDisplay.FormatPlain(totals.Subtotal)}";
-        _discountLabel.Text = $"{PosStrings.Discount}: -{CurrencyDisplay.FormatPlain(totals.Discount)}";
-        _taxLabel.Text = $"{PosStrings.Tax}: {CurrencyDisplay.FormatPlain(totals.Tax)}";
-        _serviceChargeLabel.Text = $"{PosStrings.ServiceCharge}: {CurrencyDisplay.FormatPlain(totals.ServiceCharge)}";
-        _grandTotalLabel.Text = $"{PosStrings.GrandTotal}: {CurrencyDisplay.FormatPlain(totals.GrandTotal)}";
-        _paidLabel.Text = $"{PosStrings.Paid}: {CurrencyDisplay.FormatPlain(totals.Paid)}";
-        _balanceLabel.Text = $"{PosStrings.Balance}: {CurrencyDisplay.FormatPlain(totals.Balance)}";
-
-        // Payment design-time initialization:
-        _paymentMethods = [.. RestaurantPosDesignDataProvider.PaymentMethodNames.Select(name => (Guid.NewGuid(), name))];
-        _balance = totals.Balance;
-        _paymentBalanceLabel.Text = CurrencyDisplay.FormatPlain(_balance);
-        _amountEdit.Text = FormatPlain(_balance);
-        _amountEntryIsPreset = true;
-        BuildMethodButtons();
-        UpdateChangeDisplay();
-        BuildEmbeddedSuggestionPanel();
-    }
 
     private void InitializeRuntime()
     {
@@ -511,36 +384,26 @@ public sealed partial class RestaurantPosForm : XtraForm
 
         LocalizationHelper.LocalizeControl(this);
 
-        if (_orderStatusLabel != null)
-        {
-            _orderStatusLabel.MinimumSize = new Size(Clovent.Desktop.Forms.Base.DesktopDpi.Scale(185, this), 0);
-            _orderStatusLabel.AutoSize = true;
-        }
-
         // Hard guarantee that only Qty and Price are editable: even if a
         // column's ReadOnly flag is ever lost, the Total/Item/Notes cells can
         // never open an editor (no "100.0000000" edit mode).
         _lineGridView.ShowingEditor += (_, e) =>
         {
-            if (_lineGridView.FocusedColumn is not { } column ||
-                (column != _lineGridColumnUnitPrice && column != _lineGridColumnQuantity))
+            var column = _lineGridView.FocusedColumn;
+            e.Cancel = column != _lineGridColumnUnitPrice && column != _lineGridColumnQuantity &&
+                (column != _lineGridColumnRemove || !_removeLineButton.Enabled);
+        };
+        _lineRemoveEdit.ButtonClick += async (_, _) =>
+        {
+            if (_removeLineButton.Enabled)
             {
-                e.Cancel = true;
+                await TryRunAsync(RemoveLineAsync, "remove this line");
             }
         };
         _lineGridView.ValidatingEditor += LineGridView_ValidatingEditor;
         _lineGridView.CellValueChanged += LineGridView_CellValueChanged;
-        _lineGridView.FocusedRowChanged += (_, _) =>
-        {
-            if (_flowOrderedItems == null) return;
-            var focusedId = _lineGridView.GetFocusedRow() is OrderLineRow r ? r.OrderLineId : Guid.Empty;
-            var stripeRows = _flowOrderedItems.Controls.OfType<TableLayoutPanel>().Where(t => t.Tag is Guid).ToList();
-            for (int i = 0; i < stripeRows.Count; i++)
-            {
-                var row = stripeRows[i];
-                row.BackColor = GetCartRowBg(i, (row.Tag as Guid?) == focusedId);
-            }
-        };
+        _lineGridView.FocusedRowChanged += (_, _) => UpdateLineActionButtons();
+        UpdateLineActionButtons();
         _lineGridView.CustomColumnDisplayText += (_, e) =>
         {
             if (e.Value is not decimal amount)
@@ -558,224 +421,17 @@ public sealed partial class RestaurantPosForm : XtraForm
             }
         };
 
-        // tlpSearch holds the quick-add strip (qty, barcode, add button).
-        // The product search editor lives in the top header now.
-        tlpSearch.SuspendLayout();
-        tlpSearch.ColumnCount = 3;
-        tlpSearch.ColumnStyles.Clear();
-        tlpSearch.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); // Qty
-        tlpSearch.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F)); // Barcode
-        tlpSearch.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); // Add barcode button
-        tlpSearch.ResumeLayout();
-
-        _btnGridView = new SimpleButton
-        {
-            Text = "▦",
-            ToolTip = "Grid View",
-            Width = 32,
-            Height = 26,
-            ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.HotFlat,
-            Margin = new Padding(0, 0, 4, 0),
-            Cursor = Cursors.Hand,
-            ShowToolTips = true
-        };
-        _btnGridView.ImageOptions.ImageUri = "svgimages/reports/grid.svg";
-        _btnGridView.Appearance.Font = new Font("Segoe UI", 14F, FontStyle.Bold);
-        _btnGridView.Appearance.Options.UseFont = true;
-        _btnGridView.Click += (s, e) => SetViewMode("Grid");
-
-        _btnListView = new SimpleButton
-        {
-            Text = "▤",
-            ToolTip = "List View",
-            Width = 32,
-            Height = 26,
-            ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.HotFlat,
-            Margin = new Padding(0),
-            Cursor = Cursors.Hand,
-            ShowToolTips = true
-        };
-        _btnListView.ImageOptions.ImageUri = "svgimages/actions/listbullets.svg";
-        _btnListView.Appearance.Font = new Font("Segoe UI", 14F, FontStyle.Bold);
-        _btnListView.Appearance.Options.UseFont = true;
-        _btnListView.Click += (s, e) => SetViewMode("List");
-
-        _togglePanel = new FlowLayoutPanel
-        {
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            AutoSize = true,
-            Margin = new Padding(0, 3, 16, 3),
-            Padding = new Padding(0),
-            BackColor = Color.Transparent
-        };
-        _togglePanel.Controls.Add(_btnGridView);
-        _togglePanel.Controls.Add(_btnListView);
-
-        // Product viewport: the ONLY container of the product tiles grid,
-        // the list view and the empty-state label. It is placed into its
-        // own TableLayoutPanel row by RestructureLayout - no docking
-        // conflicts, no z-order games.
-        _productViewport = new Panel
-        {
-            Name = "_productViewport",
-            Dock = DockStyle.Fill,
-            AutoScroll = false,
-            Margin = new Padding(0),
-            Padding = new Padding(0),
-            BackColor = PageBackColor
-        };
-
-        // List View panel — AutoScroll so rows scroll when overflowing; pagination lives outside this panel
-        _productListFlow = new FlowLayoutPanel
-        {
-            AutoScroll = true,
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0),
-            Padding = new Padding(4, 4, 4, 4),
-            TabIndex = 1,
-            Visible = false
-        };
-        _productViewport.Controls.Add(_productTilesFlow); // reparents out of pnlProducts
-        _productViewport.Controls.Add(_productListFlow);
-        _productViewport.Controls.Add(_tilesEmptyLabel);
-        _productViewport.Resize += (_, _) => SizeListRows();
-
-        // Pagination footer: created here, placed into its own dedicated
-        // row of the center TableLayoutPanel by RestructureLayout so it can
-        // never be covered by or compete with the product grid.
-        _paginationPanel = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 1,
-            BackColor = Color.FromArgb(248, 250, 252),
-            Padding = new Padding(16, 0, 16, 0),
-            Margin = new Padding(0)
-        };
-        _paginationPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        _paginationPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        _paginationPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        _paginationPanel.Paint += (s, e) =>
-        {
-            using var pen = new Pen(DividerColor);
-            e.Graphics.DrawLine(pen, 0, 0, _paginationPanel.Width, 0);
-        };
-
-        _lblPageInfo = new LabelControl
-        {
-            Text = "Showing 0–0 of 0 items",
-            Dock = DockStyle.Fill,
-            Padding = new Padding(0),
-            AutoSizeMode = LabelAutoSizeMode.None
-        };
-        _lblPageInfo.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        _lblPageInfo.Appearance.ForeColor = Color.FromArgb(71, 85, 105); // slate gray
-        _lblPageInfo.Appearance.Options.UseFont = true;
-        _lblPageInfo.Appearance.Options.UseForeColor = true;
-        _lblPageInfo.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Near;
-        _lblPageInfo.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _lblPageInfo.Appearance.Options.UseTextOptions = true;
-
-        _pnlPageButtons = new TableLayoutPanel
-        {
-            RowCount = 1,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Dock = DockStyle.None,
-            Anchor = AnchorStyles.Right, // hug right edge, vertically centered in footer
-            Margin = new Padding(0),
-            Padding = new Padding(0),
-            BackColor = Color.Transparent
-        };
-        // Single fixed-height row: every button is Dock=Fill, so all four
-        // render byte-identical outer heights regardless of style/state.
-        _pnlPageButtons.RowStyles.Add(new RowStyle(SizeType.Absolute, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(28, this)));
-        _paginationPanel.Controls.Add(_lblPageInfo, 0, 0);
-        _paginationPanel.Controls.Add(_pnlPageButtons, 1, 0);
-
-        _btnPrevPage = new SimpleButton
-        {
-            Text = "‹ Previous",
-            Cursor = Cursors.Hand,
-            AutoSize = false,
-            Dock = DockStyle.Fill,
-            AllowFocus = false,
-            ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.HotFlat,
-            Margin = new Padding(2, 0, 2, 0),
-            Padding = new Padding(0)
-        };
-        _btnPrevPage.Appearance.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        _btnPrevPage.Appearance.Options.UseFont = true;
-        _btnPrevPage.Click += (_, _) => ChangePage(_currentPage - 1);
-
-        _btnNextPage = new SimpleButton
-        {
-            Text = "Next ›",
-            Cursor = Cursors.Hand,
-            AutoSize = false,
-            Dock = DockStyle.Fill,
-            AllowFocus = false,
-            ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.HotFlat,
-            Margin = new Padding(2, 0, 2, 0),
-            Padding = new Padding(0)
-        };
-        _btnNextPage.Appearance.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        _btnNextPage.Appearance.Options.UseFont = true;
-        _btnNextPage.Click += (s, e) => ChangePage(_currentPage + 1);
-
-
-
-        var memoEdit = new DevExpress.XtraEditors.Repository.RepositoryItemMemoEdit
-        {
-            WordWrap = true
-        };
-        _lineGrid.RepositoryItems.Add(memoEdit);
-        _lineGridColumnName.ColumnEdit = memoEdit;
-        _lineGridView.RowHeight = 44;
-
-        // Load view mode preference and set it
-        _viewMode = Clovent.Desktop.Forms.Base.PosSettingsStore.LoadViewMode();
-        SetViewMode(_viewMode);
-
-        // Load Active Orders sidebar state (collapsed/expanded) from user prefs
-        _activeOrdersExpanded = !Clovent.Desktop.Forms.Base.PosSettingsStore.LoadActiveOrdersCollapsed();
-
-        // Load Default Order Mode from user prefs
-        _currentOrderType = Clovent.Desktop.Forms.Base.PosSettingsStore.LoadDefaultOrderType();
-
-        // Cart item column: primary line is the menu item name, secondary
-        // line the portion ("Half"/"Full"), so the cell must wrap.
-        _lineGridView.Appearance.Row.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
-        _lineGridView.Appearance.Row.Options.UseTextOptions = true;
-
-        // Visual selection/highlighting for cart rows
-        var selectionColor = Color.FromArgb(240, 253, 250);
-        _lineGridView.Appearance.FocusedRow.BackColor = selectionColor;
-        _lineGridView.Appearance.FocusedRow.ForeColor = Color.Black;
-        _lineGridView.Appearance.FocusedRow.Options.UseBackColor = true;
-        _lineGridView.Appearance.FocusedRow.Options.UseForeColor = true;
-        
-        _lineGridView.Appearance.SelectedRow.BackColor = selectionColor;
-        _lineGridView.Appearance.SelectedRow.ForeColor = Color.Black;
-        _lineGridView.Appearance.SelectedRow.Options.UseBackColor = true;
-        _lineGridView.Appearance.SelectedRow.Options.UseForeColor = true;
-        
-        _lineGridView.Appearance.HideSelectionRow.BackColor = selectionColor;
-        _lineGridView.Appearance.HideSelectionRow.ForeColor = Color.Black;
-        _lineGridView.Appearance.HideSelectionRow.Options.UseBackColor = true;
-        _lineGridView.Appearance.HideSelectionRow.Options.UseForeColor = true;
-        _lineGridColumnName.AppearanceCell.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
-        _lineGridColumnName.AppearanceCell.Options.UseTextOptions = true;
-
-        _lineGridView.FocusedRowChanged += (s, e) => UpdateCartSelectionHighlights();
-
-        // Runs last: the layout restructure above depends on every panel
-        // this method creates (_paginationPanel, _productTilesFlow, ...),
-        // which don't exist until the code above has run.
-        RestructureLayout();
+        _activeOrdersExpanded = !PosSettingsStore.LoadActiveOrdersCollapsed();
+        _currentOrderType = PosSettingsStore.LoadDefaultOrderType();
+        CaptureLayoutMetrics(tlpMain);
+        InitializeLayoutBehavior();
+        ScaleLayoutMetrics(DeviceDpi);
+        SetViewMode(PosSettingsStore.LoadViewMode());
+        UpdateOrderModeButtonsVisualState();
+        ApplyActiveOrdersState();
         InitializeSmartFeatures();
     }
+
 
     /// <summary>
     /// Rebuilds the screen's top-level hierarchy into the reference layout:
@@ -792,1653 +448,8 @@ public sealed partial class RestaurantPosForm : XtraForm
     /// fixed-percentage row of the right column, so the digit pad can never
     /// be squeezed out by the product grid.
     /// </summary>
-    private void RestructureLayout()
-    {
-        bool isSmallScreen = this.ClientSize.Width > 0 && this.ClientSize.Width <= 1100;
-        int sidebarWidth = isSmallScreen 
-            ? Clovent.Desktop.Forms.Base.DesktopDpi.Scale(230, this) 
-            : Clovent.Desktop.Forms.Base.DesktopDpi.Scale(250, this);
-        int rightWidth = isSmallScreen 
-            ? Clovent.Desktop.Forms.Base.DesktopDpi.Scale(380, this) 
-            : Clovent.Desktop.Forms.Base.DesktopDpi.Scale(410, this);
 
-        tlpMain.SuspendLayout();
-        this.SuspendLayout();
 
-        // Establish tlpMain as the single root control of the Form
-        this.Controls.Clear();
-        this.Controls.Add(tlpMain);
-        tlpMain.Dock = DockStyle.Fill;
-
-        tlpMain.Controls.Clear();
-        tlpMain.ColumnStyles.Clear();
-        tlpMain.RowStyles.Clear();
-        tlpMain.ColumnCount = 1;
-        tlpMain.RowCount = 2;
-        tlpMain.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        tlpMain.RowStyles.Add(new RowStyle(SizeType.Absolute, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(44, this)));
-        tlpMain.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        _tlpBody = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 3,
-            RowCount = 1,
-            Margin = new Padding(0),
-            Padding = new Padding(0),
-            BackColor = PageBackColor
-        };
-        _tlpBody.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        _tlpBody.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, sidebarWidth));
-        _tlpBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        _tlpBody.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, rightWidth));
-
-        pnlHeader.Dock = DockStyle.Fill;
-        tlpMain.Controls.Add(pnlHeader, 0, 0);
-        tlpMain.Controls.Add(_tlpBody, 0, 1);
-
-        // ==========================================
-        // 0. SAFE CONTROL DETACHMENT
-        // ==========================================
-        // Set Parent = null on all designer-defined controls we want to keep
-        // to prevent WinForms from disposing them when parents are cleared.
-        foreach (Control c in new Control[] { 
-            _logoLabel, _cashierLabel, _newDiningButton, _newTakeAwayButton, _newDeliveryButton, 
-            _orderStatusLabel, _refreshButton, _printBillButton, _paymentHistoryButton, 
-            _moreActionsButton, _operationsButton, _logoutButton, _productSearchEdit, pnlSearch, _productTilesFlow, 
-            _tilesEmptyLabel, _categoryButtonsPanel, _allCategoriesButton, 
-            _lineGrid, pnlCartActions, pnlTotals, pnlOrderContext, pnlPayment,
-            _subtotalLabel, _discountLabel, _taxLabel, _serviceChargeLabel, 
-            _grandTotalLabel, _paidLabel, _balanceLabel, _totalsDividerPanel,
-            pnlPaymentMethods, pnlAmountTendered, pnlKeypad, pnlQuickCash,
-            _recordButton, _splitPaymentButton, _holdButton, _recallButton
-        })
-        {
-            if (c != null)
-            {
-                c.Parent = null;
-            }
-        }
-
-        // ==========================================
-        _sidebarPanel = new Panel
-        {
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0),
-            Padding = new Padding(0),
-            BackColor = Color.White
-        };
-        var sidebarBorder = new Panel
-        {
-            Dock = DockStyle.Right,
-            Width = 1,
-            BackColor = DividerColor
-        };
-        _sidebarPanel.Controls.Add(sidebarBorder);
-
-        var tlpSidebar = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 3,
-            Margin = new Padding(0),
-            Padding = new Padding(0),
-            BackColor = Color.White
-        };
-        _tlpSidebar = tlpSidebar;
-        tlpSidebar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        tlpSidebar.RowStyles.Add(new RowStyle(SizeType.Absolute, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(48, this)));  // Row 0: Sidebar Header
-        tlpSidebar.RowStyles.Add(new RowStyle(SizeType.Percent, 100F)); // Row 1: Sidebar list
-
-        var pnlSidebarHeader = new Panel
-        {
-            Dock = DockStyle.Fill,
-            Height = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(48, this),
-            BackColor = Color.White
-        };
-        
-        var tlpHeaderLayout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 1,
-            Margin = new Padding(0),
-            Padding = new Padding(0),
-            BackColor = Color.Transparent
-        };
-        tlpHeaderLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(48, this)));
-        tlpHeaderLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        tlpHeaderLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        _btnToggleActiveOrders = new SimpleButton
-        {
-            Text = "☰",
-            Dock = DockStyle.Fill,
-            Cursor = Cursors.Hand,
-            AllowFocus = false,
-            ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder
-        };
-        _btnToggleActiveOrders.Appearance.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
-        _btnToggleActiveOrders.Appearance.ForeColor = Color.FromArgb(71, 85, 105);
-        _btnToggleActiveOrders.Appearance.Options.UseFont = true;
-        _btnToggleActiveOrders.Appearance.Options.UseForeColor = true;
-        _btnToggleActiveOrders.Click += (s, e) =>
-        {
-            StartSidebarAnimation(!_activeOrdersExpanded);
-        };
-
-        _cboSidebarFilter = new DevExpress.XtraEditors.ComboBoxEdit
-        {
-            Dock = DockStyle.Fill,
-            Margin = new Padding(2, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(8, this), Clovent.Desktop.Forms.Base.DesktopDpi.Scale(8, this), Clovent.Desktop.Forms.Base.DesktopDpi.Scale(8, this)),
-            Cursor = Cursors.Hand
-        };
-        _cboSidebarFilter.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
-        _cboSidebarFilter.Properties.Items.AddRange(new object[] { "Active Orders", "Take Away", "Closed", "Wait List" });
-        _cboSidebarFilter.SelectedIndex = 0;
-        _cboSidebarFilter.Properties.Appearance.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        _cboSidebarFilter.Properties.Appearance.ForeColor = Color.FromArgb(15, 23, 42);
-        _cboSidebarFilter.Properties.Appearance.BackColor = Color.White;
-        _cboSidebarFilter.Properties.Appearance.Options.UseFont = true;
-        _cboSidebarFilter.Properties.Appearance.Options.UseForeColor = true;
-        _cboSidebarFilter.Properties.Appearance.Options.UseBackColor = true;
-        _cboSidebarFilter.Properties.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple;
-        _cboSidebarFilter.Properties.Appearance.BorderColor = Color.FromArgb(203, 213, 225);
-        _cboSidebarFilter.Properties.Appearance.Options.UseBorderColor = true;
-        _cboSidebarFilter.Properties.AppearanceDropDown.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        _cboSidebarFilter.Properties.AppearanceDropDown.ForeColor = Color.FromArgb(15, 23, 42);
-        _cboSidebarFilter.SelectedIndexChanged += async (s, e) =>
-        {
-            _activeOrdersFilter = _cboSidebarFilter.Text switch
-            {
-                "Take Away" => "TakeAway",
-                "Closed" => "Closed",
-                "Wait List" => "WaitList",
-                _ => "ActiveOrders"
-            };
-            await RefreshActiveOrdersAsync();
-        };
-
-        tlpHeaderLayout.Controls.Add(_btnToggleActiveOrders, 0, 0);
-        tlpHeaderLayout.Controls.Add(_cboSidebarFilter, 1, 0);
-        pnlSidebarHeader.Controls.Add(tlpHeaderLayout);
-
-        var sidebarHeaderDivider = new Panel
-        {
-            Dock = DockStyle.Bottom,
-            Height = 1,
-            BackColor = DividerColor
-        };
-        pnlSidebarHeader.Controls.Add(sidebarHeaderDivider);
-        
-        _sidebarOrdersFlow = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            AutoScroll = true,
-            BackColor = Color.White,
-            Padding = new Padding(8, 8, 8, 8),
-            Margin = new Padding(0)
-        };
-        _sidebarOrdersFlow.HorizontalScroll.Maximum = 0;
-        _sidebarOrdersFlow.AutoScrollMinSize = new Size(0, 0);
-        _sidebarOrdersFlow.Resize += (_, _) => SizeSidebarOrderCards();
-
-        tlpSidebar.Controls.Add(pnlSidebarHeader, 0, 0);
-        tlpSidebar.Controls.Add(_sidebarOrdersFlow, 0, 1);
-
-        _sidebarPanel.Controls.Add(tlpSidebar);
-
-        // ==========================================
-        // 2. TOP APPLICATION HEADER
-        // ==========================================
-        pnlHeader.Controls.Clear();
-        pnlHeader.Height = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(44, this);
-        pnlHeader.Appearance.BackColor = Color.White;
-        pnlHeader.Appearance.Options.UseBackColor = true;
-        pnlHeader.Padding = new Padding(0);
-        pnlHeader.AutoSize = false;
-
-        var tlpHeaderNew = new TableLayoutPanel
-        {
-            Name = "tlpHeaderNew",
-            Dock = DockStyle.Fill,
-            ColumnCount = 11,
-            RowCount = 1,
-            GrowStyle = TableLayoutPanelGrowStyle.AddColumns,
-            Margin = new Padding(0),
-            BackColor = Color.White
-        };
-        tlpHeaderNew.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        _headerTable = tlpHeaderNew;
-
-        void StyleHeaderAction(SimpleButton btn, string text, Color back, Color fore)
-        {
-            btn.Text = text;
-            btn.AutoSize = true;
-            btn.Padding = new Padding(12, 0, 12, 0); // Give buttons some horizontal breathing room
-            btn.Dock = DockStyle.Fill;
-            btn.Margin = new Padding(4, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(4, this), 4, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(4, this));
-            btn.MinimumSize = new Size(0, 0);
-            btn.Cursor = Cursors.Hand;
-            btn.AllowFocus = false;
-            btn.ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
-            btn.LookAndFeel.UseDefaultLookAndFeel = false;
-            btn.LookAndFeel.Style = DevExpress.LookAndFeel.LookAndFeelStyle.Flat;
-            btn.Appearance.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-            btn.Appearance.BackColor = back;
-            btn.Appearance.ForeColor = fore;
-            btn.Appearance.BorderColor = back == Color.White ? DividerColor : back;
-            btn.Appearance.Options.UseFont = true;
-            btn.Appearance.Options.UseBackColor = true;
-            btn.Appearance.Options.UseForeColor = true;
-            btn.Appearance.Options.UseBorderColor = true;
-            // Enforce fore color on all visual states so skin cannot override
-            btn.AppearanceHovered.ForeColor = fore;
-            btn.AppearanceHovered.BackColor = ControlPaint.Light(back, 0.15f);
-            btn.AppearanceHovered.Options.UseForeColor = true;
-            btn.AppearanceHovered.Options.UseBackColor = true;
-            btn.AppearancePressed.ForeColor = fore;
-            btn.AppearancePressed.BackColor = ControlPaint.Dark(back, 0.1f);
-            btn.AppearancePressed.Options.UseForeColor = true;
-            btn.AppearancePressed.Options.UseBackColor = true;
-        }
-
-        // Column 0: brand
-        var lblBrand = new LabelControl
-        {
-            Text = "Clovent POS",
-            Dock = DockStyle.Fill,
-            AutoSizeMode = LabelAutoSizeMode.Horizontal,
-            Padding = new Padding(16, 0, 8, 0)
-        };
-        lblBrand.Appearance.Font = new Font("Segoe UI", 12.5F, FontStyle.Bold);
-        lblBrand.Appearance.ForeColor = AccentColor;
-        lblBrand.Appearance.Options.UseFont = true;
-        lblBrand.Appearance.Options.UseForeColor = true;
-        lblBrand.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        lblBrand.Appearance.Options.UseTextOptions = true;
-        tlpHeaderNew.Controls.Add(lblBrand, 0, 0);
-        tlpHeaderNew.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-
-        // Column 1: Dining order starter
-        StyleHeaderAction(_newDiningButton, "+ Dining", Color.FromArgb(15, 23, 42), Color.White);
-        _newDiningButton.Click += NewDiningButton_Click;
-        tlpHeaderNew.Controls.Add(_newDiningButton, 1, 0);
-        tlpHeaderNew.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-
-        // Column 2: Take Away order starter
-        StyleHeaderAction(_newTakeAwayButton, "+ Take Away", Color.FromArgb(15, 23, 42), Color.White);
-        tlpHeaderNew.Controls.Add(_newTakeAwayButton, 2, 0);
-        tlpHeaderNew.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-
-        // Column 3: Delivery order starter
-        StyleHeaderAction(_newDeliveryButton, "+ Delivery", Color.FromArgb(15, 23, 42), Color.White);
-        _newDeliveryButton.Click += NewDeliveryButton_Click;
-        tlpHeaderNew.Controls.Add(_newDeliveryButton, 3, 0);
-        tlpHeaderNew.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-
-        // Column 4: global search
-        _productSearchEdit.Dock = DockStyle.Fill;
-        _productSearchEdit.Margin = new Padding(8, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(4, this), 8, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(4, this));
-        _productSearchEdit.Properties.NullValuePrompt = "Search menu, orders and more...";
-        _productSearchEdit.Properties.NullValuePromptShowForEmptyValue = true;
-        _productSearchEdit.Properties.NullText = "";
-        tlpHeaderNew.Controls.Add(_productSearchEdit, 4, 0);
-        tlpHeaderNew.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-
-        // Column 5: cashier identity
-        _cashierLabel.Dock = DockStyle.Fill;
-        _cashierLabel.AutoSizeMode = LabelAutoSizeMode.Horizontal;
-        _cashierLabel.Margin = new Padding(8, 0, 6, 0);
-        _cashierLabel.Appearance.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
-        _cashierLabel.Appearance.ForeColor = Color.FromArgb(71, 85, 105);
-        _cashierLabel.Appearance.Options.UseFont = true;
-        _cashierLabel.Appearance.Options.UseForeColor = true;
-        _cashierLabel.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
-        _cashierLabel.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _cashierLabel.Appearance.Options.UseTextOptions = true;
-        tlpHeaderNew.Controls.Add(_cashierLabel, 5, 0);
-        tlpHeaderNew.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-
-        // Column 6: compact order status badge
-        _orderStatusLabel.Dock = DockStyle.None;
-        _orderStatusLabel.Anchor = AnchorStyles.None;
-        _orderStatusLabel.AutoSizeMode = LabelAutoSizeMode.None;
-        _orderStatusLabel.Height = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(28, this);
-        _orderStatusLabel.Margin = new Padding(4, 0, 4, 0);
-        _orderStatusLabel.Padding = new Padding(10, 0, 10, 0);
-        _orderStatusLabel.Appearance.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
-        _orderStatusLabel.Appearance.ForeColor = AccentColor;
-        _orderStatusLabel.Appearance.Options.UseFont = true;
-        _orderStatusLabel.Appearance.Options.UseForeColor = true;
-        _orderStatusLabel.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        _orderStatusLabel.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _orderStatusLabel.Appearance.Options.UseTextOptions = true;
-        _orderStatusLabel.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple;
-        _orderStatusLabel.Appearance.BorderColor = Color.FromArgb(153, 246, 228);
-        _orderStatusLabel.Appearance.Options.UseBorderColor = true;
-        tlpHeaderNew.Controls.Add(_orderStatusLabel, 6, 0);
-        tlpHeaderNew.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-
-        // Column 7: Cancel Order button
-        _cancelOrderButton.Parent = null;
-        _cancelOrderButton.Text = "Cancel Order";
-        _cancelOrderButton.Dock = DockStyle.None;
-        _cancelOrderButton.Anchor = AnchorStyles.None;
-        _cancelOrderButton.AutoSize = false;
-        _cancelOrderButton.Height = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(28, this);
-        _cancelOrderButton.Width = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(96, this);
-        _cancelOrderButton.Margin = new Padding(2, 0, 6, 0);
-        _cancelOrderButton.Padding = new Padding(0);
-        _cancelOrderButton.Cursor = Cursors.Hand;
-        _cancelOrderButton.AllowFocus = false;
-        _cancelOrderButton.ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.HotFlat;
-        _cancelOrderButton.Appearance.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
-        _cancelOrderButton.Appearance.BackColor = Color.FromArgb(254, 242, 242);
-        _cancelOrderButton.Appearance.ForeColor = Color.FromArgb(220, 38, 38);
-        _cancelOrderButton.Appearance.BorderColor = Color.FromArgb(252, 165, 165);
-        _cancelOrderButton.Appearance.Options.UseFont = true;
-        _cancelOrderButton.Appearance.Options.UseBackColor = true;
-        _cancelOrderButton.Appearance.Options.UseForeColor = true;
-        _cancelOrderButton.Appearance.Options.UseBorderColor = true;
-        _cancelOrderButton.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        _cancelOrderButton.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _cancelOrderButton.Appearance.Options.UseTextOptions = true;
-        // Click is wired once in InitializeComponent (Designer); do NOT
-        // subscribe again here - a second subscription made one click fire
-        // CancelOrderButton_Click twice, showing the reason dialog twice.
-        tlpHeaderNew.Controls.Add(_cancelOrderButton, 7, 0);
-        tlpHeaderNew.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-
-        // Columns 8-11: History / More Actions / Operations / Logout
-        StyleHeaderAction(_paymentHistoryButton, "History", Color.White, Color.FromArgb(71, 85, 105));
-        StyleHeaderAction(_moreActionsButton, "More ▼", Color.White, Color.FromArgb(71, 85, 105));
-
-        StyleOperationsButton();
-
-        StyleHeaderAction(_logoutButton, "Logout", Color.White, Color.FromArgb(220, 38, 38));
-        _logoutButton.Visible = true;
-        _logoutButton.Margin = new Padding(4, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(4, this), Clovent.Desktop.Forms.Base.DesktopDpi.Scale(8, this), Clovent.Desktop.Forms.Base.DesktopDpi.Scale(4, this));
-        
-        tlpHeaderNew.Controls.Add(_paymentHistoryButton, 8, 0);
-        tlpHeaderNew.Controls.Add(_moreActionsButton, 9, 0);
-        tlpHeaderNew.Controls.Add(_operationsButton, 10, 0);
-        tlpHeaderNew.Controls.Add(_logoutButton, 11, 0);
-        tlpHeaderNew.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        tlpHeaderNew.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        tlpHeaderNew.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        tlpHeaderNew.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-
-        UpdateOrderModeButtonsVisualState();
-
-        var headerBorder = new Panel
-        {
-            Dock = DockStyle.Bottom,
-            Height = 1,
-            BackColor = DividerColor
-        };
-        pnlHeader.Controls.Add(tlpHeaderNew);
-        pnlHeader.Controls.Add(headerBorder);
-
-        // ==========================================
-        // 3. CENTER PANEL (pnlProducts)
-        // ==========================================
-        pnlProducts.Controls.Clear();
-        pnlProducts.Padding = new Padding(16, 10, 16, 8);
-        pnlProducts.Appearance.BackColor = PageBackColor;
-        pnlProducts.Appearance.Options.UseBackColor = true;
-
-        _tlpCenterRows = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 5,
-            Margin = new Padding(0),
-            BackColor = Color.Transparent
-        };
-        _tlpCenterRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        _tlpCenterRows.RowStyles.Add(new RowStyle(SizeType.Absolute, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(36, this)));            // Row 0: Foodies Menu heading + View Toggle
-        _tlpCenterRows.RowStyles.Add(new RowStyle(SizeType.Absolute, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(60, this)));            // Row 1: Category cards
-        _tlpCenterRows.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));                                                              // Row 2: Quick Orders collapsible strip
-        _tlpCenterRows.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));                                                             // Row 3: product viewport
-        _tlpCenterRows.RowStyles.Add(new RowStyle(SizeType.Absolute, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(40, this)));            // Row 4: pagination footer
-
-        // Hide pnlSearch (barcode quick-add)
-        pnlSearch.Visible = false;
-
-        // Row 0: Foodies Menu header + View Toggle
-        var pnlFoodiesMenuHeader = new Panel
-        {
-            Dock = DockStyle.Fill,
-            BackColor = Color.Transparent,
-            Margin = new Padding(0, 0, 0, 0)
-        };
-        _lblFoodiesMenuHeader = new LabelControl
-        {
-            Text = "Foodies Menu",
-            Dock = DockStyle.Fill,
-            AutoSizeMode = LabelAutoSizeMode.None
-        };
-        _lblFoodiesMenuHeader.Appearance.Font = new Font("Segoe UI", 11.5F, FontStyle.Bold);
-        _lblFoodiesMenuHeader.Appearance.ForeColor = Color.FromArgb(15, 23, 42);
-        _lblFoodiesMenuHeader.Appearance.Options.UseFont = true;
-        _lblFoodiesMenuHeader.Appearance.Options.UseForeColor = true;
-        _lblFoodiesMenuHeader.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _lblFoodiesMenuHeader.Appearance.Options.UseTextOptions = true;
-
-        if (_togglePanel is not null)
-        {
-            _togglePanel.Dock = DockStyle.Right;
-            _togglePanel.Margin = new Padding(0);
-            pnlFoodiesMenuHeader.Controls.Add(_togglePanel);
-        }
-        pnlFoodiesMenuHeader.Controls.Add(_lblFoodiesMenuHeader);
-        _tlpCenterRows.Controls.Add(pnlFoodiesMenuHeader, 0, 0);
-
-        // Row 1: category cards with scroll arrows
-        _categoriesScrollContainer = new Panel
-        {
-            Dock = DockStyle.Fill,
-            BackColor = Color.Transparent,
-            Margin = new Padding(0),
-            Padding = new Padding(0)
-        };
-        var tlpCategories = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 3,
-            RowCount = 1,
-            Margin = new Padding(0),
-            BackColor = Color.Transparent
-        };
-        tlpCategories.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 32));
-        tlpCategories.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        tlpCategories.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 32));
-        tlpCategories.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        SimpleButton ScrollArrow(string glyph, Padding margin)
-        {
-            var btn = new SimpleButton
-            {
-                Text = glyph,
-                Dock = DockStyle.Fill,
-                Margin = margin,
-                AllowFocus = false,
-                ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.HotFlat
-            };
-            btn.Appearance.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
-            btn.Appearance.ForeColor = AccentColor;
-            btn.Appearance.Options.UseFont = true;
-            btn.Appearance.Options.UseForeColor = true;
-            
-            btn.AppearanceDisabled.ForeColor = Color.FromArgb(148, 163, 184); // slate-400
-            btn.AppearanceDisabled.Options.UseForeColor = true;
-            return btn;
-        }
-
-        _btnCategoriesScrollLeft = ScrollArrow("\u2039", new Padding(0, 2, 0, 2));
-        _btnCategoriesScrollRight = ScrollArrow("\u203a", new Padding(0, 2, 0, 2));
-
-        var pnlCategoryButtonsWrapper = new Panel
-        {
-            Dock = DockStyle.Fill,
-            AutoScroll = false,
-            BackColor = Color.Transparent,
-            Margin = new Padding(0),
-            Padding = new Padding(0)
-        };
-        _categoryButtonsPanel = new FlowLayoutPanel
-        {
-            Dock = DockStyle.None,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            AutoScroll = true,
-            BackColor = Color.Transparent,
-            Margin = new Padding(0),
-            Padding = new Padding(2, 2, 2, 2)
-        };
-        pnlCategoryButtonsWrapper.Controls.Add(_categoryButtonsPanel);
-        pnlCategoryButtonsWrapper.Resize += (s, e) =>
-        {
-            _categoryButtonsPanel.Location = new Point(0, 0);
-            _categoryButtonsPanel.Width = pnlCategoryButtonsWrapper.Width;
-            _categoryButtonsPanel.Height = pnlCategoryButtonsWrapper.Height + Clovent.Desktop.Forms.Base.DesktopDpi.Scale(32, this); // push horizontal scrollbar below visible wrapper bounds
-        };
-
-        _btnCategoriesScrollLeft.Click += (s, e) =>
-        {
-            _categoryButtonsPanel.HorizontalScroll.Value = Math.Max(0, _categoryButtonsPanel.HorizontalScroll.Value - 150);
-            UpdateCategoryScrollButtons();
-        };
-        _btnCategoriesScrollRight.Click += (s, e) =>
-        {
-            _categoryButtonsPanel.HorizontalScroll.Value = Math.Min(_categoryButtonsPanel.HorizontalScroll.Maximum, _categoryButtonsPanel.HorizontalScroll.Value + 150);
-            UpdateCategoryScrollButtons();
-        };
-        _categoryButtonsPanel.Resize += (s, e) => UpdateCategoryScrollButtons();
-        tlpCategories.Controls.Add(_btnCategoriesScrollLeft, 0, 0);
-        tlpCategories.Controls.Add(pnlCategoryButtonsWrapper, 1, 0);
-        tlpCategories.Controls.Add(_btnCategoriesScrollRight, 2, 0);
-        _categoriesScrollContainer.Controls.Add(tlpCategories);
-        _tlpCenterRows.Controls.Add(_categoriesScrollContainer, 0, 1);
-
-        // Row 3: the product viewport (Row 2 is reserved for _quickOrdersStrip)
-        _productViewport.Dock = DockStyle.Fill;
-        _productViewport.Margin = new Padding(0);
-        
-        // Re-add the product controls that were detached during the safe control detachment phase
-        if (!_productViewport.Controls.Contains(_productTilesFlow))
-        {
-            _productViewport.Controls.Add(_productTilesFlow);
-        }
-        if (!_productViewport.Controls.Contains(_productListFlow))
-        {
-            _productViewport.Controls.Add(_productListFlow);
-        }
-        if (!_productViewport.Controls.Contains(_tilesEmptyLabel))
-        {
-            _productViewport.Controls.Add(_tilesEmptyLabel);
-        }
-        _tlpCenterRows.Controls.Add(_productViewport, 0, 3);
-
-        // Row 4: pagination footer
-        _paginationPanel.Margin = new Padding(0);
-        _tlpCenterRows.Controls.Add(_paginationPanel, 0, 4);
-
-        pnlProducts.Controls.Add(_tlpCenterRows);
-
-        // ==========================================
-        // 4. RIGHT PANEL (pnlCurrentOrder)
-        // ==========================================
-        pnlCurrentOrder.Controls.Clear();
-        pnlCurrentOrder.Padding = new Padding(12, 4, 12, 2);
-        pnlCurrentOrder.Appearance.BackColor = Color.White;
-        pnlCurrentOrder.Appearance.Options.UseBackColor = true;
-
-        var pnlCartHeader = new Panel
-        {
-            Dock = DockStyle.Fill,
-            BackColor = Color.Transparent
-        };
-        _lblCartTableNo = new LabelControl
-        {
-            Text = "Table No #00",
-            Dock = DockStyle.Left,
-            AutoSizeMode = LabelAutoSizeMode.None,
-            Width = 180
-        };
-        _lblCartTableNo.Appearance.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
-        _lblCartTableNo.Appearance.ForeColor = Color.FromArgb(15, 23, 42);
-        _lblCartTableNo.Appearance.Options.UseFont = true;
-        _lblCartTableNo.Appearance.Options.UseForeColor = true;
-        _lblCartTableNo.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _lblCartTableNo.Appearance.Options.UseTextOptions = true;
-
-        _lblCartOrderNo = new LabelControl
-        {
-            Text = "No active order",
-            Dock = DockStyle.Fill,
-            AutoSizeMode = LabelAutoSizeMode.None
-        };
-        _lblCartOrderNo.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
-        _lblCartOrderNo.Appearance.ForeColor = Color.FromArgb(100, 116, 139);
-        _lblCartOrderNo.Appearance.Options.UseFont = true;
-        _lblCartOrderNo.Appearance.Options.UseForeColor = true;
-        _lblCartOrderNo.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
-        _lblCartOrderNo.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _lblCartOrderNo.Appearance.Options.UseTextOptions = true;
-
-        pnlCartHeader.Controls.Add(_lblCartTableNo);
-        pnlCartHeader.Controls.Add(_lblCartOrderNo);
-
-        _lblOrderedItemsHeader = new LabelControl
-        {
-            Text = "Ordered Items",
-            Dock = DockStyle.Fill,
-            AutoSizeMode = LabelAutoSizeMode.None
-        };
-        _lblOrderedItemsHeader.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        _lblOrderedItemsHeader.Appearance.ForeColor = Color.FromArgb(71, 85, 105);
-        _lblOrderedItemsHeader.Appearance.Options.UseFont = true;
-        _lblOrderedItemsHeader.Appearance.Options.UseForeColor = true;
-        _lblOrderedItemsHeader.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _lblOrderedItemsHeader.Appearance.Options.UseTextOptions = true;
-
-        _pnlOrderedItemsContainer = new Panel
-        {
-            Dock = DockStyle.Fill,
-            BackColor = Color.FromArgb(248, 250, 252) // slate-50 background for empty space
-        };
-        _flowOrderedItems = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            AutoScroll = true,
-            BackColor = Color.White,
-            Padding = new Padding(0, 2, 0, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(4, this)),
-            AutoSize = false
-        };
-        _flowOrderedItems.Resize += (s, e) => SizeOrderedItemRows();
-        _pnlOrderedItemsContainer.Controls.Clear();
-        
-        // Line-editing strip (Horizontal TableLayoutPanel Toolbar)
-        pnlCartActions.Visible = true;
-        pnlCartActions.AutoSize = false;
-        pnlCartActions.Dock = DockStyle.Bottom; // Pinned to the bottom of the ordered items viewport container
-        pnlCartActions.Padding = new Padding(0);
-
-        pnlCartActions.Controls.Clear();
-        var tlpCartActions = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 7,
-            RowCount = 1,
-            Margin = new Padding(0),
-            Padding = new Padding(2, 2, 2, 2),
-            BackColor = Color.FromArgb(248, 250, 252) // slate-50 background
-        };
-        for (int i = 0; i < 7; i++)
-        {
-            tlpCartActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / 7F));
-        }
-        tlpCartActions.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        // Use clear, professional short text labels and descriptive tooltips
-        _decreaseQuantityButton.Text = "-";
-        _decreaseQuantityButton.ToolTip = "Decrease Quantity";
-        _increaseQuantityButton.Text = "+";
-        _increaseQuantityButton.ToolTip = "Increase Quantity";
-        _editQuantityButton.Text = "Qty";
-        _editQuantityButton.ToolTip = "Edit Quantity";
-        _editLineNotesButton.Text = "Notes";
-        _editLineNotesButton.ToolTip = "Add Notes";
-        _overridePriceButton.Text = "Price";
-        _overridePriceButton.ToolTip = "Override Price";
-        _voidLineButton.Text = "Void";
-        _voidLineButton.ToolTip = "Void Item";
-        _removeLineButton.Text = "Delete";
-        _removeLineButton.ToolTip = "Delete Item";
-
-        var actionBtns = new Control[] {
-            _decreaseQuantityButton,
-            _increaseQuantityButton,
-            _editQuantityButton,
-            _editLineNotesButton,
-            _overridePriceButton,
-            _voidLineButton,
-            _removeLineButton
-        };
-
-        for (int i = 0; i < actionBtns.Length; i++)
-        {
-            var btn = actionBtns[i];
-            btn.Parent = null; // Unparent first to prevent conflicts
-            btn.Dock = DockStyle.Fill;
-            btn.Margin = new Padding(2, 1, 2, 1);
-            btn.Padding = new Padding(0);
-            btn.MinimumSize = new Size(0, 0);
-            btn.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
-            if (btn is SimpleButton sb)
-            {
-                sb.ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.HotFlat;
-                sb.Appearance.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
-                sb.Appearance.BackColor = Color.White;
-                sb.Appearance.BorderColor = Color.FromArgb(203, 213, 225);
-                sb.Appearance.ForeColor = Color.FromArgb(51, 65, 85);
-                sb.Appearance.Options.UseFont = true;
-                sb.Appearance.Options.UseBackColor = true;
-                sb.Appearance.Options.UseBorderColor = true;
-                sb.Appearance.Options.UseForeColor = true;
-            }
-            tlpCartActions.Controls.Add(btn, i, 0);
-        }
-        pnlCartActions.Controls.Add(tlpCartActions);
-        pnlCartActions.Height = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(32, this);
-
-        // Add to parent container. WinForms docks children from highest index
-        // down to index 0. BuildEmbeddedSuggestionPanel() (called next) will bring
-        // _flowOrderedItems to index 0 so Fill docks LAST, after the Top-docked
-        // suggestion panel and Bottom-docked cart actions have reserved space.
-        _pnlOrderedItemsContainer.Controls.Add(pnlCartActions);     // Bottom
-        _pnlOrderedItemsContainer.Controls.Add(_flowOrderedItems);  // Fill (moved to index 0 later)
-        
-        _pnlOrderedItemsContainer.Resize += (s, e) =>
-        {
-            SizeOrderedItemRows();
-        };
-
-        _lineGrid.Visible = false;
-        _pnlOrderedItemsContainer.Controls.Add(_lineGrid);
-
-        foreach (Control control in flowCartActions.Controls)
-        {
-            if (control is SimpleButton btn)
-            {
-                btn.MinimumSize = new Size(0, 26);
-                btn.Padding = new Padding(8, 4, 8, 4);
-                btn.Height = 26;
-            }
-        }
-
-        // Payment Summary
-        pnlTotals.Controls.Clear();
-        pnlTotals.Dock = DockStyle.Fill;
-        pnlTotals.Height = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(68, this);
-        pnlTotals.Padding = new Padding(0, 2, 0, 2);
-        pnlTotals.BackColor = Color.White;
-
-        var tlpSummary = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 4,
-            RowCount = 4,
-            Margin = new Padding(0),
-            Padding = new Padding(0),
-            BackColor = Color.Transparent
-        };
-        tlpSummary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28F));  // Col 0: Subtotal/Tax/Total/Balance label
-        tlpSummary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22F));  // Col 1: Subtotal/Tax value
-        tlpSummary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28F));  // Col 2: Discount/ServiceCharge label
-        tlpSummary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22F));  // Col 3: Discount/ServiceCharge/Total/Balance value
-
-        tlpSummary.RowStyles.Add(new RowStyle(SizeType.Percent, 24F));  // Row 0: Subtotal / Discount
-        tlpSummary.RowStyles.Add(new RowStyle(SizeType.Percent, 24F));  // Row 1: Tax / Service Charge
-        tlpSummary.RowStyles.Add(new RowStyle(SizeType.Percent, 26F));  // Row 2: TOTAL PAYABLE | amount
-        tlpSummary.RowStyles.Add(new RowStyle(SizeType.Percent, 26F));  // Row 3: Balance Due | amount
-
-        // Draw separator line above Total Payable (Row 2)
-        tlpSummary.CellPaint += (s, e) =>
-        {
-            if (e.Row == 2)
-            {
-                using var pen = new Pen(Color.FromArgb(226, 232, 240), 1.5F); // slate-200 line
-                e.Graphics.DrawLine(pen, e.CellBounds.Left, e.CellBounds.Top, e.CellBounds.Right, e.CellBounds.Top);
-            }
-        };
-
-        LabelControl SummaryLabel(string labelText, bool isBold = false, int leftGap = 2)
-        {
-            var lbl = new LabelControl { Text = labelText, Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None, Margin = new Padding(0), Padding = new Padding(Clovent.Desktop.Forms.Base.DesktopDpi.Scale(leftGap, this), 0, 2, 0) };
-            lbl.Appearance.Font = new Font("Segoe UI", isBold ? 9.5F : 8.5F, isBold ? FontStyle.Bold : FontStyle.Regular);
-            lbl.Appearance.ForeColor = isBold ? Color.FromArgb(15, 23, 42) : Color.FromArgb(100, 116, 139);
-            lbl.Appearance.Options.UseFont = true;
-            lbl.Appearance.Options.UseForeColor = true;
-            lbl.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Near;
-            lbl.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-            lbl.Appearance.Options.UseTextOptions = true;
-            return lbl;
-        }
-
-        LabelControl SummaryValue(bool isBold = false, int rightGap = 8, Color? foreColor = null)
-        {
-            var lbl = new LabelControl { Text = "0.00", Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None, Margin = new Padding(0), Padding = new Padding(2, 0, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(rightGap, this), 0) };
-            lbl.Appearance.Font = new Font("Segoe UI", isBold ? 10F : 8.5F, isBold ? FontStyle.Bold : FontStyle.Regular);
-            lbl.Appearance.ForeColor = foreColor ?? (isBold ? Color.FromArgb(13, 148, 136) : Color.FromArgb(15, 23, 42));
-            lbl.Appearance.Options.UseFont = true;
-            lbl.Appearance.Options.UseForeColor = true;
-            lbl.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
-            lbl.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-            lbl.Appearance.Options.UseTextOptions = true;
-            return lbl;
-        }
-
-        _lblSummarySubtotal = SummaryValue();
-        _lblSummaryDiscount = SummaryValue();
-        _lblSummaryTax = SummaryValue();
-        _lblSummaryService = SummaryValue();
-        _lblSummaryTotalPayable = SummaryValue(isBold: true, foreColor: Color.FromArgb(13, 148, 136));
-
-        // Row 0
-        tlpSummary.Controls.Add(SummaryLabel("Subtotal"), 0, 0);
-        tlpSummary.Controls.Add(_lblSummarySubtotal, 1, 0);
-        tlpSummary.Controls.Add(SummaryLabel("Discount"), 2, 0);
-        tlpSummary.Controls.Add(_lblSummaryDiscount, 3, 0);
-
-        // Row 1
-        tlpSummary.Controls.Add(SummaryLabel("Tax"), 0, 1);
-        tlpSummary.Controls.Add(_lblSummaryTax, 1, 1);
-        tlpSummary.Controls.Add(SummaryLabel("Service Charge"), 2, 1);
-        tlpSummary.Controls.Add(_lblSummaryService, 3, 1);
-
-        // Row 2: TOTAL PAYABLE (left) and amount (right)
-        var lblTotalPayableText = SummaryLabel("TOTAL PAYABLE", isBold: true);
-        tlpSummary.Controls.Add(lblTotalPayableText, 0, 2);
-        tlpSummary.SetColumnSpan(lblTotalPayableText, 3);
-        tlpSummary.Controls.Add(_lblSummaryTotalPayable, 3, 2);
-
-        // Row 3: Balance Due (left) and amount (right)
-        var lblBalanceDueText = SummaryLabel("Balance Due", isBold: true);
-        lblBalanceDueText.Appearance.ForeColor = Color.FromArgb(71, 85, 105);
-        _paymentBalanceLabel.Dock = DockStyle.Fill;
-        _paymentBalanceLabel.AutoSizeMode = LabelAutoSizeMode.None;
-        _paymentBalanceLabel.Margin = new Padding(0);
-        _paymentBalanceLabel.Padding = new Padding(2, 0, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(8, this), 0);
-        _paymentBalanceLabel.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        _paymentBalanceLabel.Appearance.ForeColor = Color.FromArgb(30, 41, 59);
-        _paymentBalanceLabel.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
-        _paymentBalanceLabel.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _paymentBalanceLabel.Appearance.Options.UseFont = true;
-        _paymentBalanceLabel.Appearance.Options.UseForeColor = true;
-        _paymentBalanceLabel.Appearance.Options.UseTextOptions = true;
-
-        tlpSummary.Controls.Add(lblBalanceDueText, 0, 3);
-        tlpSummary.SetColumnSpan(lblBalanceDueText, 3);
-        tlpSummary.Controls.Add(_paymentBalanceLabel, 3, 3);
-
-        pnlTotals.Controls.Add(tlpSummary);
-
-        // Bottom actions in two clean, equal-height rows:
-        // Row 0: [ Hold ] [ Recall ]
-        // Row 1: [ Record Payment ] [ Split Payment ] [ Print Bill ] [ Place Order ]
-        var pnlRightBottomActions = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 2,
-            Margin = new Padding(0),
-            Padding = new Padding(0),
-            BackColor = Color.White
-        };
-        pnlRightBottomActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        pnlRightBottomActions.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
-        pnlRightBottomActions.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
-        int actionGap = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(1, this);
-
-        var pnlHoldRecallRow = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 3,
-            RowCount = 1,
-            Margin = new Padding(0, 0, 0, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(2, this)),
-            Padding = new Padding(0),
-            BackColor = Color.White
-        };
-        pnlHoldRecallRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));  // Hold
-        pnlHoldRecallRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));  // Recall
-        pnlHoldRecallRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34F));  // Clear
-        pnlHoldRecallRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        var pnlCheckoutRow = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 4,
-            RowCount = 1,
-            Margin = new Padding(0),
-            Padding = new Padding(0),
-            BackColor = Color.White
-        };
-        pnlCheckoutRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36F));  // Record Payment
-        pnlCheckoutRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 26F));  // Split Payment
-        pnlCheckoutRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 16F));  // Print Bill
-        pnlCheckoutRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22F));  // Place Order
-        pnlCheckoutRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        _holdButton.Parent = null;
-        _recallButton.Parent = null;
-        _clearButton.Parent = null;
-
-        _holdButton.Text = "Hold";
-        _holdButton.Dock = DockStyle.Fill;
-        _holdButton.Margin = new Padding(0, 0, actionGap, 0);
-        _holdButton.MinimumSize = new Size(0, 0);
-        _holdButton.Padding = new Padding(0);
-        _holdButton.Cursor = Cursors.Hand;
-        _holdButton.AllowFocus = false;
-        _holdButton.ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.HotFlat;
-        _holdButton.Appearance.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
-        _holdButton.Appearance.BackColor = Color.FromArgb(217, 119, 6); // Amber-600
-        _holdButton.Appearance.ForeColor = Color.White;
-        _holdButton.Appearance.BorderColor = Color.FromArgb(217, 119, 6);
-        _holdButton.Appearance.Options.UseFont = true;
-        _holdButton.Appearance.Options.UseBackColor = true;
-        _holdButton.Appearance.Options.UseForeColor = true;
-        _holdButton.Appearance.Options.UseBorderColor = true;
-        _holdButton.Appearance.TextOptions.Trimming = DevExpress.Utils.Trimming.None;
-        _holdButton.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        _holdButton.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _holdButton.Appearance.Options.UseTextOptions = true;
-
-        _recallButton.Text = "Recall";
-        _recallButton.Dock = DockStyle.Fill;
-        _recallButton.Margin = new Padding(actionGap, 0, actionGap, 0);
-        _recallButton.MinimumSize = new Size(0, 0);
-        _recallButton.Padding = new Padding(0);
-        _recallButton.Cursor = Cursors.Hand;
-        _recallButton.AllowFocus = false;
-        _recallButton.ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.HotFlat;
-        _recallButton.Appearance.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
-        _recallButton.Appearance.BackColor = Color.FromArgb(79, 70, 229); // Indigo-600
-        _recallButton.Appearance.ForeColor = Color.White;
-        _recallButton.Appearance.BorderColor = Color.FromArgb(79, 70, 229);
-        _recallButton.Appearance.Options.UseFont = true;
-        _recallButton.Appearance.Options.UseBackColor = true;
-        _recallButton.Appearance.Options.UseForeColor = true;
-        _recallButton.Appearance.Options.UseBorderColor = true;
-        _recallButton.Appearance.TextOptions.Trimming = DevExpress.Utils.Trimming.None;
-        _recallButton.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        _recallButton.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _recallButton.Appearance.Options.UseTextOptions = true;
-
-        _clearButton.Text = "Clear";
-        _clearButton.Dock = DockStyle.Fill;
-        _clearButton.Margin = new Padding(actionGap, 0, 0, 0);
-        _clearButton.MinimumSize = new Size(0, 0);
-        _clearButton.Padding = new Padding(0);
-        _clearButton.Cursor = Cursors.Hand;
-        _clearButton.AllowFocus = false;
-        _clearButton.ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.HotFlat;
-        _clearButton.Appearance.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
-        _clearButton.Appearance.BackColor = Color.White;
-        _clearButton.Appearance.ForeColor = Color.FromArgb(71, 85, 105); // Slate-600
-        _clearButton.Appearance.BorderColor = Color.FromArgb(203, 213, 225); // Slate-300
-        _clearButton.Appearance.Options.UseFont = true;
-        _clearButton.Appearance.Options.UseBackColor = true;
-        _clearButton.Appearance.Options.UseForeColor = true;
-        _clearButton.Appearance.Options.UseBorderColor = true;
-        _clearButton.Appearance.TextOptions.Trimming = DevExpress.Utils.Trimming.None;
-        _clearButton.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        _clearButton.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _clearButton.Appearance.Options.UseTextOptions = true;
-
-        _holdButton.Click -= HoldButton_Click;
-        _holdButton.Click += HoldButton_Click;
-        _recallButton.Click -= RecallButton_Click;
-        _recallButton.Click += RecallButton_Click;
-        _clearButton.Click -= ClearButton_Click;
-        _clearButton.Click += ClearButton_Click;
-
-        pnlHoldRecallRow.Controls.Add(_holdButton, 0, 0);
-        pnlHoldRecallRow.Controls.Add(_recallButton, 1, 0);
-        pnlHoldRecallRow.Controls.Add(_clearButton, 2, 0);
-
-        var btnPrint = new SimpleButton
-        {
-            Text = "Print Bill",
-            Dock = DockStyle.Fill,
-            Margin = new Padding(actionGap, 0, actionGap, 0),
-            Padding = new Padding(0),
-            Cursor = Cursors.Hand,
-            AllowFocus = false,
-            ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.HotFlat
-        };
-        btnPrint.Appearance.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
-        btnPrint.Appearance.BackColor = Color.White;
-        btnPrint.Appearance.ForeColor = Color.FromArgb(71, 85, 105);
-        btnPrint.Appearance.BorderColor = Color.FromArgb(203, 213, 225);
-        btnPrint.Appearance.Options.UseFont = true;
-        btnPrint.Appearance.Options.UseBackColor = true;
-        btnPrint.Appearance.Options.UseForeColor = true;
-        btnPrint.Appearance.Options.UseBorderColor = true;
-        btnPrint.Appearance.TextOptions.Trimming = DevExpress.Utils.Trimming.None;
-        btnPrint.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        btnPrint.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        btnPrint.Appearance.Options.UseTextOptions = true;
-        btnPrint.Click += PrintBillButton_Click;
-
-        var btnPlaceOrder = new SimpleButton
-        {
-            Text = "Place Order",
-            Dock = DockStyle.Fill,
-            Margin = new Padding(actionGap, 0, 0, 0),
-            Padding = new Padding(0),
-            Cursor = Cursors.Hand,
-            AllowFocus = false,
-            ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.HotFlat
-        };
-        btnPlaceOrder.Appearance.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
-        btnPlaceOrder.Appearance.BackColor = Color.FromArgb(13, 148, 136);
-        btnPlaceOrder.Appearance.ForeColor = Color.White;
-        btnPlaceOrder.Appearance.BorderColor = Color.FromArgb(13, 148, 136);
-        btnPlaceOrder.Appearance.Options.UseFont = true;
-        btnPlaceOrder.Appearance.Options.UseBackColor = true;
-        btnPlaceOrder.Appearance.Options.UseForeColor = true;
-        btnPlaceOrder.Appearance.Options.UseBorderColor = true;
-        btnPlaceOrder.Appearance.TextOptions.Trimming = DevExpress.Utils.Trimming.None;
-        btnPlaceOrder.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        btnPlaceOrder.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        btnPlaceOrder.Appearance.Options.UseTextOptions = true;
-
-        btnPlaceOrder.Click += async (s, e) => {
-            if (_currentOrder is null) return;
-            await EnsureOrderResumedIfHeldAsync();
-            var totals = await _mediator.Send(new GetOrderSummaryQuery(_currentOrder.OrderId));
-            if (totals.Balance > 0m)
-            {
-                ShowPaymentDialog();
-            }
-            else
-            {
-                await TryRunAsync(CompleteAsync, "complete this order");
-            }
-        };
-
-        // Record Payment / Split Payment join Print Bill / Place Order in the checkout action row
-        _recordButton.Parent = null;
-        _splitPaymentButton.Parent = null;
-
-        _recordButton.Dock = DockStyle.Fill;
-        _recordButton.Margin = new Padding(0, 0, actionGap, 0);
-        _recordButton.MinimumSize = new Size(0, 0);
-        _recordButton.Padding = new Padding(0);
-        _recordButton.Appearance.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
-        _recordButton.Appearance.Options.UseFont = true;
-        _recordButton.Appearance.TextOptions.Trimming = DevExpress.Utils.Trimming.None;
-        _recordButton.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        _recordButton.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _recordButton.Appearance.Options.UseTextOptions = true;
-
-        _splitPaymentButton.Dock = DockStyle.Fill;
-        _splitPaymentButton.Margin = new Padding(actionGap, 0, actionGap, 0);
-        _splitPaymentButton.MinimumSize = new Size(0, 0);
-        _splitPaymentButton.Padding = new Padding(0);
-        _splitPaymentButton.Appearance.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
-        _splitPaymentButton.Appearance.Options.UseFont = true;
-        _splitPaymentButton.Appearance.TextOptions.Trimming = DevExpress.Utils.Trimming.None;
-        _splitPaymentButton.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        _splitPaymentButton.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _splitPaymentButton.Appearance.Options.UseTextOptions = true;
-
-        pnlCheckoutRow.Controls.Add(_recordButton, 0, 0);
-        pnlCheckoutRow.Controls.Add(_splitPaymentButton, 1, 0);
-        pnlCheckoutRow.Controls.Add(btnPrint, 2, 0);
-        pnlCheckoutRow.Controls.Add(btnPlaceOrder, 3, 0);
-
-        pnlRightBottomActions.Controls.Add(pnlHoldRecallRow, 0, 0);
-        pnlRightBottomActions.Controls.Add(pnlCheckoutRow, 0, 1);
-
-
-        // Customer context row with dedicated bottom separator
-        int inputRowGap = DesktopDpi.Scale(DesktopStyle.ControlGap / 2, this);
-        int inputRowHeight = DesktopDpi.Scale(32, this) + 2 * inputRowGap;
-        int sepRowH = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(8, this);
-
-        pnlOrderContext.Dock = DockStyle.Fill;
-        pnlOrderContext.AutoSize = false;
-        pnlOrderContext.Margin = new Padding(0);
-        pnlOrderContext.Padding = new Padding(0);
-        pnlOrderContext.BackColor = Color.White;
-        pnlOrderContext.Paint += (s, e) =>
-        {
-            using var pen = new Pen(Color.FromArgb(203, 213, 225), 1F);
-            int y = pnlOrderContext.Height - 1;
-            e.Graphics.DrawLine(pen, 0, y, pnlOrderContext.Width, y);
-        };
-
-        tlpOrderContext.SuspendLayout();
-        tlpOrderContext.Controls.Clear();
-        tlpOrderContext.ColumnStyles.Clear();
-        tlpOrderContext.RowStyles.Clear();
-        tlpOrderContext.ColumnCount = 1;
-        tlpOrderContext.RowCount = 2;
-        tlpOrderContext.AutoSize = false;
-        tlpOrderContext.Dock = DockStyle.Fill;
-        tlpOrderContext.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        tlpOrderContext.RowStyles.Add(new RowStyle(SizeType.Absolute, inputRowHeight));
-        tlpOrderContext.RowStyles.Add(new RowStyle(SizeType.Absolute, sepRowH));
-
-        // Customer row: Percent column for picker + fixed-width column for "+ New"
-        _customerContainer.SuspendLayout();
-        _customerContainer.AutoSize = false;
-        _customerContainer.Dock = DockStyle.Fill;
-        _customerContainer.Margin = new Padding(0);
-        _customerContainer.Padding = new Padding(0, inputRowGap, 0, inputRowGap);
-        _customerContainer.ColumnStyles.Clear();
-        _customerContainer.RowStyles.Clear();
-        _customerContainer.ColumnCount = 2;
-        _customerContainer.RowCount = 1;
-        _customerContainer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        _customerContainer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(68, this)));
-        _customerContainer.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        _customerPicker.Dock = DockStyle.Fill;
-        _customerPicker.Margin = new Padding(0, 0, DesktopDpi.Scale(DesktopStyle.ControlGap, this), 0);
-        _customerPicker.Properties.AutoHeight = false;
-        _customerPicker.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple;
-        _customerPicker.Properties.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple;
-        _customerPicker.Properties.Appearance.BorderColor = Color.FromArgb(203, 213, 225);
-        _customerPicker.Properties.Appearance.Options.UseBorderColor = true;
-
-        // Configure popup view columns explicitly so DevExpress does not auto-populate CustomerId (GUID)
-        var popupView = _customerPicker.Properties.PopupView;
-        if (popupView != null)
-        {
-            popupView.Columns.Clear();
-
-            // Customer Code is hidden from visible columns
-            var colCode = popupView.Columns.AddField("CustomerCode");
-            colCode.Visible = false;
-
-            var colName = popupView.Columns.AddVisible("Name", "Name");
-            colName.Width = 240;
-            colName.MinWidth = 120;
-
-            var colPhone = popupView.Columns.AddVisible("Phone", "Phone");
-            colPhone.Width = 120;
-            colPhone.MinWidth = 90;
-
-            var colCreditAllowed = popupView.Columns.AddVisible("CreditAllowedDisplay", "Credit Allowed");
-            colCreditAllowed.Width = 100;
-            colCreditAllowed.MinWidth = 75;
-            colCreditAllowed.AppearanceHeader.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-            colCreditAllowed.AppearanceCell.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-
-            var colBalance = popupView.Columns.AddVisible("BalanceDisplay", "Balance");
-            colBalance.Width = 110;
-            colBalance.MinWidth = 80;
-            colBalance.AppearanceHeader.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
-            colBalance.AppearanceCell.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
-
-            if (popupView is DevExpress.XtraGrid.Views.Grid.GridView gv)
-            {
-                gv.OptionsView.ShowGroupPanel = false;
-                gv.OptionsView.ShowIndicator = false;
-            }
-        }
-
-        _customerPicker.Properties.DisplayMember = "Name";
-        _customerPicker.Properties.ValueMember = "CustomerId";
-        _customerPicker.Properties.NullText = "Select Customer...";
-        _customerPicker.CustomDisplayText += (s, e) =>
-        {
-            if (e.Value is Guid custId && _customerPicker.Properties.DataSource is List<CustomerPickerRow> rows)
-            {
-                var match = rows.FirstOrDefault(r => r.CustomerId == custId);
-                if (match != null)
-                {
-                    e.DisplayText = string.IsNullOrWhiteSpace(match.CustomerCode) || match.CustomerCode == "-"
-                        ? match.Name
-                        : $"[{match.CustomerCode}] {match.Name}";
-                }
-            }
-        };
-
-        _newCustomerButton.Dock = DockStyle.Fill;
-        _newCustomerButton.Margin = new Padding(0);
-        _newCustomerButton.Padding = new Padding(0);
-        _newCustomerButton.AutoSize = false;
-        _newCustomerButton.MinimumSize = new Size(0, 0);
-        _newCustomerButton.ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple;
-        _newCustomerButton.Appearance.BorderColor = Color.FromArgb(203, 213, 225);
-        _newCustomerButton.Appearance.Options.UseBorderColor = true;
-        _newCustomerButton.Appearance.BackColor = Color.White;
-        _newCustomerButton.Appearance.Options.UseBackColor = true;
-        _newCustomerButton.Appearance.ForeColor = Color.FromArgb(15, 23, 42);
-        _newCustomerButton.Appearance.Options.UseForeColor = true;
-        _newCustomerButton.Appearance.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
-        _newCustomerButton.Appearance.Options.UseFont = true;
-
-        _customerContainer.Controls.Add(_customerPicker, 0, 0);
-        _customerContainer.Controls.Add(_newCustomerButton, 1, 0);
-        _customerContainer.ResumeLayout(true);
-
-        _tablePicker.Visible = true;
-
-        // Dedicated 1px separator with explicit background color — clearly visible border
-        var customerSeparator = new Panel
-        {
-            Height = 1,
-            Dock = DockStyle.None,
-            Anchor = AnchorStyles.Left | AnchorStyles.Right,
-            Margin = new Padding(0, 3, 0, 4),
-            BackColor = Color.FromArgb(203, 213, 225) // slate-300
-        };
-
-        tlpOrderContext.Controls.Add(_customerContainer, 0, 0);
-        tlpOrderContext.Controls.Add(customerSeparator, 0, 1);
-        tlpOrderContext.ResumeLayout(true);
-
-        _lblCartTableNo.Parent = null;
-        _lblCartOrderNo.Parent = null;
-        _lblOrderedItemsHeader.Parent = null;
-
-        var pnlCartHeaderCombined = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 3,
-            RowCount = 1,
-            Margin = new Padding(0),
-            Padding = new Padding(0),
-            BackColor = Color.White
-        };
-        pnlCartHeaderCombined.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40F));
-        pnlCartHeaderCombined.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30F));
-        pnlCartHeaderCombined.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30F));
-        pnlCartHeaderCombined.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        _tablePicker.Dock = DockStyle.Fill;
-        _tablePicker.Margin = new Padding(0, 1, 4, 1);
-
-        _lblCartOrderNo.Dock = DockStyle.Fill;
-        _lblCartOrderNo.Margin = new Padding(0);
-        _lblCartOrderNo.AutoSizeMode = LabelAutoSizeMode.None;
-        _lblCartOrderNo.Appearance.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
-        _lblCartOrderNo.Appearance.ForeColor = Color.FromArgb(100, 116, 139);
-        _lblCartOrderNo.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        _lblCartOrderNo.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _lblCartOrderNo.Appearance.Options.UseFont = true;
-        _lblCartOrderNo.Appearance.Options.UseForeColor = true;
-        _lblCartOrderNo.Appearance.Options.UseTextOptions = true;
-
-        _lblOrderedItemsHeader.Dock = DockStyle.Fill;
-        _lblOrderedItemsHeader.Margin = new Padding(0);
-        _lblOrderedItemsHeader.AutoSizeMode = LabelAutoSizeMode.None;
-        _lblOrderedItemsHeader.Appearance.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        _lblOrderedItemsHeader.Appearance.ForeColor = Color.FromArgb(71, 85, 105);
-        _lblOrderedItemsHeader.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
-        _lblOrderedItemsHeader.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _lblOrderedItemsHeader.Appearance.Options.UseFont = true;
-        _lblOrderedItemsHeader.Appearance.Options.UseForeColor = true;
-        _lblOrderedItemsHeader.Appearance.Options.UseTextOptions = true;
-
-        pnlCartHeaderCombined.Controls.Add(_tablePicker, 0, 0);
-        pnlCartHeaderCombined.Controls.Add(_lblCartOrderNo, 1, 0);
-        pnlCartHeaderCombined.Controls.Add(_lblOrderedItemsHeader, 2, 0);
-
-        _methodsHeaderLabel.Parent = null;
-        _methodButtonsFlow.Parent = null;
-
-        _paymentMethodLookup = new LookUpEdit
-        {
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0)
-        };
-        _paymentMethodLookup.Properties.AutoHeight = false;
-        _paymentMethodLookup.Properties.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        _paymentMethodLookup.Properties.Appearance.ForeColor = Color.FromArgb(15, 23, 42);
-        _paymentMethodLookup.Properties.Appearance.Options.UseFont = true;
-        _paymentMethodLookup.Properties.Appearance.Options.UseForeColor = true;
-        _paymentMethodLookup.Properties.AppearanceDropDown.Font = new Font("Segoe UI", 9.5F);
-        _paymentMethodLookup.Properties.AppearanceDropDown.Options.UseFont = true;
-        _paymentMethodLookup.Properties.NullText = "Select Payment Method";
-        _paymentMethodLookup.Properties.ShowHeader = false;
-        _paymentMethodLookup.Properties.ShowFooter = false;
-
-        // Single-row payment selector: label on the LEFT, dropdown on the RIGHT
-        // of the SAME row. "Balance Due" lives in the totals block instead.
-        pnlPaymentMethods.AutoSize = false;
-        pnlPaymentMethods.Dock = DockStyle.Fill;
-        pnlPaymentMethods.Padding = new Padding(0);
-        pnlPaymentMethods.SuspendLayout();
-        pnlPaymentMethods.Controls.Clear();
-        pnlPaymentMethods.ColumnCount = 2;
-        pnlPaymentMethods.RowCount = 1;
-        pnlPaymentMethods.ColumnStyles.Clear();
-        pnlPaymentMethods.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        pnlPaymentMethods.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        pnlPaymentMethods.RowStyles.Clear();
-        pnlPaymentMethods.RowStyles.Add(new RowStyle(SizeType.Absolute, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(32, this)));
-
-        _methodsHeaderLabel.Text = "PAYMENT METHOD";
-        _methodsHeaderLabel.Dock = DockStyle.Fill;
-        _methodsHeaderLabel.AutoSizeMode = LabelAutoSizeMode.None;
-        _methodsHeaderLabel.Padding = new Padding(0, 0, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(8, this), 0);
-        _methodsHeaderLabel.Appearance.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
-        _methodsHeaderLabel.Appearance.ForeColor = Color.FromArgb(71, 85, 105);
-        _methodsHeaderLabel.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Near;
-        _methodsHeaderLabel.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _methodsHeaderLabel.Appearance.Options.UseFont = true;
-        _methodsHeaderLabel.Appearance.Options.UseForeColor = true;
-        _methodsHeaderLabel.Appearance.Options.UseTextOptions = true;
-
-        pnlPaymentMethods.Controls.Add(_methodsHeaderLabel, 0, 0);
-        pnlPaymentMethods.Controls.Add(_paymentMethodLookup, 1, 0);
-        pnlPaymentMethods.ResumeLayout(true);
-
-
-        // Single-row tender strip:
-        // AMOUNT TENDERED | 5,822.00 | [Exact] | CHANGE | 0.00
-        pnlAmountTendered.SuspendLayout();
-        pnlAmountTendered.Dock = DockStyle.Fill;
-        pnlAmountTendered.AutoSize = false;
-        pnlAmountTendered.Margin = new Padding(0);
-        pnlAmountTendered.Padding = new Padding(0, inputRowGap, 0, inputRowGap);
-        pnlAmountTendered.Controls.Clear();
-        pnlAmountTendered.ColumnStyles.Clear();
-        pnlAmountTendered.RowStyles.Clear();
-        pnlAmountTendered.ColumnCount = 5;
-        pnlAmountTendered.RowCount = 1;
-        pnlAmountTendered.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));                                                            // label
-        pnlAmountTendered.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60F));                                                        // amount edit
-        pnlAmountTendered.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(62, this)));     // Exact
-        pnlAmountTendered.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));                                                            // CHANGE label
-        pnlAmountTendered.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40F));                                                        // change value
-        pnlAmountTendered.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        _amountTitleLabel.Dock = DockStyle.None;
-        _amountTitleLabel.AutoSize = true;
-        _amountTitleLabel.Anchor = AnchorStyles.Left; // vertically centered in the row
-        _amountTitleLabel.Margin = new Padding(0, 0, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(6, this), 0);
-        _amountTitleLabel.Appearance.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
-        _amountTitleLabel.Appearance.ForeColor = Color.FromArgb(71, 85, 105);
-        _amountTitleLabel.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Near;
-        _amountTitleLabel.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _amountTitleLabel.Appearance.Options.UseFont = true;
-        _amountTitleLabel.Appearance.Options.UseForeColor = true;
-        _amountTitleLabel.Appearance.Options.UseTextOptions = true;
-
-        _changeTitleLabel.Dock = DockStyle.None;
-        _changeTitleLabel.AutoSize = true;
-        _changeTitleLabel.Anchor = AnchorStyles.Left; // vertically centered in the row
-        _changeTitleLabel.Margin = new Padding(0, 0, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(6, this), 0);
-        _changeTitleLabel.Appearance.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
-        _changeTitleLabel.Appearance.ForeColor = Color.FromArgb(71, 85, 105);
-        _changeTitleLabel.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Near;
-        _changeTitleLabel.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _changeTitleLabel.Appearance.Options.UseFont = true;
-        _changeTitleLabel.Appearance.Options.UseForeColor = true;
-        _changeTitleLabel.Appearance.Options.UseTextOptions = true;
-
-        _amountEdit.Dock = DockStyle.Fill;
-        _amountEdit.Margin = new Padding(0);
-        _amountEdit.Properties.AutoHeight = false;
-        _amountEdit.Properties.Appearance.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
-        _amountEdit.Properties.Appearance.ForeColor = Color.FromArgb(15, 23, 42);
-        _amountEdit.Properties.Appearance.Options.UseFont = true;
-        _amountEdit.Properties.Appearance.Options.UseForeColor = true;
-
-        _changeValueLabel.Dock = DockStyle.Fill;
-        _changeValueLabel.AutoSizeMode = LabelAutoSizeMode.None;
-        _changeValueLabel.Margin = new Padding(0);
-        _changeValueLabel.Padding = new Padding(0);
-        _changeValueLabel.Appearance.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
-        _changeValueLabel.Appearance.ForeColor = Color.FromArgb(13, 148, 136);
-        _changeValueLabel.Appearance.Options.UseFont = true;
-        _changeValueLabel.Appearance.Options.UseForeColor = true;
-        _changeValueLabel.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
-        _changeValueLabel.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        _changeValueLabel.Appearance.Options.UseTextOptions = true;
-
-        if (_exactAmountButton != null)
-        {
-            _exactAmountButton.Dock = DockStyle.Fill;
-            _exactAmountButton.Margin = new Padding(Clovent.Desktop.Forms.Base.DesktopDpi.Scale(4, this), 0, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(4, this), 0);
-            _exactAmountButton.Padding = new Padding(0);
-            _exactAmountButton.MinimumSize = new Size(0, 0);
-            _exactAmountButton.AutoSize = false;
-        }
-
-        pnlAmountTendered.Controls.Add(_amountTitleLabel, 0, 0);
-        pnlAmountTendered.Controls.Add(_amountEdit, 1, 0);
-        if (_exactAmountButton != null) pnlAmountTendered.Controls.Add(_exactAmountButton, 2, 0);
-        pnlAmountTendered.Controls.Add(_changeTitleLabel, 3, 0);
-        pnlAmountTendered.Controls.Add(_changeValueLabel, 4, 0);
-        pnlAmountTendered.ResumeLayout(true);
-
-        // Horizontal Cash Input Module: Keypad (Left, 3x5) + Quick Cash (Right, 2x3)
-        int keypadW = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(210, this);
-        int quickCashW = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(140, this);
-        int cashModuleH = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(112, this);
-
-        // 1. Numeric Keypad setup (Left: 3 columns, 5 rows)
-        pnlKeypad.SuspendLayout();
-        pnlKeypad.Dock = DockStyle.Fill;
-        pnlKeypad.Margin = new Padding(0, 0, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(4, this), 0);
-        pnlKeypad.Padding = new Padding(0);
-        pnlKeypad.ColumnCount = 3;
-        pnlKeypad.RowCount = 5;
-        pnlKeypad.ColumnStyles.Clear();
-        pnlKeypad.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34F));
-        pnlKeypad.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
-        pnlKeypad.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
-        pnlKeypad.RowStyles.Clear();
-        pnlKeypad.RowStyles.Add(new RowStyle(SizeType.Percent, 20F));
-        pnlKeypad.RowStyles.Add(new RowStyle(SizeType.Percent, 20F));
-        pnlKeypad.RowStyles.Add(new RowStyle(SizeType.Percent, 20F));
-        pnlKeypad.RowStyles.Add(new RowStyle(SizeType.Percent, 20F));
-        pnlKeypad.RowStyles.Add(new RowStyle(SizeType.Percent, 20F));
-
-        pnlKeypad.Controls.Clear();
-        pnlKeypad.Controls.Add(_keypad7Button, 0, 0);
-        pnlKeypad.Controls.Add(_keypad8Button, 1, 0);
-        pnlKeypad.Controls.Add(_keypad9Button, 2, 0);
-        pnlKeypad.Controls.Add(_keypad4Button, 0, 1);
-        pnlKeypad.Controls.Add(_keypad5Button, 1, 1);
-        pnlKeypad.Controls.Add(_keypad6Button, 2, 1);
-        pnlKeypad.Controls.Add(_keypad1Button, 0, 2);
-        pnlKeypad.Controls.Add(_keypad2Button, 1, 2);
-        pnlKeypad.Controls.Add(_keypad3Button, 2, 2);
-        pnlKeypad.Controls.Add(_keypadDecimalButton, 0, 3);
-        pnlKeypad.Controls.Add(_keypad0Button, 1, 3);
-        pnlKeypad.Controls.Add(_keypadBackspaceButton, 2, 3);
-        pnlKeypad.Controls.Add(_keypadClearButton, 0, 4);
-        pnlKeypad.SetColumnSpan(_keypadClearButton, 3);
-
-        var keypadButtons = new[]
-        {
-            _keypad7Button, _keypad8Button, _keypad9Button,
-            _keypad4Button, _keypad5Button, _keypad6Button,
-            _keypad1Button, _keypad2Button, _keypad3Button,
-            _keypadDecimalButton, _keypad0Button, _keypadBackspaceButton,
-            _keypadClearButton
-        };
-
-        foreach (var btn in keypadButtons)
-        {
-            if (btn != null)
-            {
-                btn.Dock = DockStyle.Fill;
-                btn.Margin = new Padding(1);
-                btn.Padding = new Padding(0);
-                btn.MinimumSize = new Size(0, 0);
-                btn.AutoSize = false;
-                btn.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-                btn.Appearance.BackColor = Color.FromArgb(241, 245, 249);
-                btn.Appearance.ForeColor = Color.FromArgb(15, 23, 42);
-                btn.Appearance.BorderColor = Color.FromArgb(203, 213, 225);
-                btn.Appearance.Options.UseFont = true;
-                btn.Appearance.Options.UseBackColor = true;
-                btn.Appearance.Options.UseForeColor = true;
-                btn.Appearance.Options.UseBorderColor = true;
-                btn.LookAndFeel.UseDefaultLookAndFeel = false;
-                btn.LookAndFeel.Style = DevExpress.LookAndFeel.LookAndFeelStyle.Flat;
-                if (btn.Text == "<-" || btn.Text == "?" || btn.Text == "\u232b")
-                {
-                    btn.Text = "⌫";
-                }
-            }
-        }
-        pnlKeypad.ResumeLayout(true);
-
-        // 2. Quick cash setup (Right: 2 columns, 3 rows)
-        pnlQuickCash.SuspendLayout();
-        pnlQuickCash.Dock = DockStyle.Fill;
-        pnlQuickCash.Margin = new Padding(Clovent.Desktop.Forms.Base.DesktopDpi.Scale(4, this), 0, 0, 0);
-        pnlQuickCash.Padding = new Padding(0);
-        pnlQuickCash.ColumnCount = 2;
-        pnlQuickCash.RowCount = 3;
-        pnlQuickCash.ColumnStyles.Clear();
-        pnlQuickCash.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-        pnlQuickCash.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-        pnlQuickCash.RowStyles.Clear();
-        pnlQuickCash.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33F));
-        pnlQuickCash.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33F));
-        pnlQuickCash.RowStyles.Add(new RowStyle(SizeType.Percent, 33.34F));
-
-        pnlQuickCash.Controls.Clear();
-        pnlQuickCash.Controls.Add(_quickCash100Button, 0, 0);
-        pnlQuickCash.Controls.Add(_quickCash200Button, 1, 0);
-        pnlQuickCash.Controls.Add(_quickCash500Button, 0, 1);
-        pnlQuickCash.Controls.Add(_quickCash1000Button, 1, 1);
-        pnlQuickCash.Controls.Add(_quickCash2000Button, 0, 2);
-        pnlQuickCash.Controls.Add(_quickCash5000Button, 1, 2);
-
-        var qcButtons = new[] { _quickCash100Button, _quickCash200Button, _quickCash500Button, _quickCash1000Button, _quickCash2000Button, _quickCash5000Button };
-        foreach (var btn in qcButtons)
-        {
-            if (btn != null)
-            {
-                btn.Dock = DockStyle.Fill;
-                btn.Margin = new Padding(1);
-                btn.Padding = new Padding(0);
-                btn.MinimumSize = new Size(0, 0);
-                btn.AutoSize = false;
-                btn.Appearance.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-                btn.Appearance.BackColor = Color.FromArgb(240, 253, 250);
-                btn.Appearance.ForeColor = Color.FromArgb(13, 148, 136);
-                btn.Appearance.BorderColor = Color.FromArgb(153, 246, 228);
-                btn.Appearance.Options.UseFont = true;
-                btn.Appearance.Options.UseBackColor = true;
-                btn.Appearance.Options.UseForeColor = true;
-                btn.Appearance.Options.UseBorderColor = true;
-                btn.LookAndFeel.UseDefaultLookAndFeel = false;
-                btn.LookAndFeel.Style = DevExpress.LookAndFeel.LookAndFeelStyle.Flat;
-            }
-        }
-        pnlQuickCash.ResumeLayout(true);
-
-        // 3. Combined Horizontal Cash Module (Keypad Left, Quick Cash Right)
-        var pnlCashModule = new TableLayoutPanel
-        {
-            ColumnCount = 2,
-            RowCount = 1,
-            Margin = new Padding(0),
-            Padding = new Padding(0),
-            BackColor = Color.White
-        };
-        pnlCashModule.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, keypadW));
-        pnlCashModule.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, quickCashW));
-        pnlCashModule.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        pnlCashModule.Controls.Add(pnlKeypad, 0, 0);
-        pnlCashModule.Controls.Add(pnlQuickCash, 1, 0);
-
-        int totalCashModuleW = keypadW + quickCashW;
-
-        // Centering wrapper: centers fixed-size child in row
-        Panel MakeCenteringWrapper(Control child, int childWidth, int childHeight)
-        {
-            var wrapper = new Panel
-            {
-                Dock = DockStyle.Fill,
-                Margin = new Padding(0),
-                Padding = new Padding(0),
-                BackColor = Color.White
-            };
-            child.Dock = DockStyle.None;
-            child.Anchor = AnchorStyles.None;
-            child.Size = new Size(childWidth, childHeight);
-            wrapper.Controls.Add(child);
-            wrapper.Resize += (_, _) =>
-            {
-                child.Location = new Point(
-                    Math.Max(0, (wrapper.ClientSize.Width - child.Width) / 2),
-                    Math.Max(0, (wrapper.ClientSize.Height - child.Height) / 2));
-            };
-            return wrapper;
-        }
-
-        var cashModuleWrapper = MakeCenteringWrapper(pnlCashModule, totalCashModuleW, cashModuleH);
-
-        // Reset bottom action button minimum sizes so they don't force overflow
-        if (_recordButton != null)
-        {
-            _recordButton.MinimumSize = new Size(0, 0);
-            _recordButton.Padding = new Padding(0);
-            _recordButton.AutoSize = false;
-        }
-        if (_splitPaymentButton != null)
-        {
-            _splitPaymentButton.MinimumSize = new Size(0, 0);
-            _splitPaymentButton.Padding = new Padding(0);
-            _splitPaymentButton.AutoSize = false;
-        }
-
-        _tlpRightRows = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 8,
-            Margin = new Padding(0),
-            BackColor = Color.White
-        };
-        _tlpRightRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-
-        int row0H = inputRowHeight + sepRowH + Clovent.Desktop.Forms.Base.DesktopDpi.Scale(2, this);
-        int row1H = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(28, this);
-        int row3H = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(60, this);
-        int row4H = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(32, this);
-        int row6H = cashModuleH + Clovent.Desktop.Forms.Base.DesktopDpi.Scale(2, this);
-        int row7H = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(66, this);
-
-        _tlpRightRows.RowStyles.Add(new RowStyle(SizeType.Absolute, row0H));  // Row 0: Customer context + separator
-        _tlpRightRows.RowStyles.Add(new RowStyle(SizeType.Absolute, row1H));  // Row 1: Cart header combined
-        _tlpRightRows.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));   // Row 2: Ordered Items viewport (flexible)
-        _tlpRightRows.RowStyles.Add(new RowStyle(SizeType.Absolute, row3H));  // Row 3: Payment Summary (60px)
-        _tlpRightRows.RowStyles.Add(new RowStyle(SizeType.Absolute, row4H));  // Row 4: Payment Method (32px)
-        _tlpRightRows.RowStyles.Add(new RowStyle(SizeType.Absolute, inputRowHeight)); // Row 5: Amount Tendered with vertical spacing
-        _tlpRightRows.RowStyles.Add(new RowStyle(SizeType.Absolute, row6H));  // Row 6: Keypad (Left) + Quick Cash (Right)
-        _tlpRightRows.RowStyles.Add(new RowStyle(SizeType.Absolute, row7H));  // Row 7: Hold/Recall (32px) + Record/Split/Print/Place Order (32px)
-
-        // Draw clean divider lines under sections to visually separate them
-        _tlpRightRows.CellPaint += (s, e) =>
-        {
-            if (e.Row == 0 || e.Row == 1 || e.Row == 2 || e.Row == 3 || e.Row == 4 || e.Row == 5)
-            {
-                using var pen = new Pen(Color.FromArgb(203, 213, 225), 1F); // slate-300 line for clear separation
-                e.Graphics.DrawLine(pen, e.CellBounds.Left, e.CellBounds.Bottom - 1, e.CellBounds.Right, e.CellBounds.Bottom - 1);
-            }
-        };
-
-        void AddRightRow(Control control, int row, Padding? margin = null)
-        {
-            control.Dock = DockStyle.Fill;
-            control.Margin = margin ?? new Padding(0);
-            _tlpRightRows.Controls.Add(control, 0, row);
-        }
-
-        AddRightRow(pnlOrderContext, 0);
-        AddRightRow(pnlCartHeaderCombined, 1);
-        AddRightRow(_pnlOrderedItemsContainer, 2);
-        AddRightRow(pnlTotals, 3);
-        AddRightRow(pnlPaymentMethods, 4);
-        AddRightRow(pnlAmountTendered, 5);
-        AddRightRow(cashModuleWrapper, 6);   // Combined Keypad Left + Quick Cash Right
-        AddRightRow(pnlRightBottomActions, 7, new Padding(0, 0, 0, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(2, this)));
-
-        pnlCurrentOrder.Controls.Add(_tlpRightRows);
-
-        // ==========================================
-        // 5. MAIN CONTAINER ASSEMBLY (Add to tlpBody)
-        // ==========================================
-        _sidebarPanel.Dock = DockStyle.Fill;
-        pnlProducts.Dock = DockStyle.Fill;
-        pnlCurrentOrder.Dock = DockStyle.Fill;
-
-        _tlpBody.Controls.Add(_sidebarPanel, 0, 0);
-        _tlpBody.Controls.Add(pnlProducts, 1, 0);
-        _tlpBody.Controls.Add(pnlCurrentOrder, 2, 0);
-
-        SetDoubleBuffered(this);
-        SetDoubleBuffered(tlpMain);
-        SetDoubleBuffered(_tlpBody);
-        SetDoubleBuffered(_sidebarPanel);
-        SetDoubleBuffered(_sidebarOrdersFlow);
-        SetDoubleBuffered(pnlProducts);
-        SetDoubleBuffered(_tlpCenterRows);
-        SetDoubleBuffered(_productViewport);
-        SetDoubleBuffered(_productTilesFlow);
-        SetDoubleBuffered(_productListFlow);
-        SetDoubleBuffered(_categoriesScrollContainer);
-        SetDoubleBuffered(_paginationPanel);
-        SetDoubleBuffered(pnlCurrentOrder);
-        SetDoubleBuffered(_tlpRightRows);
-        SetDoubleBuffered(_flowOrderedItems);
-
-        StylePaymentControls();
-        ApplyActiveOrdersState();
-
-        tlpMain.ResumeLayout(true);
-        this.ResumeLayout(true);
-    }
-
-    private static void SetDoubleBuffered(Control? control)
-    {
-        if (control == null) return;
-        typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
-            ?.SetValue(control, true, null);
-    }
 
     private void ApplyActiveOrdersState()
     {
@@ -2498,7 +509,6 @@ public sealed partial class RestaurantPosForm : XtraForm
         _categoryButtonsPanel?.SuspendLayout();
         _productTilesFlow?.SuspendLayout();
         _productListFlow?.SuspendLayout();
-        _flowOrderedItems?.SuspendLayout();
 
         if (_sidebarAnimationTimer == null)
         {
@@ -2521,9 +531,7 @@ public sealed partial class RestaurantPosForm : XtraForm
                     _categoryButtonsPanel?.ResumeLayout(true);
                     _productTilesFlow?.ResumeLayout(true);
                     _productListFlow?.ResumeLayout(true);
-                    _flowOrderedItems?.ResumeLayout(true);
                     UpdateCategoryScrollButtons();
-                    SizeOrderedItemRows();
                     SizeSidebarOrderCards();
                     ApplyProductFilter();
                 }
@@ -2586,238 +594,11 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
 
         // The payment panel lives inline at the bottom of the right
-        // column (see RestructureLayout) - there is no dialog to pop up
+        // column - there is no dialog to pop up
         // anymore. Direct the cashier to it and preset the tender amount
         // to the balance, exactly as the old dialog's Load handler did.
         _ = LoadPaymentAsync();
         _amountEdit.Focus();
-    }
-
-    private Color GetCartRowBg(int rowIndex, bool isFocused)
-    {
-        if (isFocused) return Color.FromArgb(204, 251, 241); // teal-100 highlight for selected row
-        return (rowIndex % 2 == 1) ? Color.FromArgb(241, 245, 249) : Color.White; // slate-100 / white alternating stripes
-    }
-
-    private void UpdateCartSelectionHighlights()
-    {
-        if (_flowOrderedItems == null) return;
-        var focusedLineId = _lineGridView.GetFocusedRow() is OrderLineRow r ? r.OrderLineId : Guid.Empty;
-        var rows = _flowOrderedItems.Controls.OfType<TableLayoutPanel>().Where(t => t.Tag is Guid).ToList();
-        for (int i = 0; i < rows.Count; i++)
-        {
-            var row = rows[i];
-            var isFocused = (row.Tag as Guid?) == focusedLineId;
-            row.BackColor = GetCartRowBg(i, isFocused);
-        }
-    }
-
-    private void RenderOrderedItemsList(IReadOnlyList<OrderLineDto> lines)
-    {
-        if (InvokeRequired)
-        {
-            Invoke(() => RenderOrderedItemsList(lines));
-            return;
-        }
-
-        if (_flowOrderedItems is null) return;
-
-        if (_lblOrderedItemsHeader is not null)
-        {
-            _lblOrderedItemsHeader.Text = lines.Count == 0
-                ? "Ordered Items 00"
-                : $"Ordered Items   {lines.Count:D2}";
-        }
-
-        var focusedLineId = _lineGridView.GetFocusedRow() is OrderLineRow r ? r.OrderLineId : Guid.Empty;
-
-        var existingRows = _flowOrderedItems.Controls.OfType<TableLayoutPanel>().Where(t => t.Tag is Guid).ToList();
-        var existingIds = existingRows.Select(t => (Guid)(t.Tag ?? Guid.Empty)).ToList();
-        var newIds = lines.Select(l => l.OrderLineId).ToList();
-
-        if (existingIds.SequenceEqual(newIds))
-        {
-            for (int i = 0; i < lines.Count; i++)
-            {
-                var line = lines[i];
-                var row = existingRows[i];
-                var isFocused = line.OrderLineId == focusedLineId;
-                row.BackColor = GetCartRowBg(i, isFocused);
-
-                if (row.Controls.Count >= 3)
-                {
-                    if (row.Controls[0] is LabelControl lblQty)
-                    {
-                        lblQty.Text = $"{line.Quantity:N0}x";
-                    }
-                    if (row.Controls[2] is LabelControl lblPrice)
-                    {
-                        lblPrice.Text = CurrencyDisplay.FormatPlain(line.LineTotal);
-                    }
-                }
-            }
-            return;
-        }
-
-        _flowOrderedItems.SuspendLayout();
-        _flowOrderedItems.Controls.Clear();
-
-        for (int i = 0; i < lines.Count; i++)
-        {
-            _flowOrderedItems.Controls.Add(BuildOrderedItemRow(lines[i], i));
-        }
-
-        _flowOrderedItems.ResumeLayout(true);
-        _flowOrderedItems.PerformLayout();
-
-        SizeOrderedItemRows();
-    }
-
-    private Control BuildOrderedItemRow(OrderLineDto line, int rowIndex)
-    {
-        var isFocused = _lineGridView.GetFocusedRow() is OrderLineRow r && r.OrderLineId == line.OrderLineId;
-        int rowWidth = Math.Max(_flowOrderedItems.ClientSize.Width - _flowOrderedItems.Padding.Horizontal - 2, 260);
-        var row = new TableLayoutPanel
-        {
-            Tag = line.OrderLineId,
-            ColumnCount = 4,
-            RowCount = 1,
-            Width = rowWidth,
-            Height = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(36, this),
-            AutoSize = false,
-            Margin = new Padding(0),
-            Padding = new Padding(4, 2, 4, 2),
-            BackColor = GetCartRowBg(rowIndex, isFocused)
-        };
-
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(36, this))); // Qty
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));                                                // Name (Fill)
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(68, this))); // Price
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(32, this))); // Delete
-
-        row.CellPaint += (s, e) =>
-        {
-            using var pen = new Pen(Color.FromArgb(241, 245, 249), 1F); // slate-100 line
-            e.Graphics.DrawLine(pen, e.CellBounds.Left, e.CellBounds.Bottom - 1, e.CellBounds.Right, e.CellBounds.Bottom - 1);
-        };
-
-        var variantId = line.ProductVariantId;
-        _variantsById.TryGetValue(variantId, out var v);
-        var productName = v is not null ? _productNamesById.GetValueOrDefault(v.ProductId, v.Name) : "(unknown)";
-        
-        var lblQty = new LabelControl
-        {
-            Text = $"{line.Quantity:N0}x",
-            Dock = DockStyle.Fill,
-            AutoSizeMode = LabelAutoSizeMode.None,
-            Margin = new Padding(0)
-        };
-        lblQty.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblQty.Appearance.ForeColor = Color.FromArgb(13, 148, 136);
-        lblQty.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        lblQty.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        lblQty.Appearance.Options.UseFont = true;
-        lblQty.Appearance.Options.UseForeColor = true;
-        lblQty.Appearance.Options.UseTextOptions = true;
-
-        var namePanel = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 1,
-            Padding = new Padding(2, 2, 2, 2),
-            Margin = new Padding(0),
-            BackColor = Color.Transparent
-        };
-        namePanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        namePanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        var cleanPortion = v is not null ? GetVariantPosLabel(v, productName) : string.Empty;
-        var showPortion = (string.IsNullOrEmpty(cleanPortion)
-            || cleanPortion.Equals("Regular", StringComparison.OrdinalIgnoreCase)
-            || cleanPortion.Equals(productName, StringComparison.OrdinalIgnoreCase)) ? "" : cleanPortion;
-        // Variant ("Half"/"Full") is part of the SAME primary name line.
-        var lblProdName = new LabelControl
-        {
-            Text = string.IsNullOrEmpty(showPortion) ? productName : $"{productName} - {showPortion}",
-            Dock = DockStyle.Fill,
-            AutoSizeMode = LabelAutoSizeMode.None,
-            Margin = new Padding(0)
-        };
-        lblProdName.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        lblProdName.Appearance.ForeColor = Color.FromArgb(15, 23, 42);
-        lblProdName.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        lblProdName.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Near;
-        lblProdName.Appearance.TextOptions.Trimming = DevExpress.Utils.Trimming.EllipsisCharacter;
-        lblProdName.Appearance.Options.UseFont = true;
-        lblProdName.Appearance.Options.UseForeColor = true;
-        lblProdName.Appearance.Options.UseTextOptions = true;
-
-        namePanel.Controls.Add(lblProdName, 0, 0);
-
-        var lblPrice = new LabelControl
-        {
-            Text = CurrencyDisplay.FormatPlain(line.LineTotal),
-            Dock = DockStyle.Fill,
-            AutoSizeMode = LabelAutoSizeMode.None,
-            Margin = new Padding(0)
-        };
-        lblPrice.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        lblPrice.Appearance.ForeColor = Color.FromArgb(15, 23, 42);
-        lblPrice.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
-        lblPrice.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        lblPrice.Appearance.Options.UseFont = true;
-        lblPrice.Appearance.Options.UseForeColor = true;
-        lblPrice.Appearance.Options.UseTextOptions = true;
-
-        void SelectThisLine()
-        {
-            for (int i = 0; i < _lineGridView.RowCount; i++)
-            {
-                if (_lineGridView.GetRow(i) is OrderLineRow r && r.OrderLineId == line.OrderLineId)
-                {
-                    _lineGridView.FocusedRowHandle = i;
-                    break;
-                }
-            }
-            UpdateCartSelectionHighlights();
-        }
-
-        var btnDelete = new SimpleButton
-        {
-            Text = "✕",
-            Dock = DockStyle.Fill,
-            Cursor = Cursors.Hand,
-            AllowFocus = false,
-            ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder,
-            Margin = new Padding(0)
-        };
-        btnDelete.Appearance.Font = new Font("Segoe UI Semibold", 10F, FontStyle.Bold);
-        btnDelete.Appearance.ForeColor = Color.FromArgb(239, 68, 68);
-        btnDelete.Appearance.Options.UseFont = true;
-        btnDelete.Appearance.Options.UseForeColor = true;
-        btnDelete.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        btnDelete.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        btnDelete.Appearance.Options.UseTextOptions = true;
-        
-        btnDelete.Click += async (s, e) =>
-        {
-            SelectThisLine();
-            await TryRunAsync(RemoveLineAsync, "remove this line");
-        };
-
-        row.Controls.Add(lblQty, 0, 0);
-        row.Controls.Add(namePanel, 1, 0);
-        row.Controls.Add(lblPrice, 2, 0);
-        row.Controls.Add(btnDelete, 3, 0);
-
-        row.Click += (s, e) => SelectThisLine();
-        lblQty.Click += (s, e) => SelectThisLine();
-        namePanel.Click += (s, e) => SelectThisLine();
-        lblProdName.Click += (s, e) => SelectThisLine();
-        lblPrice.Click += (s, e) => SelectThisLine();
-
-        return row;
     }
 
     /// <summary>
@@ -3136,19 +917,6 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
     }
 
-    private void SizeOrderedItemRows()
-    {
-        if (_flowOrderedItems is null || _flowOrderedItems.Controls.Count == 0) return;
-
-        int width = Math.Max(_flowOrderedItems.ClientSize.Width - _flowOrderedItems.Padding.Horizontal - 2, 260);
-        foreach (Control control in _flowOrderedItems.Controls)
-        {
-            if (control is Control row && row.Width != width)
-            {
-                row.Width = width;
-            }
-        }
-    }
 
     private static string RelativeAge(DateTimeOffset createdUtc)
     {
@@ -3215,7 +983,7 @@ public sealed partial class RestaurantPosForm : XtraForm
     private void SetViewMode(string mode)
     {
         _viewMode = mode;
-        Clovent.Desktop.Forms.Base.PosSettingsStore.SaveViewMode(mode);
+        PosSettingsStore.SaveViewMode(mode);
 
         _btnGridView.Appearance.BackColor = mode == "Grid" ? Color.FromArgb(13, 148, 136) : Color.FromArgb(241, 245, 249);
         _btnGridView.Appearance.ForeColor = mode == "Grid" ? Color.White : Color.FromArgb(71, 85, 105);
@@ -3240,9 +1008,12 @@ public sealed partial class RestaurantPosForm : XtraForm
         int end = Math.Min(currentPage * _pageSize, totalProducts);
         _lblPageInfo.Text = $"Showing {start}–{end} of {totalProducts} items";
 
-        _pnlPageButtons.SuspendLayout();
-        _pnlPageButtons.Controls.Clear();
-        _pnlPageButtons.ColumnStyles.Clear();
+        _pageNumbers.SuspendLayout();
+        foreach (Control pageButton in _pageNumbers.Controls.Cast<Control>().ToArray())
+        {
+            pageButton.Dispose();
+        }
+        _pageNumbers.ColumnStyles.Clear();
 
         var btns = new List<Control>();
 
@@ -3253,7 +1024,6 @@ public sealed partial class RestaurantPosForm : XtraForm
         _btnPrevPage.Appearance.Options.UseBackColor = true;
         _btnPrevPage.Appearance.Options.UseForeColor = true;
         _btnPrevPage.Appearance.Options.UseBorderColor = true;
-        btns.Add(_btnPrevPage);
 
         // Calculate sliding window for page buttons
         int startPage = Math.Max(1, currentPage - 2);
@@ -3304,35 +1074,16 @@ public sealed partial class RestaurantPosForm : XtraForm
         _btnNextPage.Appearance.Options.UseForeColor = true;
         _btnNextPage.Appearance.Options.UseBorderColor = true;
         
-        _btnPrevPage.Text = "‹ Previous";
-        _btnPrevPage.AutoSize = false;
-        _btnPrevPage.Dock = DockStyle.Fill;
-
-        _btnNextPage.Text = "Next ›";
-        _btnNextPage.AutoSize = false;
-        _btnNextPage.Dock = DockStyle.Fill;
-
-        btns.Add(_btnNextPage);
-
-        _pnlPageButtons.ColumnCount = btns.Count;
+        _pageNumbers.ColumnCount = btns.Count;
         for (int i = 0; i < btns.Count; i++)
         {
-            if (btns[i] == _btnPrevPage || btns[i] == _btnNextPage)
-            {
-                _pnlPageButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(90, this)));
-            }
-            else if (btns[i] is SimpleButton)
-            {
-                _pnlPageButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(36, this)));
-            }
-            else
-            {
-                _pnlPageButtons.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            }
-            _pnlPageButtons.Controls.Add(btns[i], i, 0);
+            _pageNumbers.ColumnStyles.Add(btns[i] is SimpleButton
+                ? new ColumnStyle(SizeType.Absolute, DesktopDpi.Scale(36, this))
+                : new ColumnStyle(SizeType.AutoSize));
+            _pageNumbers.Controls.Add(btns[i], i, 0);
         }
 
-        _pnlPageButtons.ResumeLayout();
+        _pageNumbers.ResumeLayout(true);
     }
 
     private SimpleButton CreatePageNumButton(int pageNum, bool isCurrent)
@@ -3377,8 +1128,13 @@ public sealed partial class RestaurantPosForm : XtraForm
         ApplyProductFilter();
     }
 
+    private bool _managedResourcesReleased;
+
     private void DisposeManagedResources()
     {
+        if (_managedResourcesReleased) return;
+        _managedResourcesReleased = true;
+
         // Null under the parameterless (designer) constructor, which leaves
         // every injected dependency unset - the rest of this method already
         // null-guards for that, and this line did not, so disposing a
@@ -3389,9 +1145,10 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
 
         AppearanceManager.Changed -= AppearanceManager_Changed;
-        _scope?.Dispose();
-        _gate?.Dispose();
-        _orderMutationLock?.Dispose();
+        if (_continuityCoordinator is not null)
+        {
+            _continuityCoordinator.StateChanged -= ContinuityStateChanged;
+        }
 
         // Smart features: stop timers, cancel in-flight queries.
         // Cancel is guarded: a suggestion/search continuation that is still
@@ -3399,8 +1156,12 @@ public sealed partial class RestaurantPosForm : XtraForm
         // from Dispose would take down the whole test host.
         _orderHealthTimer?.Stop();
         _orderHealthTimer?.Dispose();
+        _sidebarAnimationTimer?.Dispose();
         CancelAndDisposeQuietly(ref _suggestionCts);
         CancelAndDisposeQuietly(ref _universalSearchCts);
+        _menuLifetime.Cancel();
+        _menuLifetime.Dispose();
+        _ = ReleasePosScopeAsync();
         _searchDropdown?.Dispose();
 
         foreach (var image in _tileImagesByProductId.Values)
@@ -3409,6 +1170,19 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
 
         _operationsMenu?.Dispose();
+    }
+
+    private async Task ReleasePosScopeAsync()
+    {
+        try
+        {
+            await _gate.DrainAsync().ConfigureAwait(false);
+            _scope?.Dispose();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _logger?.LogError(ex, "Failed to release the Restaurant POS scope.");
+        }
     }
 
     /// <summary>
@@ -3450,7 +1224,13 @@ public sealed partial class RestaurantPosForm : XtraForm
         {
             _initializationTask = LoadAsync();
             await _initializationTask;
+            if (IsDisposed || Disposing) return;
             await CheckAndPromptCrashRecoveryAsync();
+            if (IsDisposed || Disposing) return;
+        }
+        catch (OperationCanceledException) when (IsDisposed || Disposing)
+        {
+            return;
         }
         catch (Exception ex)
         {
@@ -3602,6 +1382,7 @@ public sealed partial class RestaurantPosForm : XtraForm
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        ScaleLayoutMetrics(DeviceDpi);
         _logger?.LogInformation("POS_FORM_HANDLE_CREATED: Thread={ThreadId}, Handle={Handle}", Environment.CurrentManagedThreadId, Handle);
     }
 
@@ -3671,21 +1452,69 @@ public sealed partial class RestaurantPosForm : XtraForm
         AppearanceManager.Apply(this, "Restaurant", nameof(RestaurantPosForm));
     }
 
-    private async void MenuItemsChangeNotifier_Changed(object? sender, EventArgs e)
-    {
-        if (IsDisposed || !IsHandleCreated)
+    private bool _menuRefreshPending;
+    private bool _menuRefreshRunning;
+
+    private void MenuItemsChangeNotifier_Changed(object? sender, EventArgs e) =>
+        _ = DispatchPosNotificationAsync(RefreshMenuAfterNotificationAsync);
+
+    private void ContinuityStateChanged(object? sender, EventArgs e) =>
+        _ = DispatchPosNotificationAsync(async () =>
         {
-            return;
-        }
+            UpdateOrderStatusBadge();
+            if (_continuityCoordinator?.IsContinuityModeActive == false)
+            {
+                XtraMessageBox.Show(this,
+                    "AUTHORITATIVE DATABASE RESTORED\n\nPrimary database connectivity has been verified. All emergency continuity transactions have been synchronized, and the counter has returned to Normal Mode.",
+                    "Connectivity Restored - Normal Mode", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                await RefreshMenuAfterNotificationAsync();
+            }
+        });
+
+    private async Task DispatchPosNotificationAsync(Func<Task> action)
+    {
+        if (!IsHandleCreated || IsDisposed || Disposing) return;
 
         try
         {
-            await ReloadMenuItemsAsync();
-            await ReloadQuickOrderTemplatesAsync();
+            await InvokeAsync(async (CancellationToken _) =>
+            {
+                if (!IsDisposed && !Disposing) await action();
+            });
+        }
+        catch (OperationCanceledException) when (IsDisposed || Disposing || !IsHandleCreated)
+        {
+        }
+        catch (InvalidOperationException) when (IsDisposed || Disposing || !IsHandleCreated)
+        {
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            _logger.LogError(ex, "Restaurant POS failed to refresh menu items after a change notification.");
+            _logger.LogError(ex, "Restaurant POS failed to process a change notification.");
+        }
+    }
+
+    private async Task RefreshMenuAfterNotificationAsync()
+    {
+        _menuRefreshPending = true;
+        if (_menuRefreshRunning) return;
+
+        _menuRefreshRunning = true;
+        try
+        {
+            if (_initializationTask is { IsCompleted: false } initialization) await initialization;
+
+            while (_menuRefreshPending && !IsDisposed && !Disposing)
+            {
+                _menuRefreshPending = false;
+                await ReloadMenuItemsAsync();
+                if (IsDisposed || Disposing) return;
+                await ReloadQuickOrderTemplatesAsync();
+            }
+        }
+        finally
+        {
+            _menuRefreshRunning = false;
         }
     }
 
@@ -3819,23 +1648,20 @@ public sealed partial class RestaurantPosForm : XtraForm
             })
             : _currentOrderType;
 
-        void ApplyButtonVisual(SimpleButton btn, bool isSelected, string text)
+        void ApplyButtonVisual(SimpleButton btn, bool isSelected)
         {
-            btn.Text = text;
             btn.Appearance.BackColor = isSelected ? selectedBack : normalBack;
             btn.Appearance.ForeColor = isSelected ? selectedFore : normalFore;
-            btn.Appearance.Font = new Font("Segoe UI", 9F, isSelected ? FontStyle.Bold : FontStyle.Regular);
             btn.Appearance.BorderColor = isSelected ? Color.FromArgb(15, 118, 110) : Color.FromArgb(203, 213, 225);
-            btn.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple;
             btn.Appearance.Options.UseBackColor = true;
             btn.Appearance.Options.UseForeColor = true;
             btn.Appearance.Options.UseFont = true;
             btn.Appearance.Options.UseBorderColor = true;
         }
 
-        ApplyButtonVisual(_newDiningButton, effectiveType == OrderType.DineIn, "+ Dining");
-        ApplyButtonVisual(_newTakeAwayButton, effectiveType == OrderType.TakeAway, "+ Take Away");
-        ApplyButtonVisual(_newDeliveryButton, effectiveType == OrderType.Delivery, "+ Delivery");
+        ApplyButtonVisual(_newDiningButton, effectiveType == OrderType.DineIn);
+        ApplyButtonVisual(_newTakeAwayButton, effectiveType == OrderType.TakeAway);
+        ApplyButtonVisual(_newDeliveryButton, effectiveType == OrderType.Delivery);
     }
 
     private async void HoldButton_Click(object? sender, EventArgs e) => await TryRunAsync(HoldOrderAsync, "hold this order");
@@ -3973,8 +1799,8 @@ public sealed partial class RestaurantPosForm : XtraForm
         await _orderMutationLock.WaitAsync();
         try
         {
-            await AddProductToCurrentOrderCoreAsync(variantId, quantity, expectedUnitPrice);
-            await RefreshOrderAsync();
+            var line = await AddProductToCurrentOrderCoreAsync(variantId, quantity, expectedUnitPrice);
+            await RefreshCartAsync(line);
         }
         finally
         {
@@ -4103,6 +1929,7 @@ public sealed partial class RestaurantPosForm : XtraForm
     /// any other way already leaves it.
     /// </summary>
     /// <remarks>
+    /// The navigator handles standard installations. The following applies only to the standalone fallback.
     /// Unlike <see cref="Forms.Shell.MainForm"/> (a DI singleton
     /// <c>Application.Run</c> is only ever called on once, per that type's
     /// own doc comment), <see cref="RestaurantPosForm"/> can itself be the
@@ -4138,6 +1965,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             // Best-effort, same reasoning as every other activity-log call in this class (see LogActivityAsync).
         }
 
+        SetActiveShift(null);
         _currentSession.SignOut();
         Hide();
 
@@ -4152,6 +1980,17 @@ public sealed partial class RestaurantPosForm : XtraForm
         switch (selectedModuleKey)
         {
             case "pos":
+                // Keep the original modal sign-in lifecycle, then run the full POS
+                // entry gate. The navigator replaces the outgoing cashier's form.
+                if (_applicationModeNavigator is not null)
+                {
+                    using var entry = _scope.ServiceProvider.CreateScope();
+                    var gate = entry.ServiceProvider.GetRequiredService<Clovent.Desktop.Restaurant.Services.IPosEntryGateCoordinator>();
+                    _closeInitiator = PosCloseInitiator.SessionSignOut;
+                    if (!await gate.EnsureShiftAndOpenPosAsync(this))
+                        _applicationModeNavigator.ExitApplication("PosEntryCancelled");
+                    return;
+                }
                 // Same cashier-facing window, new session - reload every
                 // permission/cashier-label/order-list value as the newly
                 // signed-in user rather than tearing down and recreating
@@ -4295,12 +2134,14 @@ public sealed partial class RestaurantPosForm : XtraForm
         _lineGridColumnQuantity.ColumnEdit = quantityEditor;
 
         var warehouses = await _mediator.Send(new ListAllWarehousesQuery());
+        if (IsDisposed || Disposing) return;
         _warehousePicker.LoadItems([.. warehouses.Select(w => (w.WarehouseId, w.Name))]);
         _warehousePicker.Visible = warehouses.Count > 1;
         _logger.LogInformation("POS_INIT_03: Warehouses loaded ({Count}).", warehouses.Count);
 
         // Once per screen, before the first RefreshOrderAsync below needs them.
         await UpdatePermissionsAsync();
+        if (IsDisposed || Disposing) return;
         ApplySmartFeaturePermissions();
         _logger.LogInformation("POS_INIT_04: Permissions and smart features updated. CanAccessBackOffice={CanAccessBackOffice}", _canAccessBackOffice);
 
@@ -4325,6 +2166,9 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task ReloadMenuItemsAsync()
     {
+        if (_managedResourcesReleased || IsDisposed || Disposing) return;
+        var reloadVersion = ++_menuReloadVersion;
+        var cancellationToken = _menuLifetime.Token;
         if (_continuityCoordinator?.IsContinuityModeActive == true)
         {
             LoadMenuFromOperationalCache();
@@ -4333,50 +2177,52 @@ public sealed partial class RestaurantPosForm : XtraForm
 
         try
         {
-            var variants = await _mediator.Send(new ListProductVariantsQuery());
-            _variantsById.Clear();
-            foreach (var variant in variants)
-            {
-                _variantsById[variant.ProductVariantId] = variant;
-            }
-            _activeVariants = [.. variants.Where(v => ProductSaleAvailability.CanSell(v.Status, v.ProductStatus, v.IsAvailable)).OrderBy(v => v.SortOrder).ThenBy(v => v.Name)];
+            var variants = await _mediator.Send(new ListProductVariantsQuery(), cancellationToken);
+            var products = await _mediator.Send(new ListProductsQuery(), cancellationToken);
+            var sellingPrices = await _mediator.Send(new ListActiveProductPricesByTypeQuery(PriceType.Selling), cancellationToken);
+            var categories = await _mediator.Send(new ListProductCategoriesQuery(), cancellationToken);
+            if (IsDisposed || Disposing || reloadVersion != _menuReloadVersion) return;
 
-            var products = await _mediator.Send(new ListProductsQuery());
-            _productNamesById.Clear();
-            foreach (var product in products)
-            {
-                _productNamesById[product.ProductId] = product.Name;
-            }
-
-            _sellingPricesByVariantId.Clear();
-            foreach (var image in _tileImagesByProductId.Values)
-            {
-                image.Dispose();
-            }
-            _tileImagesByProductId.Clear();
-
-            var sellingPrices = await _mediator.Send(new ListActiveProductPricesByTypeQuery(PriceType.Selling));
+            var activeVariants = variants
+                .Where(v => ProductSaleAvailability.CanSell(v.Status, v.ProductStatus, v.IsAvailable))
+                .OrderBy(v => v.SortOrder).ThenBy(v => v.Name).ToList();
             var newestSellingPriceByVariantId = sellingPrices
                 .GroupBy(p => p.ProductVariantId)
                 .ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.EffectiveFromUtc).First().Amount);
 
-            foreach (var variant in _activeVariants)
+            var productIds = activeVariants.Select(v => v.ProductId).Distinct().ToArray();
+            Dictionary<Guid, Image> photos = RushMode.AllowTileImages
+                ? await Task.Run(() => LoadMenuPhotos(productIds, cancellationToken), cancellationToken)
+                : [];
+            if (IsDisposed || Disposing || reloadVersion != _menuReloadVersion)
             {
-                _sellingPricesByVariantId[variant.ProductVariantId] = newestSellingPriceByVariantId.GetValueOrDefault(variant.ProductVariantId, 0m);
-
-                // Rush mode skips tile image loading entirely (presentation only).
-                if (RushMode.AllowTileImages
-                    && !_tileImagesByProductId.ContainsKey(variant.ProductId)
-                    && MenuItemImageStore.Load(variant.ProductId) is { } image)
-                {
-                    _tileImagesByProductId[variant.ProductId] = image;
-                }
+                foreach (var photo in photos.Values) photo.Dispose();
+                return;
             }
 
-            var categories = await _mediator.Send(new ListProductCategoriesQuery());
+            _variantsById.Clear();
+            foreach (var variant in variants) _variantsById[variant.ProductVariantId] = variant;
+            _activeVariants = activeVariants;
+            _productNamesById.Clear();
+            foreach (var product in products) _productNamesById[product.ProductId] = product.Name;
+            _sellingPricesByVariantId.Clear();
+            foreach (var variant in activeVariants)
+            {
+                _sellingPricesByVariantId[variant.ProductVariantId] = newestSellingPriceByVariantId.GetValueOrDefault(variant.ProductVariantId, 0m);
+            }
+
+            var previousPhotos = _tileImagesByProductId;
+            _tileImagesByProductId = photos;
             _loadedCategories = [.. categories.Where(c => c.Status == "Active")];
-            BuildCategoryButtons();
-            ApplyProductFilter();
+            try
+            {
+                BuildCategoryButtons();
+                ApplyProductFilter();
+            }
+            finally
+            {
+                foreach (var photo in previousPhotos.Values) photo.Dispose();
+            }
 
             // Background operational cache refresh while online
             if (_continuityCoordinator != null)
@@ -4403,12 +2249,30 @@ public sealed partial class RestaurantPosForm : XtraForm
                 if (_continuityCoordinator.ActiveCache != null)
                 {
                     _continuityCoordinator.EnterContinuityMode($"Database unreachable during menu loading: {ex.Message}");
-                    LoadMenuFromOperationalCache();
+                    if (!IsDisposed && !Disposing) LoadMenuFromOperationalCache();
                     return;
                 }
             }
             throw;
         }
+    }
+
+    private Dictionary<Guid, Image> LoadMenuPhotos(Guid[] productIds, CancellationToken cancellationToken)
+    {
+        var photos = new Dictionary<Guid, Image>();
+        foreach (var id in productIds)
+        {
+            if (cancellationToken.IsCancellationRequested) break;
+            try
+            {
+                if (MenuItemImageStore.Load(id) is { } photo) photos.Add(id, photo);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                _logger.LogWarning(ex, "Unable to load menu photo for product {ProductId}.", id);
+            }
+        }
+        return photos;
     }
 
     private void LoadMenuFromOperationalCache()
@@ -4715,14 +2579,13 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private void RestaurantPosForm_Resize(object? sender, EventArgs e)
     {
-        if (_tlpBody == null || _tlpRightRows == null || _productViewport == null) return;
-        ApplyColumnWidths();
+        if (_rightPanelWidth <= 0 || _tlpBody == null) return;
         if (_tlpBody.ColumnStyles.Count >= 3)
         {
-            bool isSmallScreen = this.ClientSize.Width > 0 && this.ClientSize.Width <= 1100;
-            int rightWidth = isSmallScreen 
-                ? Clovent.Desktop.Forms.Base.DesktopDpi.Scale(380, this) 
-                : Clovent.Desktop.Forms.Base.DesktopDpi.Scale(410, this);
+            bool isSmallScreen = ClientSize.Width > 0 && ClientSize.Width <= DesktopDpi.Scale(1100, this);
+            float rightWidth = isSmallScreen
+                ? Math.Max(0, _rightPanelWidth - DesktopDpi.Scale(30, this))
+                : _rightPanelWidth;
             _tlpBody.ColumnStyles[2].Width = rightWidth;
 
             if (_activeOrdersExpanded)
@@ -4734,7 +2597,6 @@ public sealed partial class RestaurantPosForm : XtraForm
             }
         }
         SizeSidebarOrderCards();
-        SizeOrderedItemRows();
         if (_variantsById != null && _variantsById.Count > 0 && _productTilesFlow != null && _lblPageInfo != null)
         {
             ApplyProductFilter();
@@ -4743,7 +2605,7 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private int CalculateResponsiveColumns()
     {
-        int storedCols = Clovent.Desktop.Forms.Base.PosSettingsStore.LoadItemsPerRow();
+        int storedCols = PosSettingsStore.LoadItemsPerRow();
         int centerW = _productViewport?.ClientSize.Width ?? (_productTilesFlow?.ClientSize.Width ?? 0);
         int minCardW = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(125, this);
         int responsiveMax = centerW > 0 ? Math.Max(2, centerW / minCardW) : 4;
@@ -5415,8 +3277,6 @@ public sealed partial class RestaurantPosForm : XtraForm
     }
 
 
-
-
     private void WireTileClick(Control control, Guid variantId)
     {
         control.Cursor = Cursors.Hand;
@@ -5447,6 +3307,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         try
         {
             var tables = await _mediator.Send(new ListAllTablesQuery());
+            if (IsDisposed || Disposing) return;
             _tablePicker.LoadItems([.. tables.Select(t => (t.TableId, $"{t.Code} ({t.OccupancyStatus})"))]);
             if (_currentOrder != null && _currentOrder.OrderType == "TakeAway")
             {
@@ -6465,9 +4326,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             if (_currentOrder is null)
             {
                 _currentOrderLines = [];
-                _lineGrid.DataSource = null;
-                RenderOrderedItemsList([]);
-                if (_lblCartTableNo is not null) _lblCartTableNo.Text = "No Table selected";
+                BindCartRows(null, [], null);
                 _tablePicker.SelectId(null);
                 _tablePicker.Enabled = true;
                 if (_lblCartOrderNo is not null) _lblCartOrderNo.Text = "No active order";
@@ -6516,16 +4375,8 @@ public sealed partial class RestaurantPosForm : XtraForm
             _currentTotals = totals;
             _balance = grandTotal;
 
-            _lineGrid.DataSource = rows;
-            RestoreFocusedLine(focusedLineId, rows);
-            RenderOrderedItemsList(lines);
+            BindCartRows(_currentOrder.OrderId, rows, focusedLineId);
 
-            if (_lblCartTableNo is not null)
-            {
-                _lblCartTableNo.Text = _currentOrder.OrderType == "TakeAway"
-                    ? "Take Away"
-                    : _tablePicker.Text;
-            }
 
             if (_lblCartOrderNo is not null)
             {
@@ -6552,9 +4403,13 @@ public sealed partial class RestaurantPosForm : XtraForm
         if (InvokeRequired) Invoke(ApplyOfflineOrderUi); else ApplyOfflineOrderUi();
     }
 
-    private async Task RefreshOrderAsync()
+    private Task RefreshOrderAsync() => RefreshCartAsync(null);
+
+    private async Task RefreshCartAsync(OrderLineDto? changedLine)
     {
-        var focusedLineId = _lineGridView.GetFocusedRow() is OrderLineRow focused ? focused.OrderLineId : (Guid?)null;
+        if (IsDisposed || Disposing) return;
+        var orderId = _currentOrder?.OrderId;
+        var focusedLineId = changedLine?.OrderId == orderId ? changedLine?.OrderLineId : null;
 
         _isRefreshingOrder = true;
         try
@@ -6566,15 +4421,14 @@ public sealed partial class RestaurantPosForm : XtraForm
             }
 
             await BindOrderPaymentAsync(_currentOrder?.OrderId, _currentSession.DisplayName ?? "Unknown");
+            if (IsDisposed || Disposing) return;
 
             if (_currentOrder is null)
             {
                 void ApplyEmptyOrderUi()
                 {
                     _currentOrderLines = [];
-                    _lineGrid.DataSource = null;
-                    RenderOrderedItemsList([]);
-                    if (_lblCartTableNo is not null) _lblCartTableNo.Text = "No Table selected";
+                    BindCartRows(null, [], null);
                     if (_tablePicker.SelectedId == null)
                     {
                         _tablePicker.SelectId(null);
@@ -6599,13 +4453,16 @@ public sealed partial class RestaurantPosForm : XtraForm
                 return;
             }
 
-            _currentOrder = await _mediator.Send(new GetOrderByIdQuery(_currentOrder.OrderId));
+            var refreshedOrder = await _mediator.Send(new GetOrderByIdQuery(_currentOrder.OrderId));
+            if (_currentOrder?.OrderId != orderId) return;
+            _currentOrder = refreshedOrder;
 
             var isEditable = _currentOrder.Status is "Open" or "Held";
 
             if (_currentOrder.CustomerId is { } custId)
             {
                 var customer = await _mediator.Send(new GetCustomerByIdQuery(custId));
+                if (IsDisposed || Disposing) return;
                 void ApplyCustomerDetails()
                 {
                     _customerPicker.Enabled = isEditable;
@@ -6641,10 +4498,9 @@ public sealed partial class RestaurantPosForm : XtraForm
                 if (InvokeRequired) Invoke(ApplyWalkInCustomer); else ApplyWalkInCustomer();
             }
 
-            var lines = (await _mediator.Send(new ListOrderLinesByOrderQuery(_currentOrder.OrderId)))
-                .Where(l => !l.IsVoided)
-                .ToList();
-            _currentOrderLines = lines;
+            var lines = OrderedCartLines(refreshedOrder,
+                await _mediator.Send(new ListOrderLinesByOrderQuery(refreshedOrder.OrderId)));
+            if (_currentOrder?.OrderId != orderId) return;
             var rows = lines.Select(l => new OrderLineRow(
                 l.OrderLineId,
                 ResolveVariantSku(l.ProductVariantId),
@@ -6658,24 +4514,15 @@ public sealed partial class RestaurantPosForm : XtraForm
 
             var tables = await _mediator.Send(new ListAllTablesQuery());
             var tableCodes = tables.ToDictionary(t => t.TableId, t => t.Code);
-            var totals = await _mediator.Send(new GetOrderSummaryQuery(_currentOrder.OrderId));
+            var totals = await _mediator.Send(new GetOrderSummaryQuery(refreshedOrder.OrderId));
 
+            if (IsDisposed || Disposing) return;
             void ApplyActiveOrderUi()
             {
-                _lineGrid.DataSource = rows;
-                RestoreFocusedLine(focusedLineId, rows);
-                RenderOrderedItemsList(lines);
+                if (_currentOrder?.OrderId != refreshedOrder.OrderId) return;
+                _currentOrderLines = lines;
+                BindCartRows(refreshedOrder.OrderId, rows, focusedLineId);
 
-                if (_lblCartTableNo is not null)
-                {
-                    _lblCartTableNo.Text = _currentOrder.OrderType == "Delivery"
-                        ? "Delivery"
-                        : _currentOrder.OrderType == "TakeAway"
-                            ? "Take Away"
-                            : tableCodes.TryGetValue(_currentOrder.TableId ?? Guid.Empty, out var code)
-                                ? $"Table No #{code}"
-                                : "Dine In";
-                }
                 if (_currentOrder.OrderType == "TakeAway" || _currentOrder.OrderType == "Delivery")
                 {
                     _tablePicker.SelectId(null);
@@ -6721,25 +4568,47 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
     }
 
-    /// <summary>
-    /// Re-focuses the row whose <see cref="OrderLineRow.OrderLineId"/> matches
-    /// the line that was focused before a cart rebind. Matching is by identity,
-    /// not row index, because the refresh may reorder rows. If the line no
-    /// longer exists (removed/voided), the grid keeps its default behavior.
-    /// </summary>
-    private void RestoreFocusedLine(Guid? orderLineId, List<OrderLineRow> rows)
+    // Repository enumeration has no order. Use the persisted ID list only to
+    // break timestamp ties, since removing a line can free a slot in the order's set.
+    internal static List<OrderLineDto> OrderedCartLines(OrderDto order, IEnumerable<OrderLineDto> lines)
     {
-        if (orderLineId is null)
+        var sequence = order.OrderLineIds.Select((id, index) => (id, index))
+            .ToDictionary(pair => pair.id, pair => pair.index);
+        return lines.Where(line => !line.IsVoided)
+            .OrderBy(line => line.CreatedAtUtc)
+            .ThenBy(line => sequence.GetValueOrDefault(line.OrderLineId, int.MaxValue))
+            .ThenBy(line => line.OrderLineId)
+            .ToList();
+    }
+
+    private Guid? _boundCartId;
+
+    private void BindCartRows(Guid? orderId, List<OrderLineRow> rows, Guid? changedId)
+    {
+        var view = _lineGridView;
+        var sameOrder = orderId != null && _boundCartId == orderId;
+        var previous = sameOrder ? view.GetFocusedRow() as OrderLineRow : null;
+        var previousIndex = previous == null ? -1 : view.GetDataSourceRowIndex(view.FocusedRowHandle);
+        var target = changedId ?? previous?.OrderLineId;
+        _boundCartId = orderId;
+        view.OptionsCustomization.AllowSort = false;
+        view.ClearSorting();
+        _lineGrid.DataSource = orderId == null ? null : rows;
+        view.ClearSelection();
+        if (rows.Count == 0)
         {
+            view.FocusedRowHandle = DevExpress.XtraGrid.GridControl.InvalidRowHandle;
             return;
         }
 
-        var index = rows.FindIndex(r => r.OrderLineId == orderLineId);
-        if (index >= 0)
-        {
-            _lineGridView.FocusedRowHandle = index;
-            _lineGridView.SelectRow(index);
-        }
+        var index = rows.FindIndex(row => row.OrderLineId == target);
+        if (index < 0)
+            index = previousIndex >= 0 ? Math.Min(previousIndex, rows.Count - 1) : rows.Count - 1;
+
+        var handle = view.GetRowHandle(index);
+        view.FocusedRowHandle = handle;
+        view.SelectRow(handle);
+        view.MakeRowVisible(handle);
     }
 
     private void SetTotals(OrderTotals? totals)
@@ -7024,7 +4893,7 @@ public sealed partial class RestaurantPosForm : XtraForm
 
         if (_operationsButton != null)
         {
-            StyleOperationsButton();
+            DesktopIcons.Apply(_operationsButton, DesktopIcons.Operations);
             _operationsButton.Visible = _operationsMenu.Items.Count > 0;
         }
     }
@@ -7411,76 +5280,7 @@ public sealed partial class RestaurantPosForm : XtraForm
     /// Styles the Operations command button with CBOS signature teal prominence,
     /// matching the exact SimpleButton pattern used by More Actions.
     /// </summary>
-    private void StyleOperationsButton()
-    {
-        if (_operationsButton == null) return;
 
-        // Distinctive CBOS Primary Teal styling (#0D9488, Teal 600)
-        var tealBg = Color.FromArgb(13, 148, 136);
-        var tealHover = Color.FromArgb(15, 118, 110);   // #0F766E, Teal 700
-        var tealPressed = Color.FromArgb(17, 94, 89);   // #115E59, Teal 800
-
-        _operationsButton.Text = "Operations ▼";
-        _operationsButton.ToolTip = "Additional POS operations";
-        _operationsButton.Dock = DockStyle.Fill;
-        _operationsButton.AutoSize = true;
-        _operationsButton.Cursor = Cursors.Hand;
-        _operationsButton.AllowFocus = false;
-
-        // Border and LookAndFeel matching More Actions SimpleButton
-        _operationsButton.ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
-        _operationsButton.LookAndFeel.UseDefaultLookAndFeel = false;
-        _operationsButton.LookAndFeel.Style = DevExpress.LookAndFeel.LookAndFeelStyle.Flat;
-
-        // Typography and Normal State
-        var btnFont = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        _operationsButton.Font = btnFont;
-        _operationsButton.Appearance.Font = btnFont;
-        _operationsButton.Appearance.BackColor = tealBg;
-        _operationsButton.Appearance.ForeColor = Color.White;
-        _operationsButton.Appearance.BorderColor = tealBg;
-        _operationsButton.Appearance.Options.UseFont = true;
-        _operationsButton.Appearance.Options.UseBackColor = true;
-        _operationsButton.Appearance.Options.UseForeColor = true;
-        _operationsButton.Appearance.Options.UseBorderColor = true;
-
-        // Hover State
-        _operationsButton.AppearanceHovered.Font = btnFont;
-        _operationsButton.AppearanceHovered.BackColor = tealHover;
-        _operationsButton.AppearanceHovered.ForeColor = Color.White;
-        _operationsButton.AppearanceHovered.BorderColor = tealHover;
-        _operationsButton.AppearanceHovered.Options.UseFont = true;
-        _operationsButton.AppearanceHovered.Options.UseBackColor = true;
-        _operationsButton.AppearanceHovered.Options.UseForeColor = true;
-        _operationsButton.AppearanceHovered.Options.UseBorderColor = true;
-
-        // Pressed State
-        _operationsButton.AppearancePressed.Font = btnFont;
-        _operationsButton.AppearancePressed.BackColor = tealPressed;
-        _operationsButton.AppearancePressed.ForeColor = Color.White;
-        _operationsButton.AppearancePressed.BorderColor = tealPressed;
-        _operationsButton.AppearancePressed.Options.UseFont = true;
-        _operationsButton.AppearancePressed.Options.UseBackColor = true;
-        _operationsButton.AppearancePressed.Options.UseForeColor = true;
-        // Compact professional vector SVG icon (Settings/Gear), unscaled (14x14) so it supports rather than dominates caption
-        Clovent.Desktop.Forms.Base.DesktopIcons.Apply(_operationsButton, Clovent.Desktop.Forms.Base.DesktopIcons.Operations);
-        _operationsButton.ImageOptions.SvgImageSize = new Size(14, 14);
-        _operationsButton.ImageOptions.ImageToTextAlignment = DevExpress.XtraEditors.ImageAlignToText.LeftCenter;
-        _operationsButton.ImageOptions.ImageToTextIndent = 5;
-        _operationsButton.ImageOptions.AllowGlyphSkinning = DevExpress.Utils.DefaultBoolean.True;
-
-        // High-DPI Spacing & Margins: Distinct separation from More and Logout
-        _operationsButton.Margin = new Padding(
-            Clovent.Desktop.Forms.Base.DesktopDpi.Scale(6, this),
-            Clovent.Desktop.Forms.Base.DesktopDpi.Scale(4, this),
-            Clovent.Desktop.Forms.Base.DesktopDpi.Scale(6, this),
-            Clovent.Desktop.Forms.Base.DesktopDpi.Scale(4, this));
-
-        _operationsButton.Padding = new Padding(12, 0, 12, 0);
-
-        _operationsButton.Click -= OperationsButton_Click;
-        _operationsButton.Click += OperationsButton_Click;
-    }
 
     private void OperationsButton_Click(object? sender, EventArgs e) =>
         _operationsMenu.Show(_operationsButton, new Point(0, _operationsButton.Height));
@@ -7690,6 +5490,20 @@ public sealed partial class RestaurantPosForm : XtraForm
     }
     
 
+    private void UpdateLineActionButtons()
+    {
+        var hasEligibleLine = (_currentOrder?.Status is "Open" or "Held") &&
+            _lineGridView.GetFocusedRow() is OrderLineRow { IsVoided: false };
+        var canEditLine = hasEligibleLine && Permit("editline");
+        _decreaseQuantityButton.Enabled = canEditLine;
+        _increaseQuantityButton.Enabled = canEditLine;
+        _editQuantityButton.Enabled = canEditLine;
+        _editLineNotesButton.Enabled = canEditLine;
+        _voidLineButton.Enabled = canEditLine;
+        _removeLineButton.Enabled = canEditLine;
+        _overridePriceButton.Enabled = hasEligibleLine && Permit("priceoverride");
+    }
+
     private void UpdateButtonStates()
     {
         var status = _currentOrder?.Status;
@@ -7712,6 +5526,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         _voidOrderButton.Enabled = canEdit && Permit("void");
         _cancelOrderButton.Enabled = canEdit && (_currentOrder?.PaymentIds.Count ?? 0) == 0 && Permit("cancel");
         _cancelOrderButton.Visible = canEdit && hasOrder;
+        LayoutOrderToolbar();
         _reopenButton.Enabled = canReopen && Permit("reopen");
         _sendToKitchenButton.Enabled = canEdit && _currentOrderLines.Any(l => !l.IsVoided) && Permit("sendtokitchen");
         _completeButton.Enabled = canEdit && Permit("complete");
@@ -7736,13 +5551,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         _removeServiceChargeButton.Enabled = canEdit && Permit("servicecharge");
 
         _addByBarcodeButton.Enabled = canEdit && Permit("additem");
-        _decreaseQuantityButton.Enabled = canEdit && Permit("editline");
-        _increaseQuantityButton.Enabled = canEdit && Permit("editline");
-        _editQuantityButton.Enabled = canEdit && Permit("editline");
-        _editLineNotesButton.Enabled = canEdit && Permit("editline");
-        _voidLineButton.Enabled = canEdit && Permit("editline");
-        _removeLineButton.Enabled = canEdit && Permit("editline");
-        _overridePriceButton.Enabled = canEdit && Permit("priceoverride");
+        UpdateLineActionButtons();
         // The in-place Price-cell edit uses the same "priceoverride" permission
         // as the button; without it the column stays read-only.
         _lineGridColumnUnitPrice.OptionsColumn.ReadOnly = !(canEdit && Permit("priceoverride"));
@@ -7798,6 +5607,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         try
         {
             var customers = await _mediator.Send(new ListCustomersQuery());
+            if (IsDisposed || Disposing) return;
             var activeCustomers = customers.Where(c => c.IsActive).ToList();
 
             var defaultCustomer = activeCustomers.FirstOrDefault(c => c.IsDefault) ?? activeCustomers.FirstOrDefault();
@@ -7958,6 +5768,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         if (!_methodsLoaded)
         {
             var methods = await _mediator.Send(new ListPaymentMethodsQuery());
+            if (IsDisposed || Disposing) return;
             _paymentMethods = [.. methods.Where(m => m.Status == "Active").Select(m => (m.PaymentMethodId, m.Name))];
             BuildMethodButtons();
             _methodsLoaded = true;
@@ -8008,6 +5819,7 @@ public sealed partial class RestaurantPosForm : XtraForm
 
         var totals = await _mediator.Send(new GetOrderSummaryQuery(orderId));
 
+        if (IsDisposed || Disposing) return;
         void UpdateTotalsUi()
         {
             _balance = Math.Max(totals.Balance, 0m);
@@ -8093,75 +5905,6 @@ public sealed partial class RestaurantPosForm : XtraForm
         return Color.FromArgb(71, 85, 105); // slate-500
     }
 
-    private void StylePaymentControls()
-    {
-        var keypadButtons = new[]
-        {
-            _keypad7Button, _keypad8Button, _keypad9Button,
-            _keypad4Button, _keypad5Button, _keypad6Button,
-            _keypad1Button, _keypad2Button, _keypad3Button,
-            _keypadDecimalButton, _keypad0Button, _keypadBackspaceButton,
-            _keypadClearButton
-        };
-        foreach (var btn in keypadButtons)
-        {
-            if (btn is null) continue;
-            btn.ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.HotFlat;
-            btn.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-            btn.Appearance.BackColor = Color.White;
-            btn.Appearance.ForeColor = Color.FromArgb(15, 23, 42);
-            btn.Appearance.BorderColor = DividerColor;
-            btn.Appearance.Options.UseFont = true;
-            btn.Appearance.Options.UseBackColor = true;
-            btn.Appearance.Options.UseForeColor = true;
-            btn.Appearance.Options.UseBorderColor = true;
-            btn.Cursor = Cursors.Hand;
-            btn.AllowFocus = false;
-        }
-
-        var quickCashButtons = new[]
-        {
-            _quickCash100Button, _quickCash200Button, _quickCash500Button,
-            _quickCash1000Button, _quickCash2000Button, _quickCash5000Button
-        };
-        foreach (var btn in quickCashButtons)
-        {
-            if (btn is null) continue;
-            btn.ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.HotFlat;
-            btn.Appearance.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-            btn.Appearance.BackColor = Color.FromArgb(240, 253, 250); // teal-50
-            btn.Appearance.ForeColor = Color.FromArgb(15, 118, 110); // teal-700
-            btn.Appearance.BorderColor = DividerColor;
-            btn.Appearance.Options.UseFont = true;
-            btn.Appearance.Options.UseBackColor = true;
-            btn.Appearance.Options.UseForeColor = true;
-            btn.Appearance.Options.UseBorderColor = true;
-            btn.Cursor = Cursors.Hand;
-            btn.AllowFocus = false;
-        }
-
-        _recordButton.ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.HotFlat;
-        _recordButton.Appearance.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
-        _recordButton.Appearance.BackColor = Color.FromArgb(22, 163, 74);
-        _recordButton.Appearance.ForeColor = Color.White;
-        _recordButton.Appearance.Options.UseFont = true;
-        _recordButton.Appearance.Options.UseBackColor = true;
-        _recordButton.Appearance.Options.UseForeColor = true;
-        _recordButton.Cursor = Cursors.Hand;
-        _recordButton.AllowFocus = false;
-
-        _splitPaymentButton.ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.HotFlat;
-        _splitPaymentButton.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        _splitPaymentButton.Appearance.BackColor = Color.White;
-        _splitPaymentButton.Appearance.ForeColor = AccentColor;
-        _splitPaymentButton.Appearance.BorderColor = AccentColor;
-        _splitPaymentButton.Appearance.Options.UseFont = true;
-        _splitPaymentButton.Appearance.Options.UseBackColor = true;
-        _splitPaymentButton.Appearance.Options.UseForeColor = true;
-        _splitPaymentButton.Appearance.Options.UseBorderColor = true;
-        _splitPaymentButton.Cursor = Cursors.Hand;
-        _splitPaymentButton.AllowFocus = false;
-    }
 
     /// <summary>
     /// Formats an amount for the tender field: two decimal places always, no
@@ -8873,7 +6616,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             if (_checkpointStore == null) return;
 
             var checkpoint = await _checkpointStore.LoadCheckpointAsync(Environment.MachineName);
-            if (checkpoint != null && checkpoint.Lines.Count > 0)
+            if (!IsDisposed && !Disposing && checkpoint != null && checkpoint.Lines.Count > 0)
             {
                 var prompt = $"An uncommitted cart with {checkpoint.Lines.Count} item(s) from {checkpoint.SavedAtUtc.ToLocalTime():g} was recovered.\n\n" +
                              "Would you like to restore this in-progress order?";
@@ -9011,7 +6754,7 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     /// <summary>
     /// Builds every smart-feature control that lives inside panels created by
-    /// <see cref="RestructureLayout"/>: the suggestion strip above the cart,
+    /// the Designer: the suggestion strip above the cart,
     /// the Quick Orders strip above the menu, the Rush Mode badge in the
     /// header, the order-health timer, and the smart More-menu entries.
     /// </summary>
@@ -9020,7 +6763,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         try
         {
             BuildEmbeddedSuggestionPanel();
-            BuildQuickOrdersStrip();
+            InitializeQuickOrders();
             BuildRushModeBadge();
             BuildOrderHealthTimer();
             BuildSmartMoreMenuItems();
@@ -9052,7 +6795,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             if (_pnlOrderedItemsContainer != null && !_pnlOrderedItemsContainer.Controls.Contains(_suggestionPanel))
             {
                 _pnlOrderedItemsContainer.Controls.Add(_suggestionPanel);
-                _flowOrderedItems?.BringToFront();
+                _lineGrid.BringToFront();
             }
             return;
         }
@@ -9343,7 +7086,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         if (_pnlOrderedItemsContainer != null)
         {
             _pnlOrderedItemsContainer.Controls.Add(_suggestionPanel);
-            _flowOrderedItems?.BringToFront();
+            _lineGrid.BringToFront();
         }
     }
 
@@ -9646,6 +7389,7 @@ public sealed partial class RestaurantPosForm : XtraForm
     {
         await _orderMutationLock.WaitAsync();
         _suggestionCts?.Cancel();
+        OrderLineDto? lastAdded = null;
         try
         {
             if (_currentOrder?.OrderId != orderId)
@@ -9654,6 +7398,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             foreach (var variantId in variantIds.Distinct())
             {
                 var line = await AddProductToCurrentOrderCoreAsync(variantId, 1);
+                lastAdded = line;
                 committed(variantId); // Confirmed persistence: never replay after a refresh failure.
                 SuggestionTracker.UnDismiss(variantId);
                 RecordSuggestionEvent(SuggestionEventKind.Accepted, orderId, variantId,
@@ -9667,7 +7412,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
         finally
         {
-            try { await RefreshOrderAsync(); }
+            try { await RefreshCartAsync(lastAdded); }
             finally { _orderMutationLock.Release(); }
         }
 
@@ -9757,74 +7502,12 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     // ---------- 2. Quick Orders strip ----------
 
-    private void BuildQuickOrdersStrip()
+    private void InitializeQuickOrders()
     {
-        // Collapsible strip placed between the category bar and the product grid:
-        // collapsed it is a compact single toggle line; expanded it shows the toggle
-        // plus one deal button per active template in a clean horizontal strip.
-        _quickOrdersStrip = new Panel
-        {
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0, 2, 0, 4),
-            BackColor = Color.FromArgb(248, 250, 252),
-            Visible = false // shown once templates load (and permission allows)
-        };
-
-        var tlp = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 1,
-            Margin = new Padding(0),
-            BackColor = Color.Transparent
-        };
-        var toggleWidth = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(140, this);
-        tlp.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, toggleWidth));
-        tlp.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        tlp.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        _quickOrdersToggle = new SimpleButton
-        {
-            Text = "Quick Orders ▸",
-            Dock = DockStyle.Fill,
-            Width = toggleWidth,
-            Cursor = Cursors.Hand,
-            AllowFocus = false,
-            Margin = new Padding(0, 2, 8, 2),
-            Padding = new Padding(8, 0, 8, 0),
-            ButtonStyle = DevExpress.XtraEditors.Controls.BorderStyles.HotFlat
-        };
-        _quickOrdersToggle.Appearance.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
-        _quickOrdersToggle.Appearance.BackColor = Color.White;
-        _quickOrdersToggle.Appearance.ForeColor = Color.FromArgb(71, 85, 105);
-        _quickOrdersToggle.Appearance.BorderColor = Color.FromArgb(203, 213, 225);
-        _quickOrdersToggle.Appearance.Options.UseFont = true;
-        _quickOrdersToggle.Appearance.Options.UseBackColor = true;
-        _quickOrdersToggle.Appearance.Options.UseForeColor = true;
-        _quickOrdersToggle.Appearance.Options.UseBorderColor = true;
         DesktopIcons.Apply(_quickOrdersToggle, DesktopIcons.Idea);
-        _quickOrdersToggle.ImageOptions.SvgImageSize = new Size(14, 14);
-        _quickOrdersToggle.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
-        _quickOrdersToggle.ImageOptions.ImageToTextIndent = 5;
         _quickOrdersToggle.Click += (_, _) => ToggleQuickOrdersStrip();
-
-        _quickOrdersFlowPanel = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            AutoScroll = true,
-            Margin = new Padding(0),
-            BackColor = Color.Transparent,
-            Visible = false
-        };
-
-        tlp.Controls.Add(_quickOrdersToggle, 0, 0);
-        tlp.Controls.Add(_quickOrdersFlowPanel, 1, 0);
-        _quickOrdersStrip.Controls.Add(tlp);
-
-        // Add to row 2 of _tlpCenterRows (directly below category bar, above product grid)
-        _tlpCenterRows.Controls.Add(_quickOrdersStrip, 0, 2);
+        _quickOrdersStrip.Visible = false;
+        ApplyQuickOrdersStripState();
     }
 
     private async void ToggleQuickOrdersStrip()
@@ -9841,9 +7524,8 @@ public sealed partial class RestaurantPosForm : XtraForm
             return;
         }
 
-        var isVisible = _quickOrdersStrip.Visible;
         int rowHeight = 0;
-        if (isVisible)
+        if (_quickOrdersStrip.Visible)
         {
             rowHeight = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(_quickOrdersExpanded ? 44 : 28, this);
         }
@@ -9854,7 +7536,8 @@ public sealed partial class RestaurantPosForm : XtraForm
             _tlpCenterRows.PerformLayout();
         }
 
-        _quickOrdersToggle.Text = _quickOrdersExpanded ? "Quick Orders ▾" : "Quick Orders ▸";
+        var caption = _quickOrdersToggle.Text.TrimEnd(' ', '▸', '▾');
+        _quickOrdersToggle.Text = caption + (_quickOrdersExpanded ? " ▾" : " ▸");
         _quickOrdersFlowPanel.Visible = _quickOrdersExpanded;
         if (_moreQuickOrdersItem is not null)
         {
@@ -10059,10 +7742,12 @@ public sealed partial class RestaurantPosForm : XtraForm
                 await _orderMutationLock.WaitAsync();
                 try
                 {
+                    OrderLineDto? lastAdded = null;
                     foreach (var item in template.Items)
                     {
-                        await AddProductToCurrentOrderCoreAsync(item.VariantId, item.Quantity, item.UnitPrice);
+                        lastAdded = await AddProductToCurrentOrderCoreAsync(item.VariantId, item.Quantity, item.UnitPrice);
                     }
+                    await RefreshCartAsync(lastAdded);
                 }
                 finally
                 {
@@ -10070,7 +7755,6 @@ public sealed partial class RestaurantPosForm : XtraForm
                 }
 
                 await LogActivityAsync("Quick Order", $"{template.Name} ({template.Items.Count} items)");
-                await RefreshOrderAsync();
                 await RefreshActiveOrdersAsync();
                 ScheduleSuggestionRefresh(forced: true);
             }
@@ -10284,7 +7968,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         _rushModeBadge.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         _rushModeBadge.Appearance.Options.UseTextOptions = true;
 
-        if (_headerTable is { } header)
+        if (_headerActions is { } header)
         {
             header.ColumnCount++;
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -10298,6 +7982,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         {
             Clovent.Desktop.Forms.Base.PosSettingsStore.SaveRushModeEnabled(RushMode.Enabled);
             _rushModeBadge.Visible = RushMode.Enabled;
+            LayoutOrderToolbar();
             if (_moreRushModeItem is not null)
             {
                 _moreRushModeItem.Checked = RushMode.Enabled;
@@ -10703,6 +8388,5 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
     }
 }
-
 
 

@@ -91,12 +91,22 @@ partial class CustomerEditForm
         _contentPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145F));
         _contentPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
 
-        _contentPanel.RowCount = 13;
+        _contentPanel.RowCount = 14;
         _contentPanel.RowStyles.Clear();
-        for (int i = 0; i < 13; i++)
-        {
-            _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        }
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Banner
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Customer details
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F)); // Code and name
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F)); // Mobile numbers
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F)); // Phone and shop
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F)); // Address and email
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Account opening
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F)); // Opening balance
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Credit settings
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Credit limit and facility
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F)); // Default customer
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Notes heading
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 64F)); // Notes editor
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F)); // Extra dialog height
 
         int row = 0;
 
@@ -265,7 +275,7 @@ partial class CustomerEditForm
         label8.Margin = new Padding(0, 5, 6, 4);
         _notesEdit.Dock = DockStyle.Fill;
         _notesEdit.Margin = new Padding(0, 5, 0, 4);
-        _notesEdit.MinimumSize = new Size(0, 65);
+        _notesEdit.MinimumSize = new Size(0, 50);
         _notesEdit.Properties.ScrollBars = ScrollBars.Vertical;
         _contentPanel.Controls.Add(label8, 0, row);
         _contentPanel.Controls.Add(_notesEdit, 1, row);
@@ -312,8 +322,8 @@ partial class CustomerEditForm
         ((System.ComponentModel.ISupportInitialize)_isDefaultCheck.Properties).EndInit();
         ((System.ComponentModel.ISupportInitialize)_notesEdit.Properties).EndInit();
 
-        ClientSize = new Size(820, 620);
-        MinimumSize = new Size(760, 540);
+        ClientSize = new Size(820, 525);
+        MinimumSize = new Size(760, 480);
         ResumeLayout(false);
     }
 
@@ -324,10 +334,10 @@ partial class CustomerEditForm
         label.Text = labelText;
         label.TextAlign = ContentAlignment.MiddleLeft;
         label.Padding = new Padding(0, 0, 6, 0);
-        label.Margin = new Padding(0, 6, 6, 6);
+        label.Margin = new Padding(0, 4, 6, 4);
 
         editor.Dock = DockStyle.Fill;
-        editor.Margin = new Padding(0, 6, col == 0 ? 16 : 0, 6);
+        editor.Margin = new Padding(0, 4, col == 0 ? 16 : 0, 4);
 
         _contentPanel.Controls.Add(label, col, row);
         _contentPanel.Controls.Add(editor, col + 1, row);

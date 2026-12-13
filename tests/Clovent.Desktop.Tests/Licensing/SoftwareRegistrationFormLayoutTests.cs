@@ -135,6 +135,31 @@ public sealed class SoftwareRegistrationFormLayoutTests
             $"OperationsHealthForm font size {form.Font.SizeInPoints}pt is too small; must be >= 9.5pt.");
     }
 
+    [Fact]
+    public void OperationsHealthForm_ActionBarFitsButtonsWhenWindowResizes()
+    {
+        using var form = new OperationsHealthForm();
+        var root = Assert.Single(form.Controls.OfType<TableLayoutPanel>());
+        var actionBar = Assert.IsType<FlowLayoutPanel>(root.GetControlFromPosition(0, 4));
+        var firstButton = actionBar.Controls[0];
+        var lastButton = actionBar.Controls[actionBar.Controls.Count - 1];
+        Assert.Equal(12, actionBar.Controls.Count);
+
+        foreach (var (width, wraps) in new[] { (1040, true), (1320, false), (880, true) })
+        {
+            form.ClientSize = new Size(DesktopDpi.Scale(width, form), DesktopDpi.Scale(720, form));
+            form.PerformLayout();
+            root.PerformLayout();
+            actionBar.PerformLayout();
+
+            Assert.Equal(wraps, lastButton.Top > firstButton.Top);
+            Assert.All(actionBar.Controls.Cast<Control>(), button =>
+                Assert.True(actionBar.ClientRectangle.Contains(button.Bounds),
+                    $"'{button.Text}' is clipped at logical width {width}: {button.Bounds} outside {actionBar.ClientRectangle}."));
+            Assert.True(root.ClientRectangle.Contains(actionBar.Bounds));
+        }
+    }
+
     private static T GetField<T>(object instance, string fieldName) where T : class
     {
         var field = instance.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);

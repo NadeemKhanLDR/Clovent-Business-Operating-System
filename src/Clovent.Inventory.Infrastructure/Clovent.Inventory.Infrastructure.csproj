@@ -6,6 +6,8 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Clovent.Catalog\Clovent.Catalog.csproj" />
+    <ProjectReference Include="..\Clovent.MasterData\Clovent.MasterData.csproj" />
     <ProjectReference Include="..\Clovent.Inventory\Clovent.Inventory.csproj" />
     <ProjectReference Include="..\Clovent.Inventory.Application\Clovent.Inventory.Application.csproj" />
     <ProjectReference Include="..\Clovent.Platform\Clovent.Platform.csproj" />

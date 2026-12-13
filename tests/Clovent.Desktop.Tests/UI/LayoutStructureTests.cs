@@ -1,5 +1,7 @@
 using System.Reflection;
 using Clovent.Desktop.Forms.Base;
+using Clovent.Desktop.Forms.Base.Appearance;
+using Clovent.Desktop.Forms.Restaurant.Appearance;
 using Clovent.Desktop.MasterData;
 using Clovent.Identity.Application.Branches.Dtos;
 using Clovent.Desktop.Forms.Restaurant.MenuItems;
@@ -39,6 +41,16 @@ public sealed class EditFormLayoutStructureTests
     private static IEnumerable<Type> DerivedEditForms() =>
         DesktopAssembly.GetTypes()
             .Where(t => t.IsSubclassOf(typeof(MasterDataEditFormBase)) && !t.IsAbstract);
+
+    [Fact]
+    public void AppearanceRuleEditorStartsWithASelectableScope()
+    {
+        using var form = new AppearanceRuleEditForm("New Appearance Rule");
+        var fields = Assert.IsType<TableLayoutPanel>(form.Controls["_contentPanel"]);
+        var scope = Assert.IsType<ComboBoxEdit>(fields.GetControlFromPosition(1, 0));
+        Assert.Equal(Enum.GetNames<AppearanceScopeType>(), scope.Properties.Items.Cast<string>());
+        Assert.Equal(AppearanceScopeType.System, form.BuildRule().ScopeType);
+    }
 
     /// <summary>
     /// Builds a value for each constructor parameter so every derived edit

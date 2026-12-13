@@ -38,11 +38,15 @@ public class ShiftHistoryViewTests
 
     private sealed class ShiftTestMediator : IMediator
     {
+        public ShiftSummaryDto? Summary { get; set; }
+        public decimal? SubmittedOpening { get; private set; }
         public List<ShiftDto> Shifts { get; } = [];
         public ListShiftsQuery? LastQuery { get; private set; }
 
         public Task<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default)
         {
+            if (request is Clovent.Restaurant.Application.Attendance.Commands.PunchInCommand punch) SubmittedOpening = punch.OpeningCash;
+            if (request is GetShiftSummaryQuery) return Task.FromResult((TResponse)(object)Summary!);
             if (request is ListShiftsQuery query)
             {
                 LastQuery = query;
@@ -58,6 +62,65 @@ public class ShiftHistoryViewTests
         public Task Publish<TNotification>(TNotification notification, CancellationToken cancellationToken = default) where TNotification : INotification => Task.CompletedTask;
         public IAsyncEnumerable<TResponse> CreateStream<TResponse>(IStreamRequest<TResponse> request, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public IAsyncEnumerable<object?> CreateStream(object request, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    }
+
+    [Fact]
+    public void ShiftDialogs_BlindReviewAndReceipt_AreReadOnly()
+    {
+        static T Field<T>(Form f, string name) => (T)f.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(f)!;
+        static void Capture(Form f, string name)
+        {
+            var dir = Environment.GetEnvironmentVariable("CBOS_DRAWER_EVIDENCE");
+            if (string.IsNullOrEmpty(dir)) return;
+            using var image = new Bitmap(f.Width, f.Height);
+            f.DrawToBitmap(image, f.ClientRectangle with { Size = f.Size });
+            image.Save(System.IO.Path.Combine(dir, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+        }
+        var now = DateTimeOffset.UtcNow;
+        var shift = new ShiftDto(Guid.NewGuid(), 1, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            "QA Cashier", now.AddHours(-8), null, "Open", 500, 1200, 0, 0, null, null, now.AddHours(-8));
+        CashMovementDto Movement(string type, decimal amount) => new(Guid.NewGuid(), shift.ShiftId, type, amount, "QA", shift.CashierId, now, null);
+        var summary = new ShiftSummaryDto(shift, 500, 3000, 0, 1800, 4800, 0, 2500, 1200, 0, 0, 3,
+            [Movement("OperatingExpense", 500), Movement("OwnerWithdrawal", 2000)], 400, 200, CreditSales: 1000, OnlineSales: 800);
+        var mediator = new ShiftTestMediator { Summary = summary };
+        using var punch = new Clovent.Desktop.Restaurant.Attendance.PunchInDialog(mediator, new FakeCurrentSession(), shift.BranchId, "QA Branch");
+        punch.Show();
+        Assert.Equal(0m, Field<SpinEdit>(punch, "_opening").Value);
+        Capture(punch, "PunchIn");
+        Field<SpinEdit>(punch, "_opening").EditValue = null;
+        Field<SimpleButton>(punch, "_btnPunchIn").PerformClick();
+        Assert.Equal(0m, mediator.SubmittedOpening);
+        using var counter = new CashCounterDialog();
+        counter.Show();
+        var grid = counter.Controls.OfType<TableLayoutPanel>().Single();
+        for (var i = 1; i <= 3; ++i)
+        {
+            ((SpinEdit)grid.GetControlFromPosition(0, i)!).Value = i == 1 ? 1000 : i == 2 ? 100 : 50;
+            ((SpinEdit)grid.GetControlFromPosition(1, i)!).Value = 1;
+        }
+        Assert.Equal(1150m, counter.Total);
+        counter.Close();
+        using var close = new CloseShiftDialog(mediator, shift.ShiftId);
+        close.Show();
+        Assert.False(Field<GroupControl>(close, "_summaryBox").Visible);
+        var count = Field<SpinEdit>(close, "_spnCountedCash");
+        count.Value = 1150;
+        Capture(close, "Blind");
+        Field<SimpleButton>(close, "_btnCloseShift").PerformClick();
+        Assert.True(Field<GroupControl>(close, "_summaryBox").Visible);
+        Assert.False(count.Enabled);
+        Assert.Contains("SHORTAGE", Field<LabelControl>(close, "_lblVarianceVal").Text);
+        Assert.Null(close.ClosedShiftSummary);
+        Capture(close, "Review");
+        close.Close();
+        var closed = summary with { Shift = shift with { Status = "Closed", ClosedAtUtc = now, CountedCash = 1200 }, CountedCash = 1200 };
+        var receipt = ClosingReceipt.Format(closed, "QA Restaurant", "QA Branch", "QA Terminal");
+        Assert.Contains("BALANCED", receipt);
+        Assert.Equal(receipt, ClosingReceipt.Format(closed, "QA Restaurant", "QA Branch", "QA Terminal"));
+        using var preview = new Clovent.Desktop.Restaurant.Orders.ReceiptPreviewForm(receipt);
+        preview.Show();
+        Capture(preview, "Receipt");
+        preview.Close();
     }
 
     private sealed class FakeServiceProvider : IServiceProvider

@@ -167,6 +167,7 @@ public class SuggestedAddOnsDialogTests
         RunSta(() =>
         {
             using var form = new RestaurantPosForm();
+            form.Show();
             var flags = BindingFlags.NonPublic | BindingFlags.Instance;
 
             var recommendations = new List<BasketRecommendationDto>
@@ -233,6 +234,7 @@ public class SuggestedAddOnsDialogTests
         RunSta(() =>
         {
             using var form = new RestaurantPosForm();
+            form.Show();
             var flags = BindingFlags.NonPublic | BindingFlags.Instance;
 
             var heightMethod = typeof(RestaurantPosForm).GetMethod("UpdateSuggestionPanelHeight", flags)!;

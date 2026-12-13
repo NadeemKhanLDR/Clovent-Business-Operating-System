@@ -47,6 +47,7 @@ partial class ProductEditForm
         ((System.ComponentModel.ISupportInitialize)_unitCombo.Properties).BeginInit();
         ((System.ComponentModel.ISupportInitialize)_taxRateEdit.Properties).BeginInit();
         ((System.ComponentModel.ISupportInitialize)_taxInclusiveEdit.Properties).BeginInit();
+        _contentPanel.SuspendLayout();
         SuspendLayout();
         // 
         // label1
@@ -202,7 +203,6 @@ partial class ProductEditForm
         // _taxInclusiveEdit
         // 
         _taxInclusiveEdit.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        _contentPanel.SetColumnSpan(_taxInclusiveEdit, 2);
         _taxInclusiveEdit.Location = new Point(12, 212);
         _taxInclusiveEdit.Margin = new Padding(0, 4, 0, 4);
         _taxInclusiveEdit.Name = "_taxInclusiveEdit";
@@ -212,6 +212,31 @@ partial class ProductEditForm
         // 
         // ProductEditForm
         // 
+        _contentPanel.RowCount = 8;
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(label1, 0, 0);
+        _contentPanel.Controls.Add(_nameEdit, 1, 0);
+        _contentPanel.Controls.Add(label2, 0, 1);
+        _contentPanel.Controls.Add(_skuEdit, 1, 1);
+        _contentPanel.Controls.Add(label3, 0, 2);
+        _contentPanel.Controls.Add(_categoryCombo, 1, 2);
+        _contentPanel.Controls.Add(label4, 0, 3);
+        _contentPanel.Controls.Add(_groupCombo, 1, 3);
+        _contentPanel.Controls.Add(label5, 0, 4);
+        _contentPanel.Controls.Add(_brandCombo, 1, 4);
+        _contentPanel.Controls.Add(label6, 0, 5);
+        _contentPanel.Controls.Add(_unitCombo, 1, 5);
+        _contentPanel.Controls.Add(label7, 0, 6);
+        _contentPanel.Controls.Add(_taxRateEdit, 1, 6);
+        _contentPanel.Controls.Add(_taxInclusiveEdit, 0, 7);
+        _contentPanel.SetColumnSpan(_taxInclusiveEdit, 2);
         ClientSize = new Size(538, 488);
         Name = "ProductEditForm";
         ((System.ComponentModel.ISupportInitialize)_nameEdit.Properties).EndInit();
@@ -222,6 +247,8 @@ partial class ProductEditForm
         ((System.ComponentModel.ISupportInitialize)_unitCombo.Properties).EndInit();
         ((System.ComponentModel.ISupportInitialize)_taxRateEdit.Properties).EndInit();
         ((System.ComponentModel.ISupportInitialize)_taxInclusiveEdit.Properties).EndInit();
+        _contentPanel.ResumeLayout(false);
+        _contentPanel.PerformLayout();
         ResumeLayout(false);
         PerformLayout();
     }

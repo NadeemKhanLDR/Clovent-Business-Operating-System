@@ -12,13 +12,24 @@ namespace Clovent.Desktop.Forms.Base;
 public sealed class ScreenOperationGate : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private volatile bool _closed;
+
+    private void ThrowIfClosed()
+    {
+        if (_closed)
+        {
+            throw new OperationCanceledException(new CancellationToken(canceled: true));
+        }
+    }
 
     /// <summary>Runs <paramref name="operation"/> once every earlier caller through this gate has finished.</summary>
     public async Task<TResult> RunAsync<TResult>(Func<Task<TResult>> operation, CancellationToken cancellationToken = default)
     {
+        ThrowIfClosed();
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            ThrowIfClosed();
             return await operation().ConfigureAwait(false);
         }
         finally
@@ -30,9 +41,11 @@ public sealed class ScreenOperationGate : IDisposable
     /// <summary>Runs <paramref name="operation"/> once every earlier caller through this gate has finished.</summary>
     public async Task RunAsync(Func<Task> operation, CancellationToken cancellationToken = default)
     {
+        ThrowIfClosed();
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            ThrowIfClosed();
             await operation().ConfigureAwait(false);
         }
         finally
@@ -41,6 +54,19 @@ public sealed class ScreenOperationGate : IDisposable
         }
     }
 
+    /// <summary>Rejects queued work and waits for the current scoped operation to finish.</summary>
+    public async Task DrainAsync()
+    {
+        Dispose();
+        await _gate.WaitAsync().ConfigureAwait(false);
+        _gate.Release();
+    }
+
     /// <inheritdoc/>
-    public void Dispose() => _gate.Dispose();
+    public void Dispose()
+    {
+        // The semaphore's wait handle is never created. Let admitted callers
+        // release it safely while the managed gate becomes eligible for collection.
+        _closed = true;
+    }
 }

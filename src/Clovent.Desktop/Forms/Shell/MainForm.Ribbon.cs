@@ -19,6 +19,9 @@ public sealed partial class MainForm
 
         _userStatusItem.Caption = _currentSession.DisplayName is { } name ? $"Signed in as {name}" : "Not signed in";
         _attendanceStatusItem.ItemClick += AttendanceStatusItem_ItemClick;
+        _dashboardRefreshItem.ImageOptions.SvgImage = DevExpress.Images.ImageResourceCache.Default.GetSvgImage(DesktopIcons.Refresh);
+        _dashboardRefreshItem.Visibility = BarItemVisibility.Never;
+        _dashboardRefreshItem.ItemClick += DashboardRefreshItem_ItemClick;
         _ribbon.SelectedPage = _mastersRibbonPage;
     }
 

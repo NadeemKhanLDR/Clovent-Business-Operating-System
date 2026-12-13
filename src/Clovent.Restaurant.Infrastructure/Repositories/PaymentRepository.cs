@@ -18,7 +18,7 @@ public sealed class PaymentRepository(RestaurantDbContext dbContext) : IPaymentR
 
     /// <inheritdoc/>
     public async Task<IReadOnlyCollection<Payment>> GetByShiftIdAsync(Clovent.Restaurant.Shifts.ShiftId shiftId, CancellationToken cancellationToken = default) =>
-        await dbContext.Payments.Where(p => p.ShiftId == shiftId).ToListAsync(cancellationToken);
+        await dbContext.Payments.AsNoTracking().Where(p => p.ShiftId == shiftId).ToListAsync(cancellationToken);
 
     /// <inheritdoc/>
     public async Task<IReadOnlyCollection<Payment>> GetAllAsync(CancellationToken cancellationToken = default) =>

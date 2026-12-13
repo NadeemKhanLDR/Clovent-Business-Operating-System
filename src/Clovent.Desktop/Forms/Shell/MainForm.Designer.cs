@@ -18,6 +18,7 @@ partial class MainForm
     private TabbedView _tabbedView = null!;
     private BarStaticItem _userStatusItem = null!;
     private BarStaticItem _attendanceStatusItem = null!;
+    private BarButtonItem _dashboardRefreshItem = null!;
     private BarStaticItem _statusLabel = null!;
 
     private RibbonPage _mastersRibbonPage = null!;
@@ -133,6 +134,7 @@ partial class MainForm
         _ribbon = new RibbonControl();
         _userStatusItem = new BarStaticItem();
         _attendanceStatusItem = new BarStaticItem();
+        _dashboardRefreshItem = new BarButtonItem();
         _statusLabel = new BarStaticItem();
         _statusBar = new RibbonStatusBar();
         _documentManager = new DocumentManager(components);
@@ -252,7 +254,7 @@ partial class MainForm
         // _ribbon
         //
         _ribbon.ExpandCollapseItem.Id = 4;
-        _ribbon.Items.AddRange(new BarItem[] { _userStatusItem, _attendanceStatusItem, _statusLabel, _ribbon.ExpandCollapseItem,
+        _ribbon.Items.AddRange(new BarItem[] { _userStatusItem, _attendanceStatusItem, _dashboardRefreshItem, _statusLabel, _ribbon.ExpandCollapseItem,
             _navDashboard, _navCustomers, _navCategories, _navMenuitems, _navProducts,
             _navVariants, _navBrands, _navUnits, _navBarcodes, _navPrices,
             _navDiningareas, _navTables, _navOrganizations, _navCompanies, _navBranches,
@@ -267,7 +269,7 @@ partial class MainForm
             _recentCompaniesMenu, _recentBranchesMenu, _notificationsButton, _themeEditItem, _languageEditItem,
             _databaseSettingsButton, _licenseButton, _diagnosticsButton, _backupRestoreButton });
         _ribbon.Location = new Point(0, 0);
-        _ribbon.MaxItemId = 69;
+        _ribbon.MaxItemId = 70;
         _ribbon.Pages.AddRange(new RibbonPage[] { _mastersRibbonPage, _inventoryRibbonPage, _posRibbonPage, _managerPanelRibbonPage, _usersRibbonPage, _reportsRibbonPage, _settingsRibbonPage });
         _ribbon.RepositoryItems.AddRange(new RepositoryItem[] { themeCombo, _languageCombo });
         _ribbon.Name = "_ribbon";
@@ -286,6 +288,13 @@ partial class MainForm
         _attendanceStatusItem.Caption = "○ Not Punched In";
         _attendanceStatusItem.Id = 2;
         _attendanceStatusItem.Name = "_attendanceStatusItem";
+        //
+        // _dashboardRefreshItem
+        //
+        _dashboardRefreshItem.Caption = "Refresh";
+        _dashboardRefreshItem.Id = 69;
+        _dashboardRefreshItem.Name = "_dashboardRefreshItem";
+        _dashboardRefreshItem.PaintStyle = BarItemPaintStyle.CaptionGlyph;
         //
         // _statusLabel
         //
@@ -967,8 +976,11 @@ partial class MainForm
         _languageCombo.Items.AddRange(new object[] { "English (United States)", "Español", "Français" });
         // _statusBar
         //
+        _statusBar.ItemLinks.Add(_recentCompaniesMenu);
+        _statusBar.ItemLinks.Add(_recentBranchesMenu);
         _statusBar.ItemLinks.Add(_userStatusItem);
         _statusBar.ItemLinks.Add(_attendanceStatusItem);
+        _statusBar.ItemLinks.Add(_dashboardRefreshItem);
         _statusBar.ItemLinks.Add(_statusLabel);
         _statusBar.Location = new Point(0, 775);
         _statusBar.Name = "_statusBar";

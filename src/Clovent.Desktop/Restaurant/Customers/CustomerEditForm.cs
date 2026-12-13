@@ -1,3 +1,4 @@
+using Clovent.Desktop.Forms.Base;
 using Clovent.Desktop.MasterData;
 
 namespace Clovent.Desktop.Restaurant.Customers;
@@ -71,7 +72,7 @@ public sealed partial class CustomerEditForm : MasterDataEditFormBase
 
         StartPosition = FormStartPosition.CenterParent;
         _contentPanel.AutoScroll = true;
-        Clovent.Desktop.Forms.Base.DesktopDialogSizing.Apply(this, 820, 620, 760, 540, this.Owner ?? this.Parent, true);
+        Clovent.Desktop.Forms.Base.DesktopDialogSizing.Apply(this, 820, 525, 760, 480, this.Owner ?? this.Parent, true);
 
         Load += (s, e) =>
         {
@@ -96,8 +97,15 @@ public sealed partial class CustomerEditForm : MasterDataEditFormBase
                 ed.MinimumSize = new System.Drawing.Size(0, editorHeight);
             }
 
-            _notesEdit.Height = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(75, this);
-            _notesEdit.MinimumSize = new System.Drawing.Size(0, Clovent.Desktop.Forms.Base.DesktopDpi.Scale(75, this));
+            foreach (RowStyle rowStyle in _contentPanel.RowStyles)
+            {
+                if (rowStyle.SizeType == SizeType.Absolute)
+                {
+                    rowStyle.Height = DesktopDpi.Scale((int)rowStyle.Height, this);
+                }
+            }
+
+            _notesEdit.MinimumSize = new System.Drawing.Size(0, DesktopDpi.Scale(50, this));
 
             _contentPanel.AutoScrollPosition = new System.Drawing.Point(0, 0);
             if (isNew && !_codeEdit.Properties.ReadOnly)

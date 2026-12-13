@@ -65,7 +65,7 @@ public sealed class Shift : AggregateRoot<ShiftId>
     public ShiftStatus Status { get; private set; }
 
     /// <summary>Starting cash float in drawer when opened.</summary>
-    public decimal StartingCash { get; }
+    public decimal StartingCash { get; private set; }
 
     /// <summary>Expected cash in drawer calculated at closing time.</summary>
     public decimal ExpectedCash { get; private set; }
@@ -201,12 +201,12 @@ public sealed class Shift : AggregateRoot<ShiftId>
         decimal amount,
         string reason,
         UserId userId,
-        string? notes = null)
+        string? notes = null, CashMovementId? attempt = null)
     {
         if (Status != ShiftStatus.Open)
             throw new InvalidOperationException($"Cannot record cash movement on a shift with status {Status}.");
 
-        var movement = CashMovement.Create(Id, type, amount, reason, userId, notes);
+        var movement = CashMovement.Create(Id, type, amount, reason, userId, notes, attempt);
         _cashMovements.Add(movement);
         UpdatedAtUtc = NextUtcNow();
 
@@ -220,6 +220,15 @@ public sealed class Shift : AggregateRoot<ShiftId>
             UpdatedAtUtc));
 
         return movement;
+    }
+
+    /// <summary>Correct an open float under the audited manager command.</summary>
+    public void CorrectOpening(decimal amount)
+    {
+        if (Status != ShiftStatus.Open || amount < 0 || decimal.Round(amount, 2) != amount)
+            throw new InvalidOperationException("Only an open shift can have its opening amount corrected.");
+        StartingCash = amount;
+        UpdatedAtUtc = NextUtcNow();
     }
 
     /// <summary>Closes and reconciles the active shift.</summary>

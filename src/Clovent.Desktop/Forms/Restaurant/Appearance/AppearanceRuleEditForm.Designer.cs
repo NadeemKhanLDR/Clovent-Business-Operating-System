@@ -82,6 +82,7 @@ partial class AppearanceRuleEditForm
         ((System.ComponentModel.ISupportInitialize)_overrideBackColorCheck.Properties).BeginInit();
         ((System.ComponentModel.ISupportInitialize)_backColorEdit.Properties).BeginInit();
         SuspendLayout();
+        _contentPanel.SuspendLayout();
         // 
         // label1
         // 
@@ -146,20 +147,22 @@ partial class AppearanceRuleEditForm
         // _stylePanel
         // 
         _stylePanel.ColumnCount = 4;
-        _stylePanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
-        _stylePanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
-        _stylePanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
-        _stylePanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+        _stylePanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _stylePanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _stylePanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _stylePanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _stylePanel.Controls.Add(_boldCheck, 0, 0);
         _stylePanel.Controls.Add(_italicCheck, 1, 0);
         _stylePanel.Controls.Add(_underlineCheck, 2, 0);
         _stylePanel.Controls.Add(_strikeoutCheck, 3, 0);
+        _stylePanel.AutoSize = true;
+        _stylePanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _stylePanel.Dock = DockStyle.Fill;
         _stylePanel.Location = new Point(113, 142);
         _stylePanel.Margin = new Padding(0);
         _stylePanel.Name = "_stylePanel";
         _stylePanel.RowCount = 1;
-        _stylePanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 20F));
+        _stylePanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _stylePanel.Size = new Size(413, 100);
         _stylePanel.TabIndex = 10;
         // 
@@ -168,7 +171,7 @@ partial class AppearanceRuleEditForm
         _boldCheck.Location = new Point(3, 3);
         _boldCheck.Name = "_boldCheck";
         _boldCheck.Properties.Caption = "Bold";
-        _boldCheck.Size = new Size(75, 20);
+        _boldCheck.AutoSize = true;
         _boldCheck.TabIndex = 0;
         // 
         // _italicCheck
@@ -176,7 +179,7 @@ partial class AppearanceRuleEditForm
         _italicCheck.Location = new Point(106, 3);
         _italicCheck.Name = "_italicCheck";
         _italicCheck.Properties.Caption = "Italic";
-        _italicCheck.Size = new Size(75, 20);
+        _italicCheck.AutoSize = true;
         _italicCheck.TabIndex = 1;
         // 
         // _underlineCheck
@@ -184,7 +187,7 @@ partial class AppearanceRuleEditForm
         _underlineCheck.Location = new Point(209, 3);
         _underlineCheck.Name = "_underlineCheck";
         _underlineCheck.Properties.Caption = "Underline";
-        _underlineCheck.Size = new Size(75, 20);
+        _underlineCheck.AutoSize = true;
         _underlineCheck.TabIndex = 2;
         // 
         // _strikeoutCheck
@@ -192,7 +195,7 @@ partial class AppearanceRuleEditForm
         _strikeoutCheck.Location = new Point(312, 3);
         _strikeoutCheck.Name = "_strikeoutCheck";
         _strikeoutCheck.Properties.Caption = "Strikeout";
-        _strikeoutCheck.Size = new Size(75, 20);
+        _strikeoutCheck.AutoSize = true;
         _strikeoutCheck.TabIndex = 3;
         // 
         // label8
@@ -239,7 +242,6 @@ partial class AppearanceRuleEditForm
         // 
         // _overrideFontCheck
         // 
-        _contentPanel.SetColumnSpan(_overrideFontCheck, 2);
         _overrideFontCheck.Dock = DockStyle.Top;
         _overrideFontCheck.Location = new Point(15, 67);
         _overrideFontCheck.Name = "_overrideFontCheck";
@@ -269,7 +271,6 @@ partial class AppearanceRuleEditForm
         // 
         // _overrideForeColorCheck
         // 
-        _contentPanel.SetColumnSpan(_overrideForeColorCheck, 2);
         _overrideForeColorCheck.Dock = DockStyle.Top;
         _overrideForeColorCheck.Location = new Point(15, 245);
         _overrideForeColorCheck.Name = "_overrideForeColorCheck";
@@ -289,7 +290,6 @@ partial class AppearanceRuleEditForm
         // 
         // _overrideBackColorCheck
         // 
-        _contentPanel.SetColumnSpan(_overrideBackColorCheck, 2);
         _overrideBackColorCheck.Dock = DockStyle.Top;
         _overrideBackColorCheck.Location = new Point(15, 297);
         _overrideBackColorCheck.Name = "_overrideBackColorCheck";
@@ -307,6 +307,40 @@ partial class AppearanceRuleEditForm
         _backColorEdit.Size = new Size(407, 20);
         _backColorEdit.TabIndex = 16;
         // 
+        // _contentPanel
+        //
+        _contentPanel.RowCount = 10;
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(label1, 0, 0);
+        _contentPanel.Controls.Add(_scopeTypeCombo, 1, 0);
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(label2, 0, 1);
+        _contentPanel.Controls.Add(_scopeKeyCombo, 1, 1);
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(_overrideFontCheck, 0, 2);
+        _contentPanel.SetColumnSpan(_overrideFontCheck, 2);
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(label4, 0, 3);
+        _contentPanel.Controls.Add(_fontFamilyCombo, 1, 3);
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(label5, 0, 4);
+        _contentPanel.Controls.Add(_fontSizeEdit, 1, 4);
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(label6, 0, 5);
+        _contentPanel.Controls.Add(_stylePanel, 1, 5);
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(_overrideForeColorCheck, 0, 6);
+        _contentPanel.SetColumnSpan(_overrideForeColorCheck, 2);
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(label8, 0, 7);
+        _contentPanel.Controls.Add(_foreColorEdit, 1, 7);
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(_overrideBackColorCheck, 0, 8);
+        _contentPanel.SetColumnSpan(_overrideBackColorCheck, 2);
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(label10, 0, 9);
+        _contentPanel.Controls.Add(_backColorEdit, 1, 9);
+        //
         // AppearanceRuleEditForm
         // 
         ClientSize = new Size(538, 488);
@@ -325,6 +359,7 @@ partial class AppearanceRuleEditForm
         ((System.ComponentModel.ISupportInitialize)_foreColorEdit.Properties).EndInit();
         ((System.ComponentModel.ISupportInitialize)_overrideBackColorCheck.Properties).EndInit();
         ((System.ComponentModel.ISupportInitialize)_backColorEdit.Properties).EndInit();
+        _contentPanel.ResumeLayout(false);
         ResumeLayout(false);
         PerformLayout();
     }

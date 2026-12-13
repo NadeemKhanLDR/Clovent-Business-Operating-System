@@ -40,6 +40,7 @@ public sealed class ShiftDetailDialog : XtraForm
 
     private GridControl _gridMovements = null!;
     private GridView _viewMovements = null!;
+    private readonly SimpleButton _preview = new() { Text = "Closing receipt", Enabled = false };
     private SimpleButton _btnClose = null!;
 
     /// <summary>Design-time constructor.</summary>
@@ -157,12 +158,12 @@ public sealed class ShiftDetailDialog : XtraForm
         grpInfo.Controls.Add(infoGrid);
 
         // Movements Grid
-        var grpMovements = new GroupControl { Text = "Cash Movements (Cash In / Cash Out)", Dock = DockStyle.Fill };
+        var grpMovements = new GroupControl { Text = "Expected cash · balances include filtered rows · before handover", Dock = DockStyle.Fill };
         _gridMovements = new GridControl { Dock = DockStyle.Fill };
         _viewMovements = new GridView(_gridMovements)
         {
             OptionsBehavior = { Editable = false },
-            OptionsView = { ShowGroupPanel = false, ShowFooter = true }
+            OptionsView = { ShowGroupPanel = false, ShowFooter = false, ShowAutoFilterRow = true, ColumnAutoWidth = false }
         };
         _gridMovements.MainView = _viewMovements;
         grpMovements.Controls.Add(_gridMovements);
@@ -176,6 +177,8 @@ public sealed class ShiftDetailDialog : XtraForm
         };
         _btnClose = new SimpleButton { Text = "Close", DialogResult = DialogResult.OK, Size = new Size(DesktopDpi.Scale(110, this), DesktopDpi.Scale(36, this)) };
         btnPanel.Controls.Add(_btnClose);
+        _preview.Size = new Size(DesktopDpi.Scale(150, this), _btnClose.Height);
+        btnPanel.Controls.Add(_preview);
 
         mainPanel.Controls.Add(_lblHeader, 0, 0);
         mainPanel.Controls.Add(grpInfo, 0, 1);
@@ -222,7 +225,7 @@ public sealed class ShiftDetailDialog : XtraForm
                     _lblVarianceVal.Text = CurrencyDisplay.Format(summary.Variance);
                     _lblVarianceVal.Appearance.ForeColor = summary.Variance == 0m
                         ? Color.FromArgb(13, 148, 136)
-                        : (summary.Variance < 0 ? Color.FromArgb(220, 38, 38) : Color.FromArgb(37, 99, 235));
+                        : (summary.Variance < 0 ? Color.FromArgb(220, 38, 38) : Color.DarkOrange);
                 }
                 else
                 {
@@ -230,7 +233,41 @@ public sealed class ShiftDetailDialog : XtraForm
                     _lblVarianceVal.Appearance.ForeColor = Color.Empty;
                 }
 
-                _gridMovements.DataSource = summary.CashMovements;
+                _gridMovements.DataSource = summary.DrawerLines;
+                _viewMovements.PopulateColumns();
+                foreach (DevExpress.XtraGrid.Columns.GridColumn column in _viewMovements.Columns)
+                {
+                    column.MinWidth = DesktopDpi.Scale(column.FieldName switch
+                    {
+                        "Time" => 195, "Description" => 280, "Reference" => 300,
+                        "Cashier" or "Type" => 155, _ => 110
+                    }, this);
+                    if (column.FieldName is "CashIn" or "CashOut" or "Balance")
+                    {
+                        column.DisplayFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
+                        column.DisplayFormat.FormatString = "n2";
+                    }
+                }
+                if (summary.Shift.Status == "Closed")
+                {
+                    _preview.Enabled = true;
+                    _preview.Click += async (_, _) =>
+                    {
+                        _preview.Enabled = false;
+                        try
+                        {
+                            var branch = await _mediator.Send(new Clovent.Identity.Application.Branches.Queries.GetBranchByIdQuery(summary.Shift.BranchId));
+                            var company = await _mediator.Send(new Clovent.Identity.Application.Companies.Queries.GetCompanyByIdQuery(branch.CompanyId));
+                            var terminal = await _mediator.Send(new Clovent.MasterData.Application.Terminals.Queries.GetTerminalByIdQuery(summary.Shift.TerminalId));
+                            if (IsDisposed) return;
+                            using var preview = new Clovent.Desktop.Restaurant.Orders.ReceiptPreviewForm(
+                                ClosingReceipt.Format(summary, company.Name, branch.Name, terminal.Name));
+                            preview.ShowDialog(this);
+                        }
+                        catch (Exception ex) { if (!IsDisposed) XtraMessageBox.Show(this, ex.Message, "Closing receipt"); }
+                        finally { if (!IsDisposed) _preview.Enabled = true; }
+                    };
+                }
             }
         }
         catch (Exception ex)

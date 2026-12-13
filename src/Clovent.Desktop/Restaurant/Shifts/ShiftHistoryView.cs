@@ -335,6 +335,8 @@ public sealed class ShiftHistoryView : XtraUserControl
         // Explicit business-facing columns — hides raw GUID IDs from manager view
         AddShiftColumn("ShiftNumber",    "Shift #",        75,  DevExpress.Utils.HorzAlignment.Center, DevExpress.XtraGrid.Columns.AutoFilterCondition.Equals);
         AddShiftColumn("CashierName",    "Cashier",        140, DevExpress.Utils.HorzAlignment.Near,   DevExpress.XtraGrid.Columns.AutoFilterCondition.Contains);
+        AddShiftColumn("Register", "Register ID", 230, DevExpress.Utils.HorzAlignment.Near, DevExpress.XtraGrid.Columns.AutoFilterCondition.Contains);
+        AddShiftColumn("Duration", "Duration", 115, DevExpress.Utils.HorzAlignment.Near, DevExpress.XtraGrid.Columns.AutoFilterCondition.Contains);
         AddShiftColumn("OpenedAtUtc",    "Opened",         155, DevExpress.Utils.HorzAlignment.Near,   DevExpress.XtraGrid.Columns.AutoFilterCondition.Contains);
         AddShiftColumn("ClosedAtUtc",    "Closed",         155, DevExpress.Utils.HorzAlignment.Near,   DevExpress.XtraGrid.Columns.AutoFilterCondition.Contains);
         AddShiftColumn("Status",         "Status",         85,  DevExpress.Utils.HorzAlignment.Center, DevExpress.XtraGrid.Columns.AutoFilterCondition.Contains);
@@ -543,9 +545,13 @@ public sealed class ShiftHistoryView : XtraUserControl
 
     private async void BtnOpenShift_Click(object? sender, EventArgs e)
     {
-        var branchId = Guid.Parse("00000000-0000-0000-0000-000000000001");
-        var terminalId = Guid.Parse("00000000-0000-0000-0000-000000000001");
-        var warehouseId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var station = await _scope.ServiceProvider.GetRequiredService<Clovent.Desktop.Restaurant.Services.ITerminalResolutionService>().ResolveCurrentTerminalAsync();
+        if (!station.IsConfigured || station.BranchId is not Guid branchId || station.WarehouseId is not Guid warehouseId ||
+            station.TerminalId is not Guid terminalId)
+        {
+            XtraMessageBox.Show(this, station.ErrorMessage ?? "Configure this register and warehouse first.", "Open Shift");
+            return;
+        }
 
         using var dialog = new OpenShiftDialog(_mediator, _currentSession, branchId, warehouseId, terminalId);
         if (dialog.ShowDialog(this) == DialogResult.OK)
@@ -631,11 +637,13 @@ public sealed class ShiftHistoryView : XtraUserControl
         string Status,
         decimal StartingCash,
         decimal ExpectedCash,
-        decimal CountedCash,
-        decimal CashVariance,
+        decimal? CountedCash,
+        decimal? CashVariance,
         string? VarianceReason,
         string? Notes)
     {
+        public string Register { get; init; } = "";
+        public string Duration => ((ClosedAtUtc ?? DateTimeOffset.UtcNow) - OpenedAtUtc).ToString(@"d\d\ hh\:mm");
         internal Guid OriginalShiftId { get; init; }
 
         internal static ShiftGridRow From(ShiftDto dto) => new(
@@ -646,12 +654,12 @@ public sealed class ShiftHistoryView : XtraUserControl
             dto.Status,
             dto.StartingCash,
             dto.ExpectedCash,
-            dto.CountedCash,
-            dto.CashVariance,
+            dto.Status == nameof(ShiftStatus.Closed) ? dto.CountedCash : null,
+            dto.Status == nameof(ShiftStatus.Closed) ? dto.CashVariance : null,
             dto.VarianceReason,
             dto.Notes)
         {
-            OriginalShiftId = dto.ShiftId
+            Register = dto.TerminalId.ToString(), OriginalShiftId = dto.ShiftId
         };
     }
 }

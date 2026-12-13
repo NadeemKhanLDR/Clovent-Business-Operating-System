@@ -8,6 +8,9 @@ namespace Clovent.Restaurant.PaymentMethods;
 /// <summary>A way a <see cref="Payments.Payment"/> can be tendered (e.g. Cash, Credit Card, Mobile Wallet) - reference data shared across the restaurant.</summary>
 public sealed class PaymentMethod : AggregateRoot<PaymentMethodId>
 {
+    /// <summary>Names required by the standard POS and offline reconciliation workflows.</summary>
+    public static IReadOnlyList<string> RequiredCoreNames { get; } = Array.AsReadOnly(new[] { "Cash", "Card", "On Account" });
+
     /// <summary>The payment method's display name.</summary>
     public PaymentMethodName Name { get; private set; }
 

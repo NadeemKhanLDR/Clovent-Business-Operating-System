@@ -11,6 +11,37 @@
 
 ---
 
+## Restaurant POS fixed controls in WinForms Designer
+
+- RestaurantPosForm.InitializeComponent owns the header, customer row, order grid, payment selector, tender strip, keypad, and checkout buttons. The runtime uses the same controls and binds the existing order rows to the DevExpress grid. The category and product containers start empty. Live menu data, authorization, payment behavior, and status updates stay in the code-behind. Removed the preview overlay and its sample data.
+- Debug and Release x64 built from the root solution with zero warnings or errors. The focused Desktop runs passed 67 cases covering both layout widths, the fixed control hierarchy, the empty design-time menu and grid, payment rules, Quick Orders, cart navigation, and the operations menu. Release was rechecked after Visual Studio saved the form.
+- Visual Studio reopened the actual POS Designer and serialized the controls. After private sign-in, the Debug x64 process opened Restaurant POS on the existing development database. Its startup log recorded 17 menu variants and successful POS initialization. The Windows automation helper failed to start, so individual selection, the temporary Properties-window edit and restore, and visual inspection of the signed-in POS remain open. Installer work stays with Antigravity.
+
+---
+
+## Restaurant POS live header evidence
+
+- The earlier signed-in session had ended. The root solution was relaunched from Visual Studio with the existing development configuration in Debug x64. The runtime log confirmed Restaurant POS initialized successfully after sign-in and later closed during sign-out.
+- The user reported that both headers were readable with no order selected. The image is awaiting reattachment and has not been inspected. Capture scale is unverified. Windows reported 240 DPI (250%) as the workstation setting at the earlier inspection.
+- Visual confirmation remains open at 100% and 250% for the no-order state, the full order number, Open status, Cancel Order, Table, Order #, and Ordered Items. The narrow-width check must show the full order number on its second line with the grid clear below it.
+- The Windows capture helper failed to start. No order changes or source code changes were made during this verification.
+
+---
+
+## Main solution architecture cleanup — 7 December 2026
+
+- The root Clovent.BusinessOperatingSystem.slnx is the only solution present in the checkout. Debug and Release each built all 42 projects with zero warnings and zero errors. All 42 project assemblies in each configuration were AMD64.
+- Retired the standalone Clovent.Desktop.UiQa runner, its generated output and the tracked qa/runtime_layout/app_build_identity.txt. No QA launcher file was present to remove. Historical review documents are marked as snapshots. The original Obsidian vault was absent from this checkout. Project documentation remains under docs.
+- Carried the useful nonzero-control and footer-overlap checks into ProductEditFormLayoutTests. The checks exposed a pre-existing designer regression. Product Edit instantiated its fields without parenting them to the inherited table. Restored the eight row assignments and kept the existing labels, values and styling.
+- Desktop SmartPosLayoutTelemetry uses %LOCALAPPDATA%/Clovent/Clovent.BusinessOperatingSystem/Logs. Test-host output uses the per-process temporary directory. Visual Studio Debug x64 reached Sign in, refreshed the local identity file for that process and left the tracked working-tree diff identical to its pre-launch state. Read-only SQL confirmed 2 users, 89 orders, matching customer balances and 38 recorded migrations across the existing six schemas.
+- Inventory explicitly declares the Catalog and Master Data domain contracts it uses. Restaurant Application explicitly declares the peer domain/application references it already uses. SolutionArchitectureTests enforce the reviewed project reference sets, the four permitted Restaurant Application Platform namespaces and the root solution inventory. See [Project structure](../development/project-structure.md).
+- Moved the Restaurant POS right-panel construction into RestaurantPosForm.RightPanel.cs. The existing designer, bindings and payment handlers still own their original responsibilities. Existing two-width tests covered the customer picker, + New, tender spacing and menu cards. The focused Desktop run passed 42 tests and skipped four release test entries by default. The Inventory domain and application runs passed 53 tests.
+- Antigravity can select Category=ReleaseTooling with CBOS_RUN_RELEASE_TOOLING_TESTS=1. The opt-in verification reported 11 cases blocked on missing ReleaseGuard scripts or a compiled provisioner. Installer generation, signing, Windows Sandbox qualification and deployment remain paused.
+
+Visual Studio opened RestaurantPosForm, MainForm and ProductEditForm in their WinForms Designer views. Designer rendering and the signed-in POS right panel still need attended visual verification. The normal development build is at Sign in for private credentials. Resume with the customer picker, + New and tender spacing in the live POS.
+
+---
+
 ## Development database upgrade preparation — 6 December 2026
 
 The Debug x64 Desktop migration inventory matches all 37 applied migrations across the six contexts in localhost / Clovent_BusinessOperatingSystem. The only pending migration is 20261205101357_AddDeliveryPackingAndCollectionReconciliation. Its forward operations add nullable delivery packing, collection attempt ID and day-close collection total columns plus a filtered unique index on non-null collection attempt IDs. The migration has no data backfill.
@@ -803,3 +834,26 @@ The general governance review is closed for the agreed scope. This implementatio
 - Closing the governance review does **not** mean the software is pilot-ready.
 - The CBOS 1.2.2 Windows Sandbox clean-machine acceptance status remains **`PENDING — EVIDENCE INCOMPLETE`** (no new verifiable clean-machine runtime evidence has been supplied).
 - Implementation in production code is strictly not launched within this governance closure; development will proceed in authorized feature worktrees under strict zero-migration constraints once implementation is authorized.
+
+## 5. Desktop async and shutdown audit — 2026-12-07
+
+### Findings and fixes
+
+- **Sign in.** Authentication and module authorization already awaited service calls. Enter could submit again while the first authentication was pending, and closing during authentication could leave the continuation targeting a closed form. Login now admits one attempt at a time and defers a requested close until authentication and any necessary session cleanup finish.
+- **Back Office.** Closing a dirty document synchronously waited for its save on the WinForms thread. The tab now cancels the initial close and awaits the save before issuing a second close. Shell startup and ribbon refresh check the window and session before applying late results. Print-queue enumeration uses a worker because the Windows spooler API is synchronous.
+- **Restaurant POS.** Menu startup and reload read and decoded photos on the UI thread. A worker now loads the photos, and the UI thread applies the current menu snapshot. Menu notifications are dispatched to the UI thread and coalesced. Search already used debounce and cancellation. Closing POS cancels menu reads, search and suggestions, detaches notifications, rejects queued scope calls, and lets the admitted call release the scope before it is disposed. Order and payment rendering guards skip late results during closure. The Designer files were untouched.
+- **Outbox and backup.** Outbox stop waits within its existing deadline, detaches the connectivity callback on disposal, and releases worker resources after the loop and cancellation callbacks finish. Shutdown cancellation in a handler no longer records a delivery failure. Interrupted claimed rows follow existing stale-processing recovery. Successful handlers still persist completion. Scheduled backup already interrupted its timer wait and passed the existing shutdown regression.
+
+### Verification
+
+- **Release | x64.** The root solution built in its standard output locations with zero warnings and zero errors. The focused Desktop suite passed 43 tests covering scope serialization and shutdown, outbox lifecycle, backup stop, navigation, sign-in layout, and POS layout and payment rules. The focused Restaurant Application payment suite passed 34 tests, including idempotency.
+- **Debug | x64.** Visual Studio launched the existing development app and reached a responding Sign in window. That session was left open for private sign-in as requested. The post-change build compiled but failed copying the Restaurant Infrastructure DLL into the Desktop Debug output with MSB3021 because the process held it open.
+- **Live checks still open.** Authentication, Back Office navigation and close, POS startup, search, viewing an already open dining order, and closing each window with work pending need verification using the rebuilt Debug application. The Windows capture helper could not start (`CreateProcessWithLogonW failed: 32`). No existing order was opened or modified in this audit. View an order already marked Open when completing the check, because selecting a Held order through the POS rail can resume it.
+- **Remaining code review.** Startup schema validation, guarded backup and migration checks synchronously wait before the main WinForms loop. Menu Item Editor barcode validation and legacy setup-dialog privilege checks still have synchronous bridges. These paths were identified by inspection and were outside the reproduced live checks. Installer and deployment verification remain with Antigravity.
+
+### Debug x64 runtime follow-up
+
+- The previous Debug process exited after a normal window close. Its final log recorded a normal outbox stop. That process preceded the rebuild.
+- A full Debug x64 rebuild of the root solution completed with zero warnings and zero errors. Visual Studio had the root solution open with Clovent.Desktop as the Debug x64 startup project. Its new debugger process loaded both Clovent.Desktop.dll and Clovent.Restaurant.Infrastructure.dll from the standard Debug output. Both loaded module paths and SHA-256 hashes matched that output after the Visual Studio launch. No database or launch-profile settings were changed.
+- The rebuilt app reached a responding Sign in window. Its log recorded the outbox starting, with no logged errors or outbox delivery failures through the sign-in handoff. This is startup evidence. Shutdown of the rebuilt process while work is pending remains open.
+- The rebuilt Debug x64 binaries passed 43 focused Desktop tests and 34 payment tests. The Windows control helper failed with `CreateProcessWithLogonW failed: 32`. Signed-in navigation, menu-search responsiveness, an unchanged Open order view, and closing POS and Back Office during a pending read remain open for live evidence. The rebuilt session was left at Sign in for private authentication. Installer work remains paused.

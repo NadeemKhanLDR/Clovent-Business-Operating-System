@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using Clovent.Authentication.Application.Credentials.Commands;
 using Clovent.Desktop.Forms.Base;
 using Clovent.Desktop.Forms.Base.Localization;
+using Clovent.Desktop.Forms.Dashboard;
 using Clovent.Desktop.Forms.Identity;
 using Clovent.Desktop.Identity.Users;
 using Clovent.Desktop.Navigation;
@@ -136,9 +137,6 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
         ApplyRuntimeIcon();
         InitializeRibbon();
 
-#if DEBUG
-        Clovent.Desktop.Restaurant.SmartPos.SmartPosLayoutTelemetry.LogAppBuildIdentity();
-#endif
         LocalizationHelper.LocalizeControl(this);
 
         _tabbedView.DocumentClosing += TabbedView_DocumentClosing;
@@ -199,6 +197,14 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
 
             await RefreshNavigationAsync();
             await RefreshAttendanceStatusAsync();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _logger?.LogError(ex, "Failed to initialize Back Office.");
+            if (!IsDisposed && !Disposing)
+            {
+                XtraMessageBox.Show(this, ex.Message, "Back Office", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
         finally
         {
@@ -352,7 +358,7 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
             _currentSession,
             terminalRes.BranchId ?? Guid.Empty,
             terminalRes.BranchName,
-            terminalRes.TerminalId);
+            terminalRes.TerminalId, terminalRes.WarehouseId);
 
         if (dialog.ShowDialog(this) == DialogResult.OK && dialog.PunchedIn)
         {
@@ -396,6 +402,8 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
     /// </summary>
     public async Task RefreshAttendanceStatusAsync()
     {
+        if (IsDisposed || Disposing) return;
+
         if (_currentSession.UserId is not { } userId)
         {
             _attendanceStatusItem.Caption = "○ Not Punched In";
@@ -408,6 +416,7 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
             using var scope = _scopeFactory.CreateScope();
             var attendanceService = scope.ServiceProvider.GetRequiredService<Clovent.Restaurant.Application.Attendance.Services.IAttendanceAccessService>();
             var session = await attendanceService.GetOpenSessionAsync(userId);
+            if (IsDisposed || Disposing || _currentSession.UserId != userId) return;
 
             if (session != null)
             {
@@ -448,7 +457,7 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
     /// </summary>
     private async Task RefreshNavigationAsync()
     {
-        if (_currentSession.UserId is not { } userId)
+        if (IsDisposed || Disposing || _currentSession.UserId is not { } userId)
         {
             return;
         }
@@ -462,6 +471,7 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
         var navigationMenuBuilder = scope.ServiceProvider.GetRequiredService<NavigationMenuBuilder>();
 
         var visibleKeys = new HashSet<string>(await navigationMenuBuilder.GetVisibleMenuKeysAsync(userId), StringComparer.OrdinalIgnoreCase);
+        if (IsDisposed || Disposing || _currentSession.UserId != userId) return;
 
         foreach (var (key, button) in _allNavigationButtons)
         {
@@ -490,22 +500,37 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
 
     private void RefreshRecentMenus()
     {
-        _recentCompaniesMenu.ItemLinks.Clear();
-        foreach (var company in _recentItemsService.RecentCompanies)
+        PopulateRecentMenu(_recentCompaniesMenu, _recentItemsService.RecentCompanies,
+            _recentItemsService.RecordCompanySelected, "No recent companies");
+        PopulateRecentMenu(_recentBranchesMenu, _recentItemsService.RecentBranches,
+            _recentItemsService.RecordBranchSelected, "No recent branches");
+    }
+
+    private void PopulateRecentMenu(BarSubItem menu, IReadOnlyList<string> names,
+        Action<string> recordSelection, string emptyCaption)
+    {
+        var previousItems = menu.ItemLinks.Cast<BarItemLink>().Select(link => link.Item).ToArray();
+        menu.ItemLinks.Clear();
+        foreach (var previousItem in previousItems)
         {
-            var item = new BarButtonItem { Caption = company };
-            item.ImageOptions.SvgImage = _recentCompaniesMenu.ImageOptions.SvgImage;
-            _ribbon.Items.Add(item);
-            _recentCompaniesMenu.AddItem(item);
+            previousItem.Dispose();
         }
 
-        _recentBranchesMenu.ItemLinks.Clear();
-        foreach (var branch in _recentItemsService.RecentBranches)
+        if (names.Count == 0)
         {
-            var item = new BarButtonItem { Caption = branch };
-            item.ImageOptions.SvgImage = _recentBranchesMenu.ImageOptions.SvgImage;
+            var emptyItem = new BarButtonItem { Caption = emptyCaption, Enabled = false };
+            _ribbon.Items.Add(emptyItem);
+            menu.AddItem(emptyItem);
+            return;
+        }
+
+        foreach (var name in names)
+        {
+            var item = new BarButtonItem { Caption = name };
+            item.ImageOptions.SvgImage = menu.ImageOptions.SvgImage;
+            item.ItemClick += (_, _) => recordSelection(name);
             _ribbon.Items.Add(item);
-            _recentBranchesMenu.AddItem(item);
+            menu.AddItem(item);
         }
     }
 
@@ -710,15 +735,57 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
         }
     }
 
-    /// <summary>
-    /// Cancels a tab close when its content is a dirty <see cref="BaseForm"/>
-    /// that declines to close (see <see cref="BaseForm.ConfirmClose"/>).
-    /// </summary>
-    private void TabbedView_DocumentClosing(object? sender, DocumentCancelEventArgs e)
+    private readonly HashSet<BaseDocument> _pendingDocumentCloses = [];
+    private BaseDocument? _approvedDocumentClose;
+
+    private async void TabbedView_DocumentClosing(object? sender, DocumentCancelEventArgs e)
     {
-        if (e.Document.Control is BaseForm baseForm && !baseForm.ConfirmClose())
+        var document = e.Document;
+        if (ReferenceEquals(_approvedDocumentClose, document) ||
+            document.Control is not BaseForm { IsDirty: true } form)
         {
-            e.Cancel = true;
+            return;
+        }
+
+        e.Cancel = true;
+        if (!_pendingDocumentCloses.Add(document))
+        {
+            return;
+        }
+
+        try
+        {
+            // Let DevExpress finish canceling the original close before requesting another one.
+            await Task.Yield();
+            if (IsDisposed || Disposing || form.IsDisposed || !await form.ConfirmCloseAsync())
+            {
+                return;
+            }
+
+            if (!IsDisposed && !Disposing && !form.IsDisposed && _tabbedView.Documents.Contains(document))
+            {
+                _approvedDocumentClose = document;
+                try
+                {
+                    _tabbedView.Controller.Close(document);
+                }
+                finally
+                {
+                    _approvedDocumentClose = null;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _logger?.LogError(ex, "Failed to save a Back Office document before closing.");
+            if (!IsDisposed && !Disposing && !form.IsDisposed)
+            {
+                XtraMessageBox.Show(form, ex.Message, "Save", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+        finally
+        {
+            _pendingDocumentCloses.Remove(document);
         }
     }
 
@@ -738,6 +805,7 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
                 _activeStatusSource.StatusTextChanged -= ActiveDocument_StatusTextChanged;
                 _activeStatusSource = null;
             }
+            _dashboardRefreshItem.Visibility = BarItemVisibility.Never;
             SetStatus("Ready");
         }
     }
@@ -751,6 +819,8 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
     /// </summary>
     private void TabbedView_DocumentActivated(object? sender, DocumentEventArgs e)
     {
+        _dashboardRefreshItem.Visibility = e.Document.Control is DashboardView
+            ? BarItemVisibility.Always : BarItemVisibility.Never;
         if (_activeStatusSource is not null)
         {
             _activeStatusSource.StatusTextChanged -= ActiveDocument_StatusTextChanged;
@@ -779,6 +849,14 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
                     _ribbon.SelectedPage = targetPage;
                 }
             }
+        }
+    }
+
+    private async void DashboardRefreshItem_ItemClick(object? sender, ItemClickEventArgs e)
+    {
+        if (_tabbedView.ActiveDocument?.Control is DashboardView dashboard)
+        {
+            await RunInitialRefreshAsync(dashboard);
         }
     }
 

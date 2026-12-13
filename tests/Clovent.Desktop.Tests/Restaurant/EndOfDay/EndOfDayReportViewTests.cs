@@ -18,6 +18,25 @@ namespace Clovent.Desktop.Tests.Restaurant.EndOfDay;
 
 public class EndOfDayReportViewTests
 {
+    [Fact]
+    public void OwnerSummary_ExcludesTaxAndDoesNotInventMissingCosts()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var kpi = new SalesSummaryKpiDto(100, 0, 0, 0, 100, 10, 110, 110, 0, 0, 0, 0, 0, 0, 0, 0, 1, 110, 0, 0, 0, 0);
+        var order = new ExpandedOrderRowDto(Guid.NewGuid(), "QA", null, "Dining", "POS", "", "", 1, 100, 0, 0,
+            10, 110, "Completed", DateTimeOffset.UtcNow, "Cash");
+        var item = new ExpandedItemRowDto(Guid.NewGuid(), "QA", "QA", "Prepared", 1, 100, 60, 100, 60, 40, 40, 100);
+        var report = new ExpandedSalesSummaryDto(Guid.NewGuid(), today, today, kpi, [order], [item], [], [], [], [], []);
+        Assert.Equal(100m, report.EligibleNetSales);
+        Assert.Equal(40m, report.EstimatedGrossProfit);
+        Assert.Equal(40m, report.EstimatedGrossMargin);
+        Assert.Null((report with { Items = [item with { CostPrice = null }] }).EstimatedGrossProfit);
+        Assert.Null((report with { Orders = [], Items = [], Kpis = kpi with { TotalOrders = 0 } }).EstimatedGrossMargin);
+        var returned = report with { RefundTax = 2m, Kpis = kpi with { TotalRefunds = 22m } };
+        Assert.Equal(80m, returned.EligibleNetSales);
+        Assert.Null(returned.EstimatedCogs);
+    }
+
     private sealed class FakeCurrentSession : ICurrentSession
     {
         public Guid? UserId { get; set; } = Guid.NewGuid();
@@ -190,10 +209,11 @@ public class EndOfDayReportViewTests
             view.CreateControl();
             view.PerformLayout();
 
-            // Verify all 11 tabs exist
+            // Verify all 12 tabs exist
             var tabControl = GetAllControls(view).OfType<DevExpress.XtraTab.XtraTabControl>().FirstOrDefault();
             Assert.NotNull(tabControl);
-            Assert.Equal(11, tabControl.TabPages.Count);
+            Assert.Equal(12, tabControl.TabPages.Count);
+            Assert.Equal("Owner Summary", tabControl.TabPages[11].Text);
 
             var tabTitles = tabControl.TabPages.Select(p => p.Text).ToList();
             Assert.Contains("Summary", tabTitles);
@@ -280,7 +300,7 @@ public class EndOfDayReportViewTests
 
             // The 10 detail grid pages should contain the GridControl directly and no redundant toolbars
             var detailPages = tabControl.TabPages.Skip(1).ToList(); // Skip Summary tab
-            Assert.Equal(10, detailPages.Count);
+            Assert.Equal(11, detailPages.Count);
 
             foreach (var page in detailPages)
             {

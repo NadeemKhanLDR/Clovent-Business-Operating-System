@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Clovent.Restaurant.ActivityLogs;
 using Clovent.Restaurant.Application.Shifts.Dtos;
+using Clovent.Restaurant.Application.Shifts.Services;
 using Clovent.Restaurant.PaymentMethods;
 using Clovent.Restaurant.Payments;
 using Clovent.Restaurant.Shifts;
@@ -17,7 +18,9 @@ public sealed record CloseShiftCommand(
     Guid ShiftId,
     decimal CountedCash,
     string? VarianceReason = null,
-    string? Notes = null) : IRequest<ShiftSummaryDto>;
+    string? Notes = null,
+    decimal? ReviewedExpected = null,
+    decimal? HandedOver = null) : IRequest<ShiftSummaryDto>;
 
 /// <summary>Handles <see cref="CloseShiftCommand"/>.</summary>
 public sealed class CloseShiftCommandHandler(
@@ -27,7 +30,9 @@ public sealed class CloseShiftCommandHandler(
     IActivityLogEntryRepository activityLogRepository,
     Clovent.Restaurant.Customers.ICustomerLedgerEntryRepository? ledgerRepository = null,
     Clovent.Restaurant.Outbox.IOutboxRepository? outboxRepository = null,
-    Clovent.Restaurant.Refunds.IRefundRepository? refundRepository = null) : IRequestHandler<CloseShiftCommand, ShiftSummaryDto>
+    Clovent.Restaurant.Refunds.IRefundRepository? refundRepository = null,
+    IDrawerAccess? access = null,
+    Clovent.Restaurant.Orders.IOrderRepository? orders = null) : IRequestHandler<CloseShiftCommand, ShiftSummaryDto>
 {
     /// <inheritdoc/>
     public async Task<ShiftSummaryDto> Handle(CloseShiftCommand request, CancellationToken cancellationToken)
@@ -41,75 +46,37 @@ public sealed class CloseShiftCommandHandler(
             throw new InvalidOperationException($"Shift #{shift.ShiftNumber} cannot be closed because its status is {shift.Status}.");
         }
 
-        // Fetch all non-voided payments recorded for this shift
-        var payments = await paymentRepository.GetByShiftIdAsync(shiftId, cancellationToken);
-        var validPayments = payments.Where(p => !p.IsVoided).ToList();
-
-        // Fetch payment methods for classification
-        var allPaymentMethods = await paymentMethodRepository.GetAllAsync(cancellationToken);
-        var paymentMethodsById = allPaymentMethods.ToDictionary(m => m.Id);
-
-        decimal cashSales = 0m;
-        decimal cardSales = 0m;
-        decimal otherSales = 0m;
-
-        foreach (var p in validPayments)
+        if (access != null) await access.DemandAsync("close", cancellationToken);
+        if (request.CountedCash < 0 || decimal.Round(request.CountedCash, 2) != request.CountedCash)
+            throw new ArgumentException("Enter a valid counted amount.");
+        if (request.HandedOver is decimal handed && (handed < 0 || handed > request.CountedCash || decimal.Round(handed, 2) != handed))
+            throw new ArgumentException("Owner handover cannot exceed the physical count.");
+        var summary = await new Queries.GetShiftSummaryQueryHandler(shiftRepository, paymentRepository,
+            paymentMethodRepository, ledgerRepository, refundRepository)
+            .Handle(new Queries.GetShiftSummaryQuery(request.ShiftId), cancellationToken);
+        var expectedCash = summary.ExpectedCash;
+        if (request.ReviewedExpected.HasValue && expectedCash != request.ReviewedExpected)
+            throw new InvalidOperationException("Drawer activity changed. Reopen reconciliation and count again.");
+        if (orders != null)
         {
-            if (paymentMethodsById.TryGetValue(p.PaymentMethodId, out var method))
-            {
-                var name = method.Name.Value;
-                if (string.Equals(name, "Cash", StringComparison.OrdinalIgnoreCase))
-                {
-                    cashSales += p.Amount;
-                }
-                else if (string.Equals(name, "Card", StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(name, "Credit Card", StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(name, "Debit Card", StringComparison.OrdinalIgnoreCase))
-                {
-                    cardSales += p.Amount;
-                }
-                else
-                {
-                    otherSales += p.Amount;
-                }
-            }
-            else
-            {
-                otherSales += p.Amount;
-            }
+            var pending = await orders.GetOpenAsync(cancellationToken);
+            var paymentOrders = (await paymentRepository.GetByShiftIdAsync(shiftId, cancellationToken))
+                .Where(p => !p.IsVoided).Select(p => p.OrderId).ToHashSet();
+            if (pending.Any(o => paymentOrders.Contains(o.Id)))
+                throw new InvalidOperationException("Settle or hold the partially paid order before closing this shift.");
         }
-
-        decimal cashIn = shift.CashMovements.Where(m => m.Type == CashMovementType.CashIn).Sum(m => m.Amount);
-        decimal cashOut = shift.CashMovements.Where(m => m.Type == CashMovementType.CashOut).Sum(m => m.Amount);
-
-        decimal cashCustomerPayments = 0m;
-        if (ledgerRepository is not null)
+        if (expectedCash != request.CountedCash)
         {
-            var shiftLedgerEntries = await ledgerRepository.GetByShiftIdAsync(shiftId, cancellationToken);
-            cashCustomerPayments = shiftLedgerEntries
-                .Where(e => e.Credit > 0 && string.Equals(e.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase))
-                .Sum(e => e.Credit);
+            if (string.IsNullOrWhiteSpace(request.VarianceReason) || request.VarianceReason.Trim() == "Balanced / No Variance")
+                throw new ArgumentException("Explain the difference before closing.");
+            if (access != null) await access.DemandAsync("overridevariance", cancellationToken);
         }
-
-        decimal cashRefunds = 0m;
-        decimal customerAccountCreditRefunds = 0m;
-        decimal otherRefunds = 0m;
-        if (refundRepository is not null)
+        if (request.HandedOver.HasValue)
         {
-            var shiftRefunds = await refundRepository.GetByShiftIdAsync(shiftId, cancellationToken);
-            cashRefunds = shiftRefunds
-                .Where(r => r.SettlementMethod == Clovent.Restaurant.Refunds.RefundSettlementMethod.CashPayout)
-                .Sum(r => r.GrandTotalRefunded);
-            customerAccountCreditRefunds = shiftRefunds
-                .Where(r => r.SettlementMethod == Clovent.Restaurant.Refunds.RefundSettlementMethod.CustomerAccountCredit)
-                .Sum(r => r.GrandTotalRefunded);
-            otherRefunds = shiftRefunds
-                .Where(r => r.SettlementMethod != Clovent.Restaurant.Refunds.RefundSettlementMethod.CashPayout &&
-                            r.SettlementMethod != Clovent.Restaurant.Refunds.RefundSettlementMethod.CustomerAccountCredit)
-                .Sum(r => r.GrandTotalRefunded);
+            if (access != null && request.HandedOver.Value > 0) await access.DemandAsync("cashmovement", cancellationToken);
+            shift.AddCashMovement(CashMovementType.ClosingHandover, request.HandedOver.Value, "Owner handover after count",
+                access is null ? shift.CashierId : new Clovent.Identity.Users.UserId(access.OperatorId));
         }
-
-        decimal expectedCash = shift.StartingCash + cashIn + cashSales + cashCustomerPayments - cashRefunds - cashOut;
 
         // Domain close handles variance calculation and validation
         shift.Close(request.CountedCash, expectedCash, request.VarianceReason, request.Notes);
@@ -119,7 +86,7 @@ public sealed class CloseShiftCommandHandler(
         // Audit log
         var activity = ActivityLogEntry.Record(
             "ShiftClosed",
-            $"Closed Shift #{shift.ShiftNumber}. Expected: {expectedCash:N2}, Counted: {request.CountedCash:N2}, Variance: {shift.CashVariance:N2}",
+            $"Closed Shift #{shift.ShiftNumber}. Expected: {expectedCash:N2}, Counted: {request.CountedCash:N2}, Variance: {shift.CashVariance:N2}, Operator: {access?.OperatorId}, Handed over: {request.HandedOver:N2}",
             shift.CashierName,
             Environment.MachineName);
         await activityLogRepository.AddAsync(activity, cancellationToken);
@@ -140,8 +107,8 @@ public sealed class CloseShiftCommandHandler(
                 CountedCash: shift.CountedCash,
                 ExpectedCash: shift.ExpectedCash,
                 CashVariance: shift.CashVariance,
-                NetSales: cashSales + cardSales + otherSales - (cashRefunds + customerAccountCreditRefunds + otherRefunds),
-                TotalOrdersCount: validPayments.Select(p => p.OrderId).Distinct().Count(),
+                NetSales: summary.TotalSales - summary.TotalRefunds,
+                TotalOrdersCount: summary.TotalTransactions,
                 TimestampUtc: DateTimeOffset.UtcNow);
 
             var syncMsg = Clovent.Restaurant.Outbox.OutboxMessage.Create(
@@ -155,23 +122,12 @@ public sealed class CloseShiftCommandHandler(
             await outboxRepository.AddAsync(syncMsg, cancellationToken);
         }
 
-        return new ShiftSummaryDto(
-            ShiftDto.FromDomain(shift),
-            shift.StartingCash,
-            cashSales,
-            cardSales,
-            otherSales,
-            cashSales + cardSales + otherSales,
-            cashIn,
-            cashOut,
-            shift.ExpectedCash,
-            shift.CountedCash,
-            shift.CashVariance,
-            validPayments.Select(p => p.OrderId).Distinct().Count(),
-            movementDtos,
-            cashCustomerPayments,
-            cashRefunds,
-            customerAccountCreditRefunds,
-            otherRefunds);
+        return summary with
+        {
+            Shift = ShiftDto.FromDomain(shift),
+            CountedCash = shift.CountedCash,
+            Variance = shift.CashVariance,
+            CashMovements = movementDtos
+        };
     }
 }

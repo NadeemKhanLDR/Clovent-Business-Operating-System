@@ -1,5 +1,7 @@
 # PROJECT STRUCTURE AUDIT — CLOVENT BUSINESS OPERATING SYSTEM
 
+> Historical inventory. The standalone Desktop UI QA runner and repository-local runtime telemetry have since been retired. See [Project structure](../development/project-structure.md) for the current layout.
+
 > **AUDIT MODE:** STRICT READ-ONLY
 > **AUDIT DATE:** 2026-09-16
 > **REPORT FILE:** `PROJECT_STRUCTURE_AUDIT.md` (Solution Root)

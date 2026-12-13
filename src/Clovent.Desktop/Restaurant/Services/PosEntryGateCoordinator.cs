@@ -79,7 +79,7 @@ public sealed class PosEntryGateCoordinator(
                 _ = Task.Run(() => continuityCoordinator.RefreshCacheAsync());
             }
 
-            var cashierId = currentSession.UserId ?? Guid.Parse("00000000-0000-0000-0000-000000000001");
+            var cashierId = currentSession.UserId ?? throw new UnauthorizedAccessException("Sign in before opening POS.");
             var cashierName = Clovent.Desktop.Forms.Base.UserDisplayNameHelper.GetCurrentCashierDisplayName(currentSession);
 
             // 2. ATTENDANCE GATE: Cashier MUST be punched in before accessing Restaurant POS
@@ -93,7 +93,7 @@ public sealed class PosEntryGateCoordinator(
                         currentSession,
                         terminalRes.BranchId ?? Guid.Empty,
                         terminalRes.BranchName,
-                        terminalRes.TerminalId);
+                        terminalRes.TerminalId, terminalRes.WarehouseId, posEntry: true);
 
                     var punchResult = CustomDialogShow != null
                         ? CustomDialogShow(owner, punchInDialog)
@@ -139,28 +139,14 @@ public sealed class PosEntryGateCoordinator(
                     return true;
 
                 case PosShiftAccessStatus.ShiftRequired:
-                    // Shift required: Present OpenShiftDialog
-                    using (var openDialog = new OpenShiftDialog(
-                        mediator,
-                        currentSession,
-                        terminalRes.BranchId ?? Guid.Empty,
-                        terminalRes.WarehouseId ?? Guid.Empty,
-                        terminalRes.TerminalId.Value,
-                        terminalRes.TerminalName,
-                        terminalRes.BranchName,
-                        accessRes.BusinessDate))
-                    {
-                        var dialogResult = CustomDialogShow != null
-                            ? CustomDialogShow(owner, openDialog)
-                            : (!Application.MessageLoop && owner == null ? DialogResult.Cancel : openDialog.ShowDialog(owner));
-                        if (dialogResult == DialogResult.OK && openDialog.OpenedShift != null)
-                        {
-                            await OpenPosWithShiftAsync(openDialog.OpenedShift);
-                            return true;
-                        }
-                    }
-                    // Cancelled: stay in Back Office / current window without opening POS
-                    return false;
+                    // Already punched in without a drawer. POS assignment starts at zero.
+                    if (terminalRes.BranchId is not Guid branch || terminalRes.WarehouseId is not Guid warehouse ||
+                        branch == Guid.Empty || warehouse == Guid.Empty)
+                        throw new InvalidOperationException("Configure the terminal branch and warehouse before starting POS.");
+                    var opened = await mediator.Send(new Clovent.Restaurant.Application.Shifts.Commands.OpenShiftCommand(
+                        branch, warehouse, terminalRes.TerminalId.Value, cashierId, cashierName, 0m));
+                    await OpenPosWithShiftAsync(opened);
+                    return true;
 
                 case PosShiftAccessStatus.TerminalOccupiedByAnotherUser:
                     ShowWarning(
@@ -226,7 +212,7 @@ public sealed class PosEntryGateCoordinator(
             var resolvedBranchId = snapshot?.Metadata.BranchId ?? branchId;
             var resolvedWhId = snapshot?.Metadata.WarehouseId ?? Guid.Empty;
 
-            var cashierId = currentSession.UserId ?? Guid.Parse("00000000-0000-0000-0000-000000000001");
+            var cashierId = currentSession.UserId ?? throw new UnauthorizedAccessException("Sign in before opening POS.");
             var cashierName = Clovent.Desktop.Forms.Base.UserDisplayNameHelper.GetCurrentCashierDisplayName(currentSession);
 
             var offlineShift = new ShiftDto(

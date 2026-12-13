@@ -99,10 +99,46 @@ public sealed class RestaurantDbContext(DbContextOptions<RestaurantDbContext> op
     }
 
     /// <inheritdoc/>
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         EnforceCompanyWrites();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (!Database.IsSqlServer()) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        // Serialize posting and closing on the same row. A post queued behind a close must fail.
+        // A new shift and its first payment may be inserted in one atomic save.
+        // Its primary key and active register indexes arbitrate concurrent inserts.
+        var opening = ChangeTracker.Entries<Shift>()
+            .Where(e => e.State == EntityState.Added && e.Entity.Status == ShiftStatus.Open)
+            .Select(e => e.Entity.Id.Value).ToHashSet();
+        var drawers = ChangeTracker.Entries().Where(e => e.State is EntityState.Added or EntityState.Modified)
+            .Select(e => e.Entity switch
+            {
+                Payment payment => payment.ShiftId,
+                CustomerLedgerEntry ledger => ledger.ShiftId,
+                Clovent.Restaurant.Refunds.Refund refund => refund.ShiftId,
+                CashMovement movement when e.State == EntityState.Added => movement.ShiftId,
+                _ => (ShiftId?)null
+            }).Where(id => id.HasValue).Select(id => id!.Value.Value).Where(id => !opening.Contains(id)).Distinct().Order().ToArray();
+        if (drawers.Length == 0) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        await using var tx = Database.CurrentTransaction == null ? await Database.BeginTransactionAsync(cancellationToken) : null;
+        try
+        {
+            foreach (var id in drawers)
+                await LockOpenDrawerAsync(id, cancellationToken);
+            var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            if (tx != null) await tx.CommitAsync(cancellationToken);
+            return result;
+        }
+        catch
+        {
+            if (tx != null) ChangeTracker.Clear();
+            throw;
+        }
+    }
+
+    internal async Task LockOpenDrawerAsync(Guid id, CancellationToken token)
+    {
+        await Database.ExecuteSqlInterpolatedAsync(
+            $"IF NOT EXISTS (SELECT 1 FROM [Restaurant].[Shifts] WITH (UPDLOCK, HOLDLOCK) WHERE [Id]={id} AND [Status]='Open') THROW 51000, 'The cashier shift is no longer open.', 1;", token);
     }
     /// <summary>DiningArea aggregates.</summary>
     public DbSet<DiningArea> DiningAreas => Set<DiningArea>();

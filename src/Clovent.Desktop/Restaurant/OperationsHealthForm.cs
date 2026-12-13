@@ -130,7 +130,7 @@ public sealed class OperationsHealthForm : XtraForm
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(175, this))); // 1: Cards Panel
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));        // 2: Outbox Grid
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));             // 3: Telemetry Bar
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(50, this))); // 4: Action Buttons
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));             // 4: Action Buttons
 
         // 1. Header
         var header = new FlowLayoutPanel
@@ -309,7 +309,7 @@ public sealed class OperationsHealthForm : XtraForm
         btn.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
         btn.Height = DesktopDpi.Scale(32, this);
         btn.Width = DesktopDpi.Scale(96, this);
-        btn.Margin = new Padding(0, 0, DesktopDpi.Scale(6, this), 0);
+        btn.Margin = new Padding(0, 0, DesktopDpi.Scale(6, this), DesktopDpi.Scale(4, this));
         btn.Click += onClick;
     }
 

@@ -20,6 +20,11 @@ public sealed class CloseShiftDialog : XtraForm
     private readonly IMediator _mediator;
     private readonly Guid _shiftId;
 
+    private bool _reviewed;
+    private readonly SpinEdit _handover = new();
+    private readonly LabelControl _collections = new();
+    private readonly LabelControl _owner = new();
+    private readonly GroupControl _summaryBox = new();
     private ShiftSummaryDto? _summary;
 
     private LabelControl _lblShiftHeader = null!;
@@ -69,7 +74,7 @@ public sealed class CloseShiftDialog : XtraForm
     {
         Text = "Close Cash Register Shift & Register Balancing";
         AutoScaleMode = AutoScaleMode.None;
-        DesktopDialogSizing.Apply(this, 700, 600, 620, 520, null, true);
+        DesktopDialogSizing.Apply(this, 800, 680, 660, 620, null, true);
 
         var mainLayout = new TableLayoutPanel
         {
@@ -79,7 +84,7 @@ public sealed class CloseShiftDialog : XtraForm
             ColumnCount = 1
         };
 
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(40, this))); // Header
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(66, this))); // Header
         mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(220, this))); // Summary Group
         mainLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f)); // Reconciliation Group
         mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(50, this))); // Buttons
@@ -87,12 +92,16 @@ public sealed class CloseShiftDialog : XtraForm
         _lblShiftHeader = new LabelControl
         {
             Text = "Shift Session # ---",
+            AutoSizeMode = LabelAutoSizeMode.None,
             Appearance = { Font = new Font(Font.FontFamily, 11.5f, FontStyle.Bold), ForeColor = Color.FromArgb(13, 148, 136) },
             Dock = DockStyle.Fill
         };
 
         // Summary Group Box
-        var grpSummary = new GroupControl { Text = "Shift Summary & Register Totals", Dock = DockStyle.Fill };
+        var grpSummary = _summaryBox;
+        grpSummary.Text = "Shift summary";
+        grpSummary.Dock = DockStyle.Fill;
+        grpSummary.Visible = false;
         var summaryGrid = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -151,7 +160,20 @@ public sealed class CloseShiftDialog : XtraForm
         _lblExpectedCashVal = new LabelControl { Text = "0.00", Anchor = AnchorStyles.Left, Appearance = { Font = new Font(Font.FontFamily, 10f, FontStyle.Bold), ForeColor = Color.FromArgb(13, 148, 136) } };
         summaryGrid.Controls.Add(_lblExpectedCashVal, 1, 5);
 
+        void AddAmount(string title, LabelControl value, int row)
+        {
+            value.Anchor = AnchorStyles.Left;
+            summaryGrid.Controls.Add(new LabelControl { Text = title, Anchor = AnchorStyles.Left }, 2, row);
+            summaryGrid.Controls.Add(value, 3, row);
+        }
+        AddAmount("Cash collections:", _collections, 3);
+        AddAmount("Owner withdrawals:", _owner, 5);
         grpSummary.Controls.Add(summaryGrid);
+        var blind = new Panel
+        {
+            
+            Dock = DockStyle.Fill
+        };
 
         // Cash Reconciliation Box
         var grpCount = new GroupControl { Text = "Cash Reconciliation", Dock = DockStyle.Fill };
@@ -159,7 +181,7 @@ public sealed class CloseShiftDialog : XtraForm
         {
             Dock = DockStyle.Fill,
             Padding = new Padding(10),
-            RowCount = 4,
+            RowCount = 5,
             ColumnCount = 2
         };
 
@@ -168,6 +190,7 @@ public sealed class CloseShiftDialog : XtraForm
 
         countGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(36, this)));
         countGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(32, this)));
+        countGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(36, this)));
         countGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(36, this)));
         countGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
@@ -190,8 +213,9 @@ public sealed class CloseShiftDialog : XtraForm
         _spnCountedCash.Properties.Mask.EditMask = "n2";
         _spnCountedCash.Properties.Mask.UseMaskAsDisplayFormat = true;
         _spnCountedCash.Properties.MinValue = 0;
-        _spnCountedCash.Properties.MaxValue = 1000000;
-        _spnCountedCash.ValueChanged += SpnCountedCash_ValueChanged;
+        _spnCountedCash.Properties.MaxValue = 9999999999999999.99m;
+        _spnCountedCash.Properties.AllowNullInput = DevExpress.Utils.DefaultBoolean.True;
+        _spnCountedCash.EditValue = null;
 
         _lblVarianceHeader = new LabelControl
         {
@@ -229,7 +253,24 @@ public sealed class CloseShiftDialog : XtraForm
         _txtNotes = new MemoEdit { Dock = DockStyle.Fill };
 
         countGrid.Controls.Add(_lblCountedCashLabel, 0, 0);
-        countGrid.Controls.Add(_spnCountedCash, 1, 0);
+        var countRow = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
+        countRow.Controls.Add(_spnCountedCash);
+        var calculator = new SimpleButton { Text = "Denominations…", AutoSize = true };
+        calculator.Click += (_, _) =>
+        {
+            using var counter = new CashCounterDialog();
+            if (counter.ShowDialog(this) == DialogResult.OK) _spnCountedCash.Value = counter.Total;
+        };
+        countRow.Controls.Add(calculator);
+        countGrid.Controls.Add(countRow, 1, 0);
+        _handover.Properties.MinValue = 0;
+        _handover.Properties.MaxValue = _spnCountedCash.Properties.MaxValue;
+        _handover.Properties.Mask.MaskType = DevExpress.XtraEditors.Mask.MaskType.Numeric;
+        _handover.Properties.Mask.EditMask = "n2";
+        _handover.Dock = DockStyle.Fill;
+        _handover.Enabled = false;
+        countGrid.Controls.Add(new LabelControl { Text = "Handed to owner:", Anchor = AnchorStyles.Left }, 0, 3);
+        countGrid.Controls.Add(_handover, 1, 3);
 
         countGrid.Controls.Add(_lblVarianceHeader, 0, 1);
         countGrid.Controls.Add(_lblVarianceVal, 1, 1);
@@ -237,8 +278,8 @@ public sealed class CloseShiftDialog : XtraForm
         countGrid.Controls.Add(lblReason, 0, 2);
         countGrid.Controls.Add(_cboVarianceReason, 1, 2);
 
-        countGrid.Controls.Add(lblNotes, 0, 3);
-        countGrid.Controls.Add(_txtNotes, 1, 3);
+        countGrid.Controls.Add(lblNotes, 0, 4);
+        countGrid.Controls.Add(_txtNotes, 1, 4);
 
         grpCount.Controls.Add(countGrid);
 
@@ -247,13 +288,15 @@ public sealed class CloseShiftDialog : XtraForm
         {
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(0, DesktopDpi.Scale(8, this), 0, 0)
+            Margin = Padding.Empty,
+            WrapContents = false,
+            Padding = new Padding(0, DesktopDpi.Scale(3, this), 0, 0)
         };
 
         _btnCancel = new SimpleButton { Text = "Cancel", DialogResult = DialogResult.Cancel, Size = new Size(DesktopDpi.Scale(100, this), DesktopDpi.Scale(38, this)) };
         _btnCloseShift = new SimpleButton
         {
-            Text = "Close Shift",
+            Text = "Submit Count",
             Size = new Size(DesktopDpi.Scale(140, this), DesktopDpi.Scale(38, this)),
             Appearance = { Font = new Font(Font.FontFamily, 9.5f, FontStyle.Bold), ForeColor = Color.FromArgb(220, 38, 38) }
         };
@@ -263,14 +306,21 @@ public sealed class CloseShiftDialog : XtraForm
         btnPanel.Controls.Add(_btnCloseShift);
 
         mainLayout.Controls.Add(_lblShiftHeader, 0, 0);
-        mainLayout.Controls.Add(grpSummary, 0, 1);
+        mainLayout.Controls.Add(blind, 0, 1);
+        blind.Controls.Add(grpSummary);
+        blind.Controls.Add(new Label { Text = "Count the physical cash in the drawer, then submit your count below.",
+            Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter });
         mainLayout.Controls.Add(grpCount, 0, 2);
         mainLayout.Controls.Add(btnPanel, 0, 3);
 
+        _lblVarianceVal.Text = "Hidden until submitted";
+        _cboVarianceReason.Enabled = false;
+        _btnCloseShift.Enabled = false;
         Controls.Add(mainLayout);
         AcceptButton = _btnCloseShift;
         CancelButton = _btnCancel;
 
+        FormClosing += (_, e) => e.Cancel = !_btnCancel.Enabled && ClosedShiftSummary == null;
         Load += CloseShiftDialog_Load;
 
         AppearanceManager.Apply(this, "Restaurant", nameof(CloseShiftDialog));
@@ -283,88 +333,91 @@ public sealed class CloseShiftDialog : XtraForm
         try
         {
             _summary = await _mediator.Send(new GetShiftSummaryQuery(_shiftId));
-            if (_summary != null)
+            if (!IsDisposed && _summary != null)
             {
                 var openedAtFormatted = DateTimeDisplay.FormatDateTime(_summary.Shift.OpenedAtUtc);
                 var cashier = UserDisplayNameHelper.FormatCashierName(_summary.Shift.CashierName);
-                _lblShiftHeader.Text = $"Shift #{_summary.Shift.ShiftNumber} - Cashier: {cashier} ({openedAtFormatted})";
+                var shift = _summary.Shift;
+                var branch = await _mediator.Send(new Clovent.Identity.Application.Branches.Queries.GetBranchByIdQuery(shift.BranchId));
+                var register = await _mediator.Send(new Clovent.MasterData.Application.Terminals.Queries.GetTerminalByIdQuery(shift.TerminalId));
+                var punch = await _mediator.Send(new Clovent.Restaurant.Application.Attendance.Queries.GetActiveAttendanceSessionQuery(shift.CashierId));
+                if (IsDisposed || Disposing) return;
+                var duration = (shift.ClosedAtUtc ?? DateTimeOffset.UtcNow) - shift.OpenedAtUtc;
+                var attendance = punch == null ? "" : $"    Punch in {DateTimeDisplay.FormatDateTime(punch.PunchInAtUtc)}";
+                _lblShiftHeader.Text = $"Shift #{shift.ShiftNumber}    {cashier}    {branch?.Name}    {register?.Name}" +
+                    Environment.NewLine + $"Opened {openedAtFormatted}    {(int)duration.TotalHours}:{duration.Minutes:00}{attendance}";
+                _lblShiftHeader.ToolTip = _lblShiftHeader.Text;
 
-                _lblStartingCashVal.Text = CurrencyDisplay.Format(_summary.StartingCash);
-                _lblCashSalesVal.Text = CurrencyDisplay.Format(_summary.CashSales);
-                _lblCardSalesVal.Text = CurrencyDisplay.Format(_summary.CardSales);
-                _lblOtherSalesVal.Text = CurrencyDisplay.Format(_summary.OtherSales);
-                _lblTotalSalesVal.Text = CurrencyDisplay.Format(_summary.TotalSales);
-                _lblCashInVal.Text = CurrencyDisplay.Format(_summary.CashIn);
-                _lblCashOutVal.Text = CurrencyDisplay.Format(_summary.CashOut);
-                _lblCashRefundsVal.Text = CurrencyDisplay.Format(_summary.CashRefunds);
-                _lblCreditRefundsVal.Text = CurrencyDisplay.Format(_summary.CustomerAccountCreditRefunds);
-                _lblExpectedCashVal.Text = CurrencyDisplay.Format(_summary.ExpectedCash);
-
-                _spnCountedCash.Value = _summary.ExpectedCash;
-                UpdateVarianceDisplay();
+                _btnCloseShift.Enabled = _summary.Shift.Status == "Open";
             }
         }
         catch (Exception ex)
         {
-            XtraMessageBox.Show(this, $"Failed to load shift summary: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (!IsDisposed) XtraMessageBox.Show(this, ex.Message, "Cannot load drawer");
         }
     }
 
-    private void SpnCountedCash_ValueChanged(object? sender, EventArgs e)
+    private void ReviewCount(decimal variance)
     {
-        UpdateVarianceDisplay();
-    }
+        _lblStartingCashVal.Text = CurrencyDisplay.Format(_summary!.StartingCash);
+        _lblCashSalesVal.Text = CurrencyDisplay.Format(_summary.CashSales);
+        _lblCardSalesVal.Text = CurrencyDisplay.Format(_summary.CardSales);
+        _lblOtherSalesVal.Text = CurrencyDisplay.Format(_summary.OtherSales);
+        _lblTotalSalesVal.Text = CurrencyDisplay.Format(_summary.TotalSales);
+        _lblCashInVal.Text = CurrencyDisplay.Format(_summary.CashIn);
+        _lblCashOutVal.Text = CurrencyDisplay.Format(_summary.CashOut);
+        _lblCashRefundsVal.Text = CurrencyDisplay.Format(_summary.CashRefunds);
+        _lblCreditRefundsVal.Text = CurrencyDisplay.Format(_summary.CustomerAccountCreditRefunds);
+        _lblExpectedCashVal.Text = CurrencyDisplay.Format(_summary.ExpectedCash);
 
-    private void UpdateVarianceDisplay()
-    {
-        if (_summary == null) return;
-
-        var counted = _spnCountedCash.Value;
-        var expected = _summary.ExpectedCash;
-        var variance = counted - expected;
-
-        _lblVarianceVal.Text = CurrencyDisplay.Format(variance);
-        if (variance == 0)
-        {
-            _lblVarianceVal.Appearance.ForeColor = Color.FromArgb(22, 163, 74);
-            _cboVarianceReason.Text = "Balanced / No Variance";
-        }
-        else if (variance < 0)
-        {
-            _lblVarianceVal.Appearance.ForeColor = Color.FromArgb(220, 38, 38);
-            if (string.IsNullOrWhiteSpace(_cboVarianceReason.Text) || _cboVarianceReason.Text == "Balanced / No Variance")
-                _cboVarianceReason.Text = "Cash Shortage";
-        }
-        else
-        {
-            _lblVarianceVal.Appearance.ForeColor = Color.FromArgb(217, 119, 6);
-            if (string.IsNullOrWhiteSpace(_cboVarianceReason.Text) || _cboVarianceReason.Text == "Balanced / No Variance")
-                _cboVarianceReason.Text = "Cash Overage";
-        }
+        _collections.Text = CurrencyDisplay.Format(_summary.CashCollections);
+        _owner.Text = CurrencyDisplay.Format(_summary.OwnerWithdrawals);
+        _summaryBox.Text = $"Cash out includes expenses {CurrencyDisplay.Format(_summary.Expenses)} and owner withdrawals";
+        foreach (Control sibling in _summaryBox.Parent!.Controls)
+            sibling.Visible = sibling == _summaryBox;
+        _summaryBox.BringToFront();
+        _summaryBox.Parent.PerformLayout();
+        _spnCountedCash.Parent!.Enabled = false;
+        _cboVarianceReason.Enabled = variance != 0;
+        _handover.Enabled = true;
+        _lblVarianceVal.Text = $"{ShiftSummaryDto.Describe(variance)}   {CurrencyDisplay.Format(variance)}";
+        _lblVarianceVal.Appearance.ForeColor = variance == 0 ? Color.Green : variance < 0 ? Color.Firebrick : Color.DarkOrange;
+        _btnCloseShift.Text = "Close Shift";
+        _reviewed = true;
     }
 
     private async void BtnCloseShift_Click(object? sender, EventArgs e)
     {
-        if (_summary == null) return;
+        if (_summary == null || !_btnCloseShift.Enabled) return;
+        if (_spnCountedCash.EditValue == null || string.IsNullOrWhiteSpace(_spnCountedCash.Text))
+        {
+            XtraMessageBox.Show(this, "Enter a count, including zero if the drawer is empty.");
+            return;
+        }
 
         var counted = _spnCountedCash.Value;
         var expected = _summary.ExpectedCash;
         var variance = counted - expected;
 
+        if (!_reviewed)
+        {
+            ReviewCount(variance);
+            return;
+        }
         if (variance != 0 && string.IsNullOrWhiteSpace(_cboVarianceReason.Text))
         {
             XtraMessageBox.Show(this, "A variance reason is required when counted cash differs from expected cash.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
-        _btnCloseShift.Enabled = false;
+        _btnCloseShift.Enabled = _btnCancel.Enabled = false;
         try
         {
             var command = new CloseShiftCommand(
                 _shiftId,
                 counted,
                 variance != 0 ? _cboVarianceReason.Text.Trim() : null,
-                _txtNotes.Text);
+                _txtNotes.Text, expected, _handover.Value);
 
             ClosedShiftSummary = await _mediator.Send(command);
             DialogResult = DialogResult.OK;
@@ -376,7 +429,7 @@ public sealed class CloseShiftDialog : XtraForm
         }
         finally
         {
-            _btnCloseShift.Enabled = true;
+            if (!IsDisposed) _btnCloseShift.Enabled = _btnCancel.Enabled = true;
         }
     }
 }

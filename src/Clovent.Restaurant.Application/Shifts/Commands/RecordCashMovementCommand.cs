@@ -16,12 +16,13 @@ public sealed record RecordCashMovementCommand(
     decimal Amount,
     string Reason,
     Guid UserId,
-    string? Notes = null) : IRequest<CashMovementDto>;
+    string? Notes = null, Guid? AttemptId = null) : IRequest<CashMovementDto>;
 
 /// <summary>Handles <see cref="RecordCashMovementCommand"/>.</summary>
 public sealed class RecordCashMovementCommandHandler(
     IShiftRepository shiftRepository,
-    IActivityLogEntryRepository activityLogRepository) : IRequestHandler<RecordCashMovementCommand, CashMovementDto>
+    IActivityLogEntryRepository activityLogRepository,
+    Services.IDrawerAccess? access = null) : IRequestHandler<RecordCashMovementCommand, CashMovementDto>
 {
     /// <inheritdoc/>
     public async Task<CashMovementDto> Handle(RecordCashMovementCommand request, CancellationToken cancellationToken)
@@ -35,15 +36,37 @@ public sealed class RecordCashMovementCommandHandler(
             throw new InvalidOperationException($"Cannot add cash movements to Shift #{shift.ShiftNumber} because it is {shift.Status}.");
         }
 
+        if (!Enum.IsDefined(request.Type) || request.Type == CashMovementType.ClosingHandover ||
+            decimal.Round(request.Amount, 2) != request.Amount)
+            throw new ArgumentException("Invalid cash movement type or amount.");
+        if (access != null)
+        {
+            if (access.OperatorId != request.UserId) throw new UnauthorizedAccessException();
+            await access.DemandAsync("cashmovement", cancellationToken);
+        }
         var userId = new UserId(request.UserId);
-        var movement = shift.AddCashMovement(request.Type, request.Amount, request.Reason, userId, request.Notes);
+        CashMovementId? attempt = null;
+        if (request.AttemptId is Guid id)
+        {
+            if (id == Guid.Empty) throw new ArgumentException("Invalid movement reference.");
+            attempt = new CashMovementId(id);
+            var prior = shift.CashMovements.SingleOrDefault(m => m.Id.Value == id);
+            if (prior != null)
+            {
+                if (prior.Type != request.Type || prior.Amount != request.Amount || prior.UserId != userId ||
+                    prior.Reason != request.Reason.Trim() || (prior.Notes ?? "") != (request.Notes?.Trim() ?? ""))
+                    throw new InvalidOperationException("This movement was already saved with different details. Refresh the drawer.");
+                return CashMovementDto.FromDomain(prior);
+            }
+        }
+        var movement = shift.AddCashMovement(request.Type, request.Amount, request.Reason, userId, request.Notes, attempt);
 
         await shiftRepository.UpdateAsync(shift, cancellationToken);
 
         // Audit log
         var activity = ActivityLogEntry.Record(
             request.Type == CashMovementType.CashIn ? "CashIn" : "CashOut",
-            $"{request.Type}: {request.Amount:N2} - {request.Reason}",
+            $"Shift #{shift.ShiftNumber}, movement {movement.Id.Value}, operator {request.UserId}: {request.Type} {request.Amount:N2} - {request.Reason}",
             shift.CashierName,
             Environment.MachineName);
         await activityLogRepository.AddAsync(activity, cancellationToken);

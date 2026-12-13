@@ -5,16 +5,14 @@ using Xunit;
 
 namespace Clovent.Desktop.Tests.Commissioning;
 
+[Trait("Category", ReleaseTooling.Category)]
 public sealed class ReleaseGuardAndProvisionerTests
 {
-    private static string GetRepoRoot() =>
-        TestRepositoryPaths.Root;
-
-    [Fact]
+    [ReleaseFact]
     public void ProvisionerCli_UpgradeFlag_ParsesAndRejectsVerifyOnlyCombination()
     {
         var targetDll = TestRepositoryPaths.ProvisionerAssembly();
-        Assert.True(File.Exists(targetDll), $"Expected compiled provisioner assembly at '{targetDll}'.");
+        Assert.True(File.Exists(targetDll), $"Release tooling missing. Set CBOS_TEST_PROVISIONER_ASSEMBLY to the compiled provisioner. Looked at '{targetDll}'.");
 
         var asm = Assembly.LoadFrom(targetDll);
         var programType = asm.GetType("Clovent.Installer.Provisioner.Program", throwOnError: true)!;
@@ -34,12 +32,11 @@ public sealed class ReleaseGuardAndProvisionerTests
         Assert.False(conflictOk);
     }
 
-    [Fact]
+    [ReleaseFact]
     public void ReleaseGuard_ScanReleasePackage_PassesCleanPackage_AndDetectsViolations()
     {
-        var repoRoot = GetRepoRoot();
-        var scriptPath = Path.Combine(repoRoot, "Tools", "ReleaseGuard", "ScanReleasePackage.ps1");
-        Assert.True(File.Exists(scriptPath), $"ReleaseGuard script not found at '{scriptPath}'.");
+        var scriptPath = TestRepositoryPaths.ReleaseGuardScript("ScanReleasePackage.ps1");
+        Assert.True(File.Exists(scriptPath), $"Release tooling missing. Set CBOS_TEST_RELEASE_GUARD_DIR to the ReleaseGuard scripts directory. Looked at '{scriptPath}'.");
 
         var tempRoot = Path.Combine(Path.GetTempPath(), $"cbos-releaseguard-{Guid.NewGuid():N}");
         var cleanDir = Path.Combine(tempRoot, "clean");
@@ -80,12 +77,11 @@ public sealed class ReleaseGuardAndProvisionerTests
         }
     }
 
-    [Fact]
+    [ReleaseFact]
     public void SignReleaseArtifacts_RequireSigningWithoutCert_FailsWithExitCode1()
     {
-        var repoRoot = GetRepoRoot();
-        var signScript = Path.Combine(repoRoot, "Tools", "ReleaseGuard", "SignReleaseArtifacts.ps1");
-        Assert.True(File.Exists(signScript), $"Signing script not found at '{signScript}'.");
+        var signScript = TestRepositoryPaths.ReleaseGuardScript("SignReleaseArtifacts.ps1");
+        Assert.True(File.Exists(signScript), $"Release tooling missing. Set CBOS_TEST_RELEASE_GUARD_DIR to the ReleaseGuard scripts directory. Looked at '{signScript}'.");
 
         var dummyExe = Path.Combine(Path.GetTempPath(), $"cbos-sign-test-{Guid.NewGuid():N}.exe");
         File.WriteAllText(dummyExe, "dummy");

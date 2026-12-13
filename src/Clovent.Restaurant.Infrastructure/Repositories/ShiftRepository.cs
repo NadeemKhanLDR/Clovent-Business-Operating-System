@@ -15,6 +15,17 @@ namespace Clovent.Restaurant.Infrastructure.Repositories;
 public sealed class ShiftRepository(RestaurantDbContext dbContext) : IShiftRepository
 {
     /// <inheritdoc/>
+    public Task<Shift?> ReadSummaryAsync(ShiftId id, CancellationToken cancellationToken = default) =>
+        dbContext.Shifts.AsNoTracking().Include(s => s.CashMovements)
+            .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<Shift?> PreviousClosedAsync(TerminalId terminal, DateTimeOffset before, CancellationToken token) =>
+        dbContext.Shifts.AsNoTracking().Include(s => s.CashMovements)
+            .Where(s => s.TerminalId == terminal && s.Status == ShiftStatus.Closed && s.ClosedAtUtc <= before)
+            .OrderByDescending(s => s.ClosedAtUtc).FirstOrDefaultAsync(token);
+
+    /// <inheritdoc/>
     public async Task<Shift?> GetByIdAsync(ShiftId id, CancellationToken cancellationToken = default) =>
         await dbContext.Shifts
             .Include(s => s.CashMovements)
@@ -44,7 +55,7 @@ public sealed class ShiftRepository(RestaurantDbContext dbContext) : IShiftRepos
         DateTimeOffset? toDateUtc = null,
         CancellationToken cancellationToken = default)
     {
-        var query = dbContext.Shifts.Include(s => s.CashMovements).AsQueryable();
+        var query = dbContext.Shifts.AsNoTracking().Include(s => s.CashMovements).AsQueryable();
 
         if (terminalId.HasValue)
         {
@@ -88,7 +99,11 @@ public sealed class ShiftRepository(RestaurantDbContext dbContext) : IShiftRepos
     /// <inheritdoc/>
     public Task UpdateAsync(Shift shift, CancellationToken cancellationToken = default)
     {
-        dbContext.Shifts.Update(shift);
+        // Avoid marking the entire graph modified. Movement IDs are client generated.
+        if (dbContext.Entry(shift).State == EntityState.Detached)
+            dbContext.Shifts.Update(shift);
+        else
+            dbContext.ChangeTracker.DetectChanges();
         return Task.CompletedTask;
     }
 }

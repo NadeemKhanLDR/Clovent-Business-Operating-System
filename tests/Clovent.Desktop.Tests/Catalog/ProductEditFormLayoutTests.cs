@@ -57,6 +57,8 @@ public sealed class ProductEditFormLayoutTests
         dialog.PerformLayout();
         fields.PerformLayout();
         var footer = Assert.Single(dialog.Controls.OfType<FlowLayoutPanel>());
+        Assert.All(fields.Controls.Cast<Control>(), control =>
+            Assert.True(control.Width > 0 && control.Height > 0, $"Control {control.Name} has no layout area."));
         var previousBottom = 0;
         for (var row = 0; row < 7; row++)
         {
@@ -86,6 +88,7 @@ public sealed class ProductEditFormLayoutTests
         Assert.Same(footer, cancel.Parent);
         Assert.True(footer.ClientRectangle.Contains(ok.Bounds));
         Assert.True(footer.ClientRectangle.Contains(cancel.Bounds));
+        Assert.False(ok.Bounds.IntersectsWith(cancel.Bounds), "The dialog buttons overlap.");
         Assert.Equal(isNew, fields.GetControlFromPosition(1, 1)!.Enabled);
         Assert.Equal("Synthetic Soda", dialog.NameValue);
         Assert.Equal("TEST-SODA", dialog.SkuValue);

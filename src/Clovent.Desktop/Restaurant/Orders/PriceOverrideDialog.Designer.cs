@@ -34,6 +34,7 @@ partial class PriceOverrideDialog
         ((System.ComponentModel.ISupportInitialize)_newPriceEdit.Properties).BeginInit();
         ((System.ComponentModel.ISupportInitialize)_reasonEdit.Properties).BeginInit();
         SuspendLayout();
+        _contentPanel.SuspendLayout();
         // 
         // label2
         // 
@@ -63,7 +64,6 @@ partial class PriceOverrideDialog
         // 
         _currentPriceLabel.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
         _currentPriceLabel.Appearance.Options.UseFont = true;
-        _contentPanel.SetColumnSpan(_currentPriceLabel, 2);
         _currentPriceLabel.Dock = DockStyle.Top;
         _currentPriceLabel.Location = new Point(15, 15);
         _currentPriceLabel.Name = "_currentPriceLabel";
@@ -90,12 +90,26 @@ partial class PriceOverrideDialog
         _reasonEdit.Size = new Size(435, 60);
         _reasonEdit.TabIndex = 4;
         // 
+        // _contentPanel
+        //
+        _contentPanel.RowCount = 3;
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(_currentPriceLabel, 0, 0);
+        _contentPanel.SetColumnSpan(_currentPriceLabel, 2);
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(label2, 0, 1);
+        _contentPanel.Controls.Add(_newPriceEdit, 1, 1);
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(label3, 0, 2);
+        _contentPanel.Controls.Add(_reasonEdit, 1, 2);
+        //
         // PriceOverrideDialog
         // 
         ClientSize = new Size(538, 488);
         Name = "PriceOverrideDialog";
         ((System.ComponentModel.ISupportInitialize)_newPriceEdit.Properties).EndInit();
         ((System.ComponentModel.ISupportInitialize)_reasonEdit.Properties).EndInit();
+        _contentPanel.ResumeLayout(false);
         ResumeLayout(false);
         PerformLayout();
     }

@@ -183,7 +183,7 @@ public class PosOperationsMenuTests
         using var form = new RestaurantPosForm();
 
         Assert.NotNull(form.OperationsButton.Parent);
-        Assert.True(form.OperationsButton.Parent.Name is "tlpHeaderNew" or "_actionsButtonsFlow");
+        Assert.Same(Assert.Single(form.Controls.Find("_headerActions", true)), form.OperationsButton.Parent);
 
         Assert.True(form.OperationsButton.MinimumSize.Width >= 0);
         Assert.True(form.OperationsButton.MinimumSize.Height >= 0);

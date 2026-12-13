@@ -69,7 +69,8 @@ public sealed class GetBusinessDaySummaryQueryHandler(
             }
         }
 
-        ShiftDayCloseItemDto MapShiftItem(Shift s)
+        ShiftDayCloseItemDto MapShiftItem(Shift s, decimal cashIn = 0m, decimal cashOut = 0m,
+            decimal cashSales = 0m, decimal cashCollections = 0m)
         {
             var sRefunds = shiftRefundsByShiftId.GetValueOrDefault(s.Id.Value) ?? [];
             var sCashRefunds = sRefunds
@@ -88,7 +89,10 @@ public sealed class GetBusinessDaySummaryQueryHandler(
                 s.ClosedAtUtc,
                 s.Status.ToString(),
                 s.StartingCash,
-                s.ExpectedCash,
+                s.Status == ShiftStatus.Open
+                    ? ShiftCashReconciliation.CalculateExpectedCash(
+                        s.StartingCash, cashIn, cashSales, cashCollections, sCashRefunds, cashOut)
+                    : s.ExpectedCash,
                 s.CountedCash,
                 s.CashVariance,
                 s.VarianceReason,
@@ -97,8 +101,8 @@ public sealed class GetBusinessDaySummaryQueryHandler(
         }
 
         // Map to ShiftDayCloseItemDto
-        var openShiftDtos = openShiftsList.Select(MapShiftItem).ToList();
-        var closedShiftDtos = closedShiftsList.Select(MapShiftItem).ToList();
+        var openShiftDtos = new List<ShiftDayCloseItemDto>(openShiftsList.Count);
+        var closedShiftDtos = closedShiftsList.Select(s => MapShiftItem(s)).ToList();
 
         // Payment classification
         var allPaymentMethods = await paymentMethodRepository.GetAllAsync(cancellationToken);
@@ -115,22 +119,30 @@ public sealed class GetBusinessDaySummaryQueryHandler(
 
         foreach (var shift in branchShifts)
         {
-            totalCashIn += shift.CashMovements.Where(m => m.Type == CashMovementType.CashIn).Sum(m => m.Amount);
-            totalCashOut += shift.CashMovements.Where(m => m.Type == CashMovementType.CashOut).Sum(m => m.Amount);
+            var shiftCashIn = shift.CashMovements.Where(m => m.Type == CashMovementType.CashIn).Sum(m => m.Amount);
+            var shiftCashOut = ShiftCashReconciliation.Withdrawals(shift);
+            totalCashIn += shiftCashIn;
+            totalCashOut += shiftCashOut;
 
             if (shift.Status == ShiftStatus.Closed)
             {
                 totalVariance += shift.CashVariance;
             }
 
-            if (ledgerRepository is not null && existingClose is null)
+            decimal shiftCashCollections = 0m;
+            if (ledgerRepository is not null && (existingClose is null || shift.Status == ShiftStatus.Open))
             {
                 var entries = await ledgerRepository.GetByShiftIdAsync(shift.Id, cancellationToken);
-                customerCollections += entries.Where(e => e.Credit > 0m
-                    && e.PaymentMethod is { } tender && CustomerCollectionTender.IsReceivable(tender)).Sum(e => e.Credit);
+                if (existingClose is null)
+                    customerCollections += entries.Where(e => e.Credit > 0m
+                        && e.PaymentMethod is { } tender && CustomerCollectionTender.IsReceivable(tender)).Sum(e => e.Credit);
+                if (shift.Status == ShiftStatus.Open)
+                    shiftCashCollections = entries.Where(e => e.Credit > 0m
+                        && string.Equals(e.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase)).Sum(e => e.Credit);
             }
 
             var payments = await paymentRepository.GetByShiftIdAsync(shift.Id, cancellationToken);
+            decimal shiftCashSales = 0m;
             foreach (var p in payments.Where(p => !p.IsVoided))
             {
                 distinctOrderIds.Add(p.OrderId.Value);
@@ -140,6 +152,7 @@ public sealed class GetBusinessDaySummaryQueryHandler(
                     if (string.Equals(name, "Cash", StringComparison.OrdinalIgnoreCase))
                     {
                         totalCashSales += p.Amount;
+                        shiftCashSales += p.Amount;
                     }
                     else if (name.Contains("Card", StringComparison.OrdinalIgnoreCase))
                     {
@@ -155,6 +168,9 @@ public sealed class GetBusinessDaySummaryQueryHandler(
                     totalOtherSales += p.Amount;
                 }
             }
+
+            if (shift.Status == ShiftStatus.Open)
+                openShiftDtos.Add(MapShiftItem(shift, shiftCashIn, shiftCashOut, shiftCashSales, shiftCashCollections));
         }
 
         decimal totalSales = totalCashSales + totalCardSales + totalOtherSales;

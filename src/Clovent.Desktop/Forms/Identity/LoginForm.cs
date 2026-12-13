@@ -1,4 +1,5 @@
 using Clovent.Desktop.Login;
+using Clovent.Desktop.Restaurant.Attendance;
 using Clovent.Desktop.Navigation;
 using Clovent.Desktop.Sessions;
 using Clovent.Desktop.Startup;
@@ -94,6 +95,7 @@ public sealed partial class LoginForm : XtraForm
         _scopeFactory = scopeFactory;
         _currentSession = currentSession;
         _splashScreenService = splashScreenService;
+        _timeClock = new SignInTimeClock(loginService, currentSession, scopeFactory);
 
         InitializeComponent();
         _posAccentColor = cardPos.Appearance.BackColor;
@@ -200,13 +202,17 @@ public sealed partial class LoginForm : XtraForm
         tlpForm.PerformLayout();
         var requiredContentHeight = tlpForm.GetPreferredSize(new Size(tlpForm.Width, 0)).Height;
         var requiredClientHeight = requiredContentHeight + 32;
+        var chromeHeight = Height - ClientSize.Height;
+        var workingArea = Screen.FromControl(this).WorkingArea;
+        var maxClientHeight = Math.Max(1, workingArea.Height - chromeHeight);
+        var desiredClientHeight = Math.Min(maxClientHeight, Math.Max(ClientSize.Height, requiredClientHeight));
 
-        if (ClientSize.Height < requiredClientHeight)
-        {
-            var chromeHeight = Height - ClientSize.Height;
-            MinimumSize = new Size(MinimumSize.Width, requiredClientHeight + chromeHeight);
-            ClientSize = new Size(ClientSize.Width, requiredClientHeight);
-        }
+        pnlForm.AutoScrollMinSize = new Size(0,
+            requiredClientHeight > maxClientHeight ? requiredClientHeight : 0);
+        MinimumSize = new Size(Math.Min(MinimumSize.Width, workingArea.Width),
+            Math.Min(workingArea.Height, Math.Max(MinimumSize.Height, requiredClientHeight + chromeHeight)));
+        ClientSize = new Size(Math.Min(ClientSize.Width, Math.Max(1, workingArea.Width - (Width - ClientSize.Width))),
+            desiredClientHeight);
     }
 
     private async System.Threading.Tasks.Task PopulateLanguagesAsync()
@@ -355,10 +361,101 @@ public sealed partial class LoginForm : XtraForm
     {
         if (keyData == Keys.Enter)
         {
+            if (btnTimeClock.Focused)
+            {
+                BtnTimeClock_Click(btnTimeClock, EventArgs.Empty);
+                return true;
+            }
+            if (cardBackOffice.ContainsFocus)
+            {
+                CardBackOffice_Click(cardBackOffice, EventArgs.Empty);
+                return true;
+            }
+
             CardPos_Click(this, EventArgs.Empty);
             return true;
         }
         return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private readonly SignInTimeClock _timeClock;
+    private bool _authenticationPending;
+
+    private bool CanContinueTimeClock() => !IsDisposed && !Disposing && !_closeAfterAuthentication;
+
+    private async void BtnTimeClock_Click(object? sender, EventArgs e)
+    {
+        if (_authenticationPending) return;
+
+        lblError.Visible = false;
+        if (!ValidateInput()) return;
+
+        _authenticationPending = true;
+        SetLoading(true);
+        TimeClockResult result;
+        try
+        {
+            result = await _timeClock.RunAsync(
+                CreateLoginRequest(rememberMe: false),
+                CanContinueTimeClock,
+                ConfirmTimeClockAction, this);
+        }
+        finally
+        {
+            _authenticationPending = false;
+            if (!IsDisposed && !Disposing)
+            {
+                txtPassword.Text = string.Empty;
+                txtPin.Text = string.Empty;
+                SetLoading(false);
+                if (_closeAfterAuthentication)
+                {
+                    DialogResult = DialogResult.Cancel;
+                    Close();
+                }
+            }
+        }
+
+        if (CanContinueTimeClock() && result.Message is { } message)
+        {
+            XtraMessageBox.Show(this, message, "Time Clock", MessageBoxButtons.OK,
+                result.Succeeded ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+    }
+
+    private bool ConfirmTimeClockAction(string action, string status)
+    {
+        var punch = new TaskDialogButton(action);
+        var page = new TaskDialogPage
+        {
+            Caption = "Time Clock",
+            Heading = action,
+            Text = status
+        };
+        page.Buttons.Add(punch);
+        page.Buttons.Add(TaskDialogButton.Cancel);
+        page.DefaultButton = TaskDialogButton.Cancel;
+
+        return TaskDialog.ShowDialog(this, page) == punch;
+    }
+
+    private LoginRequest CreateLoginRequest(bool rememberMe) => new(
+        txtUsername.Text.Trim(),
+        string.IsNullOrWhiteSpace(txtPassword.Text) ? null : txtPassword.Text,
+        string.IsNullOrWhiteSpace(txtPin.Text) ? null : txtPin.Text,
+        rememberMe);
+
+    private bool _closeAfterAuthentication;
+
+    /// <inheritdoc/>
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        if (_authenticationPending && e.CloseReason == CloseReason.UserClosing)
+        {
+            _closeAfterAuthentication = true;
+            e.Cancel = true;
+        }
     }
 
     /// <summary>
@@ -371,6 +468,8 @@ public sealed partial class LoginForm : XtraForm
     /// </summary>
     private async Task AuthenticateAndSelectModuleAsync(string moduleKey, string moduleDisplayName)
     {
+        if (_authenticationPending) return;
+
         lblError.Visible = false;
 
         if (!ValidateInput())
@@ -380,29 +479,33 @@ public sealed partial class LoginForm : XtraForm
 
         var isUrdu = System.Threading.Thread.CurrentThread.CurrentUICulture.TwoLetterISOLanguageName == "ur";
         var splashText = isUrdu ? "لوڈ ہو رہا ہے..." : "Loading...";
-        _splashScreenService.Show("Clovent", splashText);
-
-        SetLoading(true);
+        var signedIn = false;
+        var accepted = false;
+        _authenticationPending = true;
         try
         {
-            var request = new LoginRequest(
-                txtUsername.Text.Trim(),
-                string.IsNullOrWhiteSpace(txtPassword.Text) ? null : txtPassword.Text,
-                string.IsNullOrWhiteSpace(txtPin.Text) ? null : txtPin.Text,
-                chkRememberMe.Checked);
+            _splashScreenService.Show("Clovent", splashText);
+            SetLoading(true);
+            var result = await _loginService.LoginAsync(CreateLoginRequest(chkRememberMe.Checked));
 
-            var result = await _loginService.LoginAsync(request);
+            signedIn = result.Succeeded;
+            if (_closeAfterAuthentication || IsDisposed || Disposing) return;
 
-            if (!result.Succeeded)
+            if (!signedIn)
             {
                 lblError.Text = result.ErrorMessage ?? "Login failed.";
                 lblError.Visible = true;
                 return;
             }
 
-            if (!await CanUseModuleAsync(moduleKey))
+            var canUseModule = await CanUseModuleAsync(moduleKey);
+            if (_closeAfterAuthentication || IsDisposed || Disposing) return;
+
+            if (!canUseModule)
             {
                 await TerminateDeniedSessionAsync();
+                signedIn = false;
+                if (_closeAfterAuthentication || IsDisposed || Disposing) return;
                 lblError.Text = $"You do not have permission to access {moduleDisplayName}.";
                 lblError.Visible = true;
                 return;
@@ -417,17 +520,36 @@ public sealed partial class LoginForm : XtraForm
             // successfully but is then denied this specific module gets
             // signed back out again below, and SignOutAsync must not mistake
             // that for a valid re-sign-in.
-            LoginSucceeded?.Invoke(this, EventArgs.Empty);
-
             SelectedModuleKey = moduleKey;
-            DialogResult = DialogResult.OK;
-            _splashScreenService.Close();
-            Close();
+            accepted = true;
         }
         finally
         {
-            SetLoading(false);
-            _splashScreenService.Close();
+            try
+            {
+                if (signedIn && !accepted) await TerminateDeniedSessionAsync();
+            }
+            finally
+            {
+                _authenticationPending = false;
+                _splashScreenService.Close();
+                if (!IsDisposed && !Disposing)
+                {
+                    SetLoading(false);
+                    if (_closeAfterAuthentication)
+                    {
+                        DialogResult = DialogResult.Cancel;
+                        Close();
+                    }
+                }
+            }
+        }
+
+        if (accepted && !IsDisposed && !Disposing)
+        {
+            LoginSucceeded?.Invoke(this, EventArgs.Empty);
+            DialogResult = DialogResult.OK;
+            Close();
         }
     }
 
@@ -611,5 +733,6 @@ public sealed partial class LoginForm : XtraForm
         txtPassword.Enabled = !isLoading;
         txtPin.Enabled = !isLoading;
         chkRememberMe.Enabled = !isLoading;
+        btnTimeClock.Enabled = !isLoading;
     }
 }

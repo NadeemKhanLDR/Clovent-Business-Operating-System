@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Clovent.Identity.Users;
@@ -20,7 +19,7 @@ public sealed record ListShiftsQuery(
     DateTimeOffset? ToDateUtc = null) : IRequest<IReadOnlyList<ShiftDto>>;
 
 /// <summary>Handles <see cref="ListShiftsQuery"/>.</summary>
-public sealed class ListShiftsQueryHandler(IShiftRepository shiftRepository) : IRequestHandler<ListShiftsQuery, IReadOnlyList<ShiftDto>>
+public sealed class ListShiftsQueryHandler(IShiftRepository shiftRepository, ISender sender) : IRequestHandler<ListShiftsQuery, IReadOnlyList<ShiftDto>>
 {
     /// <inheritdoc/>
     public async Task<IReadOnlyList<ShiftDto>> Handle(ListShiftsQuery request, CancellationToken cancellationToken)
@@ -36,6 +35,19 @@ public sealed class ListShiftsQueryHandler(IShiftRepository shiftRepository) : I
             request.ToDateUtc,
             cancellationToken);
 
-        return shifts.Select(ShiftDto.FromDomain).ToList();
+        var rows = new List<ShiftDto>(shifts.Count);
+        foreach (var shift in shifts)
+        {
+            var row = ShiftDto.FromDomain(shift);
+            if (shift.Status == ShiftStatus.Open)
+            {
+                var summary = await sender.Send(new GetShiftSummaryQuery(row.ShiftId), cancellationToken);
+                row = row with { ExpectedCash = summary.ExpectedCash };
+            }
+
+            rows.Add(row);
+        }
+
+        return rows;
     }
 }

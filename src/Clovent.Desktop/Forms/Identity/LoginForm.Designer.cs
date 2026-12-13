@@ -89,6 +89,7 @@ partial class LoginForm
         lblBackOfficeIcon = new DevExpress.XtraEditors.LabelControl();
         lblBackOfficeTitle = new DevExpress.XtraEditors.LabelControl();
         lblBackOfficeSubtitle = new DevExpress.XtraEditors.LabelControl();
+        btnTimeClock = new DevExpress.XtraEditors.SimpleButton();
         btnCancelHidden = new DevExpress.XtraEditors.SimpleButton();
         ((System.ComponentModel.ISupportInitialize)pnlBranding).BeginInit();
         pnlBranding.SuspendLayout();
@@ -122,7 +123,7 @@ partial class LoginForm
         pnlBranding.Location = new Point(0, 0);
         pnlBranding.Margin = new Padding(4);
         pnlBranding.Name = "pnlBranding";
-        pnlBranding.Size = new Size(260, 580);
+        pnlBranding.Size = new Size(260, 625);
         pnlBranding.TabIndex = 0;
         // 
         // tlpBranding
@@ -141,7 +142,7 @@ partial class LoginForm
         tlpBranding.RowStyles.Add(new RowStyle());
         tlpBranding.RowStyles.Add(new RowStyle());
         tlpBranding.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        tlpBranding.Size = new Size(260, 580);
+        tlpBranding.Size = new Size(260, 625);
         tlpBranding.TabIndex = 0;
         // 
         // lblLogo
@@ -154,7 +155,7 @@ partial class LoginForm
         lblLogo.Appearance.Options.UseTextOptions = true;
         lblLogo.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblLogo.Dock = DockStyle.Top;
-        lblLogo.Location = new Point(24, 219);
+        lblLogo.Location = new Point(24, 241);
         lblLogo.Margin = new Padding(4);
         lblLogo.Name = "lblLogo";
         lblLogo.Padding = new Padding(0, 20, 0, 10);
@@ -171,7 +172,7 @@ partial class LoginForm
         lblTagline.Appearance.Options.UseTextOptions = true;
         lblTagline.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         lblTagline.Dock = DockStyle.Top;
-        lblTagline.Location = new Point(24, 307);
+        lblTagline.Location = new Point(24, 329);
         lblTagline.Margin = new Padding(4);
         lblTagline.Name = "lblTagline";
         lblTagline.Padding = new Padding(0, 0, 0, 20);
@@ -187,7 +188,7 @@ partial class LoginForm
         pnlForm.Location = new Point(260, 0);
         pnlForm.Margin = new Padding(4);
         pnlForm.Name = "pnlForm";
-        pnlForm.Size = new Size(540, 580);
+        pnlForm.Size = new Size(540, 625);
         pnlForm.TabIndex = 1;
         // 
         // tlpForm
@@ -210,12 +211,13 @@ partial class LoginForm
         tlpForm.Controls.Add(prgLoading, 0, 14);
         tlpForm.Controls.Add(lblSelectModule, 0, 15);
         tlpForm.Controls.Add(tlpModules, 0, 16);
+        tlpForm.Controls.Add(btnTimeClock, 0, 17);
         tlpForm.Dock = DockStyle.Fill;
         tlpForm.Location = new Point(0, 0);
         tlpForm.Margin = new Padding(4);
         tlpForm.Name = "tlpForm";
         tlpForm.Padding = new Padding(40, 0, 40, 0);
-        tlpForm.RowCount = 18;
+        tlpForm.RowCount = 19;
         tlpForm.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         tlpForm.RowStyles.Add(new RowStyle());
         tlpForm.RowStyles.Add(new RowStyle());
@@ -233,8 +235,9 @@ partial class LoginForm
         tlpForm.RowStyles.Add(new RowStyle());
         tlpForm.RowStyles.Add(new RowStyle());
         tlpForm.RowStyles.Add(new RowStyle(SizeType.Absolute, 100F));
+        tlpForm.RowStyles.Add(new RowStyle());
         tlpForm.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        tlpForm.Size = new Size(540, 580);
+        tlpForm.Size = new Size(540, 625);
         tlpForm.TabIndex = 0;
         // 
         // lblTitle
@@ -242,7 +245,7 @@ partial class LoginForm
         lblTitle.Appearance.Font = new Font("Segoe UI", 14F, FontStyle.Bold);
         lblTitle.Appearance.Options.UseFont = true;
         lblTitle.Dock = DockStyle.Fill;
-        lblTitle.Location = new Point(40, 67);
+        lblTitle.Location = new Point(40, 68);
         lblTitle.Margin = new Padding(0, 8, 0, 6);
         lblTitle.Name = "lblTitle";
         lblTitle.Size = new Size(460, 25);
@@ -252,7 +255,7 @@ partial class LoginForm
         // lblUsername
         // 
         lblUsername.Dock = DockStyle.Fill;
-        lblUsername.Location = new Point(40, 102);
+        lblUsername.Location = new Point(40, 103);
         lblUsername.Margin = new Padding(0, 4, 0, 2);
         lblUsername.Name = "lblUsername";
         lblUsername.Size = new Size(460, 13);
@@ -262,7 +265,7 @@ partial class LoginForm
         // txtUsername
         // 
         txtUsername.Dock = DockStyle.Fill;
-        txtUsername.Location = new Point(40, 119);
+        txtUsername.Location = new Point(40, 120);
         txtUsername.Margin = new Padding(0, 2, 0, 4);
         txtUsername.Name = "txtUsername";
         txtUsername.Properties.AccessibleName = "Username";
@@ -274,7 +277,7 @@ partial class LoginForm
         // lblPassword
         // 
         lblPassword.Dock = DockStyle.Fill;
-        lblPassword.Location = new Point(40, 151);
+        lblPassword.Location = new Point(40, 152);
         lblPassword.Margin = new Padding(0, 4, 0, 2);
         lblPassword.Name = "lblPassword";
         lblPassword.Size = new Size(460, 13);
@@ -284,7 +287,7 @@ partial class LoginForm
         // txtPassword
         // 
         txtPassword.Dock = DockStyle.Fill;
-        txtPassword.Location = new Point(40, 168);
+        txtPassword.Location = new Point(40, 169);
         txtPassword.Margin = new Padding(0, 2, 0, 4);
         txtPassword.Name = "txtPassword";
         txtPassword.Properties.AccessibleName = "Password";
@@ -296,7 +299,7 @@ partial class LoginForm
         // lblPin
         // 
         lblPin.Dock = DockStyle.Fill;
-        lblPin.Location = new Point(40, 200);
+        lblPin.Location = new Point(40, 201);
         lblPin.Margin = new Padding(0, 4, 0, 2);
         lblPin.Name = "lblPin";
         lblPin.Size = new Size(460, 13);
@@ -306,7 +309,7 @@ partial class LoginForm
         // txtPin
         // 
         txtPin.Dock = DockStyle.Fill;
-        txtPin.Location = new Point(40, 217);
+        txtPin.Location = new Point(40, 218);
         txtPin.Margin = new Padding(0, 2, 0, 4);
         txtPin.Name = "txtPin";
         txtPin.Properties.AccessibleName = "PIN";
@@ -319,7 +322,7 @@ partial class LoginForm
         // chkRememberMe
         // 
         chkRememberMe.Dock = DockStyle.Fill;
-        chkRememberMe.Location = new Point(40, 247);
+        chkRememberMe.Location = new Point(40, 248);
         chkRememberMe.Margin = new Padding(0, 2, 0, 4);
         chkRememberMe.Name = "chkRememberMe";
         chkRememberMe.Properties.Caption = "Remember me";
@@ -329,7 +332,7 @@ partial class LoginForm
         // lblLanguage
         // 
         lblLanguage.Dock = DockStyle.Fill;
-        lblLanguage.Location = new Point(40, 275);
+        lblLanguage.Location = new Point(40, 276);
         lblLanguage.Margin = new Padding(0, 4, 0, 2);
         lblLanguage.Name = "lblLanguage";
         lblLanguage.Size = new Size(460, 13);
@@ -339,7 +342,7 @@ partial class LoginForm
         // cmbLanguage
         // 
         cmbLanguage.Dock = DockStyle.Fill;
-        cmbLanguage.Location = new Point(40, 292);
+        cmbLanguage.Location = new Point(40, 293);
         cmbLanguage.Margin = new Padding(0, 2, 0, 4);
         cmbLanguage.Name = "cmbLanguage";
         cmbLanguage.Properties.AccessibleName = "Language";
@@ -352,7 +355,7 @@ partial class LoginForm
         // lblTheme
         // 
         lblTheme.Dock = DockStyle.Fill;
-        lblTheme.Location = new Point(40, 324);
+        lblTheme.Location = new Point(40, 325);
         lblTheme.Margin = new Padding(0, 4, 0, 2);
         lblTheme.Name = "lblTheme";
         lblTheme.Size = new Size(460, 13);
@@ -362,7 +365,7 @@ partial class LoginForm
         // cmbTheme
         // 
         cmbTheme.Dock = DockStyle.Fill;
-        cmbTheme.Location = new Point(40, 341);
+        cmbTheme.Location = new Point(40, 342);
         cmbTheme.Margin = new Padding(0, 2, 0, 4);
         cmbTheme.Name = "cmbTheme";
         cmbTheme.Properties.AccessibleName = "Theme";
@@ -380,7 +383,7 @@ partial class LoginForm
         lblError.Appearance.Options.UseTextOptions = true;
         lblError.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
         lblError.Dock = DockStyle.Fill;
-        lblError.Location = new Point(40, 371);
+        lblError.Location = new Point(40, 372);
         lblError.Margin = new Padding(0, 2, 0, 2);
         lblError.Name = "lblError";
         lblError.Size = new Size(460, 1);
@@ -390,7 +393,7 @@ partial class LoginForm
         // prgLoading
         // 
         prgLoading.Dock = DockStyle.Fill;
-        prgLoading.Location = new Point(40, 375);
+        prgLoading.Location = new Point(40, 376);
         prgLoading.Margin = new Padding(0, 2, 0, 2);
         prgLoading.Name = "prgLoading";
         prgLoading.Size = new Size(460, 12);
@@ -404,7 +407,7 @@ partial class LoginForm
         lblSelectModule.Appearance.Options.UseFont = true;
         lblSelectModule.Appearance.Options.UseForeColor = true;
         lblSelectModule.Dock = DockStyle.Fill;
-        lblSelectModule.Location = new Point(40, 397);
+        lblSelectModule.Location = new Point(40, 398);
         lblSelectModule.Margin = new Padding(0, 8, 0, 4);
         lblSelectModule.Name = "lblSelectModule";
         lblSelectModule.Padding = new Padding(0, 2, 0, 2);
@@ -420,7 +423,7 @@ partial class LoginForm
         tlpModules.Controls.Add(cardPos, 0, 0);
         tlpModules.Controls.Add(cardBackOffice, 1, 0);
         tlpModules.Dock = DockStyle.Fill;
-        tlpModules.Location = new Point(40, 422);
+        tlpModules.Location = new Point(40, 423);
         tlpModules.Margin = new Padding(0, 2, 0, 0);
         tlpModules.Name = "tlpModules";
         tlpModules.RowCount = 1;
@@ -666,6 +669,22 @@ partial class LoginForm
         lblBackOfficeSubtitle.MouseLeave += Card_MouseLeave;
         lblBackOfficeSubtitle.MouseUp += Card_MouseUp;
         // 
+        // btnTimeClock
+        // 
+        btnTimeClock.AccessibleName = "Punch In / Out Time Clock";
+        btnTimeClock.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+        btnTimeClock.Appearance.Options.UseFont = true;
+        btnTimeClock.AutoSize = true;
+        btnTimeClock.Dock = DockStyle.Fill;
+        btnTimeClock.Location = new Point(40, 531);
+        btnTimeClock.Margin = new Padding(0, 10, 0, 0);
+        btnTimeClock.MinimumSize = new Size(0, 34);
+        btnTimeClock.Name = "btnTimeClock";
+        btnTimeClock.Size = new Size(460, 34);
+        btnTimeClock.TabIndex = 16;
+        btnTimeClock.Text = "Punch In / Out Time Clock";
+        btnTimeClock.Click += BtnTimeClock_Click;
+        // 
         // btnCancelHidden
         // 
         btnCancelHidden.DialogResult = DialogResult.Cancel;
@@ -683,7 +702,7 @@ partial class LoginForm
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         CancelButton = btnCancelHidden;
-        ClientSize = new Size(800, 580);
+        ClientSize = new Size(800, 625);
         Controls.Add(pnlForm);
         Controls.Add(pnlBranding);
         Controls.Add(btnCancelHidden);
@@ -744,6 +763,7 @@ partial class LoginForm
     private DevExpress.XtraEditors.ProgressBarControl prgLoading;
     private DevExpress.XtraEditors.LabelControl lblSelectModule;
     private TableLayoutPanel tlpModules;
+    private DevExpress.XtraEditors.SimpleButton btnTimeClock;
     private DevExpress.XtraEditors.PanelControl cardPos;
     private TableLayoutPanel tlpCardPos;
     private DevExpress.XtraEditors.LabelControl lblPosIcon;

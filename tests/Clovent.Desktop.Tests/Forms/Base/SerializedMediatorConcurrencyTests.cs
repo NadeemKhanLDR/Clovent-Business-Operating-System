@@ -90,6 +90,30 @@ public class SerializedMediatorConcurrencyTests
         }
     }
 
+    [Fact]
+    public async Task DrainAsync_RejectsQueuedWorkAndWaitsForActiveOperation()
+    {
+        using var gate = new ScreenOperationGate();
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var active = gate.RunAsync(() => pending.Task);
+        var queued = gate.RunAsync(() => Task.FromResult("should never enter"));
+        var drain = gate.DrainAsync();
+
+        try
+        {
+            Assert.False(drain.IsCompleted);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => gate.RunAsync(() => Task.CompletedTask));
+        }
+        finally
+        {
+            pending.TrySetResult();
+        }
+
+        await active.WaitAsync(TimeSpan.FromSeconds(5));
+        await drain.WaitAsync(TimeSpan.FromSeconds(5));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queued.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
     private sealed record DummyCommand : IRequest<bool>;
 
     private static Task RunPermissionCheckLoopAsync(IFeatureAuthorizationPolicy featurePolicy) =>

@@ -1,3 +1,4 @@
+using Clovent.Desktop.Forms.Base;
 using System.Drawing;
 using System.Windows.Forms;
 using Clovent.Desktop.Commissioning.Database;
@@ -48,10 +49,10 @@ public sealed class DatabaseBackupRestoreForm : XtraForm
     private void InitializeUi()
     {
         Text = "Database Backup & Restore";
-        ClientSize = new Size(860, 620);
-        MinimumSize = new Size(760, 540);
+        AutoScaleMode = AutoScaleMode.None;
+        AutoScroll = true;
         StartPosition = FormStartPosition.CenterParent;
-        Padding = new Padding(16);
+        Padding = new Padding(DesktopDpi.Scale(12, this));
 
         var layout = new TableLayoutPanel
         {
@@ -59,13 +60,14 @@ public sealed class DatabaseBackupRestoreForm : XtraForm
             ColumnCount = 1,
             RowCount = 4
         };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         // 1. Backup Destination & Schedule
-        var grpConfig = new GroupControl { Text = "Backup Destination & Schedule", Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10) };
+        var grpConfig = new GroupControl { Text = "Backup destination and schedule", Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10) };
         var cfgPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 2, AutoSize = true };
         cfgPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         cfgPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -73,11 +75,11 @@ public sealed class DatabaseBackupRestoreForm : XtraForm
         cfgPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         cfgPanel.Controls.Add(new LabelControl { Text = "Backup Folder:", Anchor = AnchorStyles.Left }, 0, 0);
-        _txtBackupDir = new TextEdit { Dock = DockStyle.Fill };
-        _txtBackupDir.Properties.NullValuePrompt = "Leave blank for SQL Server default / %ProgramData%\\Clovent\\Backups";
+        _txtBackupDir = new TextEdit { Anchor = AnchorStyles.Left | AnchorStyles.Right };
+        _txtBackupDir.Properties.NullValuePrompt = "Default backup folder";
         cfgPanel.Controls.Add(_txtBackupDir, 1, 0);
 
-        var btnBrowseDir = new SimpleButton { Text = "Browse...", Width = 90 };
+        var btnBrowseDir = ActionButton("Browse...");
         btnBrowseDir.Click += (_, _) =>
         {
             using var fbd = new FolderBrowserDialog();
@@ -86,21 +88,21 @@ public sealed class DatabaseBackupRestoreForm : XtraForm
         };
         cfgPanel.Controls.Add(btnBrowseDir, 2, 0);
 
-        var btnSaveCfg = new SimpleButton { Text = "Save Settings", Width = 110 };
+        var btnSaveCfg = ActionButton("Save Settings");
         btnSaveCfg.Click += (_, _) => SaveSettings();
         cfgPanel.Controls.Add(btnSaveCfg, 3, 0);
 
-        _chkScheduled = new CheckEdit { Text = "Enable Scheduled Background Backups Every (Hours):" };
+        _chkScheduled = new CheckEdit { Text = "Schedule backups every (hours)", Anchor = AnchorStyles.Left | AnchorStyles.Right };
         cfgPanel.Controls.Add(_chkScheduled, 0, 1);
         cfgPanel.SetColumnSpan(_chkScheduled, 2);
 
-        _spinIntervalHours = new SpinEdit { Width = 80 };
+        _spinIntervalHours = new SpinEdit { MinimumSize = new Size(DesktopDpi.Scale(85, this), 0), Anchor = AnchorStyles.Left | AnchorStyles.Right };
         _spinIntervalHours.Properties.MinValue = 1;
         _spinIntervalHours.Properties.MaxValue = 168;
         _spinIntervalHours.Properties.IsFloatValue = false;
         cfgPanel.Controls.Add(_spinIntervalHours, 2, 1);
 
-        _btnBackupNow = new SimpleButton { Text = "Create Backup Now", Width = 140 };
+        _btnBackupNow = ActionButton("Create Backup Now");
         _btnBackupNow.Click += async (_, _) => await CreateBackupAsync();
         cfgPanel.Controls.Add(_btnBackupNow, 3, 1);
 
@@ -108,18 +110,18 @@ public sealed class DatabaseBackupRestoreForm : XtraForm
         layout.Controls.Add(grpConfig, 0, 0);
 
         // 2. Verify & Restore
-        var grpRestore = new GroupControl { Text = "Verify & Restore Database", Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10) };
-        var rstPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 2, AutoSize = true };
+        var grpRestore = new GroupControl { Text = "Verify and restore database", Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10) };
+        var rstPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 3, AutoSize = true };
         rstPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         rstPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         rstPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         rstPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         rstPanel.Controls.Add(new LabelControl { Text = "Backup File (.bak):", Anchor = AnchorStyles.Left }, 0, 0);
-        _txtRestoreFile = new TextEdit { Dock = DockStyle.Fill };
+        _txtRestoreFile = new TextEdit { Anchor = AnchorStyles.Left | AnchorStyles.Right };
         rstPanel.Controls.Add(_txtRestoreFile, 1, 0);
 
-        var btnBrowseBak = new SimpleButton { Text = "Browse...", Width = 90 };
+        var btnBrowseBak = ActionButton("Browse...");
         btnBrowseBak.Click += (_, _) =>
         {
             using var ofd = new OpenFileDialog { Filter = "SQL Backup Files (*.bak)|*.bak|All Files (*.*)|*.*" };
@@ -127,26 +129,28 @@ public sealed class DatabaseBackupRestoreForm : XtraForm
         };
         rstPanel.Controls.Add(btnBrowseBak, 2, 0);
 
-        _btnVerify = new SimpleButton { Text = "Verify Integrity", Width = 110 };
+        _btnVerify = ActionButton("Verify Integrity");
         _btnVerify.Click += async (_, _) => await VerifyBackupAsync();
         rstPanel.Controls.Add(_btnVerify, 3, 0);
 
         rstPanel.Controls.Add(new LabelControl { Text = "Target Database:", Anchor = AnchorStyles.Left }, 0, 1);
-        _txtTargetDatabase = new TextEdit { Dock = DockStyle.Fill };
+        _txtTargetDatabase = new TextEdit { Anchor = AnchorStyles.Left | AnchorStyles.Right };
         rstPanel.Controls.Add(_txtTargetDatabase, 1, 1);
+        rstPanel.SetColumnSpan(_txtTargetDatabase, 3);
 
-        _chkSafetyBackup = new CheckEdit { Text = "Pre-restore safety backup", Checked = true };
-        rstPanel.Controls.Add(_chkSafetyBackup, 2, 1);
+        _chkSafetyBackup = new CheckEdit { Text = "Pre-restore safety backup", Checked = true, Anchor = AnchorStyles.Left | AnchorStyles.Right };
+        rstPanel.Controls.Add(_chkSafetyBackup, 0, 2);
+        rstPanel.SetColumnSpan(_chkSafetyBackup, 3);
 
-        _btnRestore = new SimpleButton { Text = "Restore Database", Width = 120 };
+        _btnRestore = ActionButton("Restore Database");
         _btnRestore.Click += async (_, _) => await RestoreDatabaseAsync();
-        rstPanel.Controls.Add(_btnRestore, 3, 1);
+        rstPanel.Controls.Add(_btnRestore, 3, 2);
 
         grpRestore.Controls.Add(rstPanel);
         layout.Controls.Add(grpRestore, 0, 1);
 
         // 3. History & Log Output
-        var lblHist = new LabelControl { Text = "Backup, Verification & Restore History / Activity Log:", Padding = new Padding(0, 6, 0, 2) };
+        var lblHist = new LabelControl { Text = "Backup and restore history", Padding = new Padding(0, 6, 0, 2) };
         layout.Controls.Add(lblHist, 0, 2);
 
         _memoOutput = new MemoEdit { Dock = DockStyle.Fill };
@@ -158,6 +162,55 @@ public sealed class DatabaseBackupRestoreForm : XtraForm
         layout.Controls.Add(_memoOutput, 0, 3);
 
         Controls.Add(layout);
+        Load += (_, _) => FitToDisplay(layout, cfgPanel, rstPanel, true);
+        DpiChanged += (_, _) => FitToDisplay(layout, cfgPanel, rstPanel, false);
+    }
+
+    private SimpleButton ActionButton(string caption) => new()
+    {
+        Text = caption,
+        AutoSize = true,
+        Anchor = AnchorStyles.Left | AnchorStyles.Right,
+        Padding = new Padding(DesktopDpi.Scale(6, this), DesktopDpi.Scale(3, this),
+            DesktopDpi.Scale(6, this), DesktopDpi.Scale(3, this))
+    };
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr window);
+
+    private void FitToDisplay(TableLayoutPanel layout, TableLayoutPanel backup, TableLayoutPanel restore, bool initial)
+    {
+        var dpi = (int)GetDpiForWindow(Handle);
+        int ScalePx(int value) => DesktopDpi.Scale(value, dpi);
+        foreach (var editor in new TextEdit[] { _txtBackupDir, _txtRestoreFile, _txtTargetDatabase, _spinIntervalHours })
+        {
+            editor.Properties.AutoHeight = false;
+            editor.Height = Math.Max(ScalePx(34), editor.Font.Height + ScalePx(12));
+        }
+        var area = Screen.FromControl(Owner ?? this).WorkingArea;
+        Padding = new Padding(ScalePx(12));
+        _spinIntervalHours.MinimumSize = new Size(ScalePx(85), 0);
+        _memoOutput.MinimumSize = new Size(0, ScalePx(120));
+        foreach (var panel in new[] { backup, restore })
+        {
+            var group = panel.Parent!;
+            group.Padding = new Padding(ScalePx(8));
+            foreach (Control control in panel.Controls)
+                control.Margin = new Padding(ScalePx(4));
+            // Include the skin's title bar and borders in the space reserved for each group.
+            var chrome = group.Height - group.DisplayRectangle.Height;
+            group.MinimumSize = new Size(0, panel.PreferredSize.Height + chrome);
+        }
+
+        var width = Math.Max(ScalePx(740), Math.Max(backup.PreferredSize.Width, restore.PreferredSize.Width) + ScalePx(40));
+        layout.MinimumSize = new Size(width, 0);
+        layout.MinimumSize = new Size(width, layout.GetPreferredSize(new Size(width, 0)).Height);
+        AutoScrollMinSize = layout.MinimumSize + Padding.Size;
+        var minimum = SizeFromClientSize(AutoScrollMinSize);
+        MinimumSize = new Size(Math.Min(minimum.Width, area.Width), Math.Min(minimum.Height, area.Height));
+        if (initial)
+            Size = new Size(Math.Min(area.Width, Math.Max(minimum.Width, ScalePx(900))),
+                Math.Min(area.Height, Math.Max(minimum.Height, ScalePx(620))));
     }
 
     private void LoadConfigurationAndHistory()

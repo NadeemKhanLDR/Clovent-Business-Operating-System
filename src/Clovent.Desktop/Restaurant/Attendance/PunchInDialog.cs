@@ -12,8 +12,7 @@ namespace Clovent.Desktop.Restaurant.Attendance;
 
 /// <summary>
 /// Professional WinForms / DevExpress dialog for employee working-time Punch In (Clock In).
-/// This dialog captures attendance working-time only.
-/// Does NOT request opening cash float or till drawer values.
+/// Opening cash is recorded once for the assigned POS drawer.
 /// </summary>
 [System.ComponentModel.DesignerCategory("Code")]
 public sealed class PunchInDialog : XtraForm
@@ -24,6 +23,9 @@ public sealed class PunchInDialog : XtraForm
     private readonly string _branchName;
     private readonly Guid? _terminalId;
 
+    private readonly Guid? _warehouseId;
+    private readonly bool _posEntry;
+    private SpinEdit _opening = null!;
     private TextEdit _txtEmployee = null!;
     private TextEdit _txtLocation = null!;
     private TextEdit _txtDate = null!;
@@ -57,13 +59,15 @@ public sealed class PunchInDialog : XtraForm
         ICurrentSession currentSession,
         Guid branchId,
         string? branchName = null,
-        Guid? terminalId = null)
+        Guid? terminalId = null, Guid? warehouseId = null, bool posEntry = false)
     {
         _mediator = mediator;
         _currentSession = currentSession;
         _branchId = branchId;
         _branchName = string.IsNullOrWhiteSpace(branchName) ? "Main Branch" : branchName;
         _terminalId = terminalId;
+        _warehouseId = warehouseId;
+        _posEntry = posEntry;
 
         BuildUi();
     }
@@ -88,10 +92,10 @@ public sealed class PunchInDialog : XtraForm
             ColumnCount = 2
         };
 
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopDpi.Scale(120, this)));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopDpi.Scale(164, this)));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < 5; i++)
         {
             panel.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(38, this)));
         }
@@ -141,7 +145,9 @@ public sealed class PunchInDialog : XtraForm
         {
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(0, DesktopDpi.Scale(8, this), 0, 0)
+            Margin = Padding.Empty,
+            WrapContents = false,
+            Padding = new Padding(0, DesktopDpi.Scale(3, this), 0, 0)
         };
 
         _btnCancel = new SimpleButton
@@ -178,20 +184,40 @@ public sealed class PunchInDialog : XtraForm
         panel.Controls.Add(lblTime, 0, 3);
         panel.Controls.Add(_txtTime, 1, 3);
 
-        panel.Controls.Add(lblNotes, 0, 4);
-        panel.Controls.Add(_txtNotes, 1, 4);
+        _opening = new SpinEdit { Name = "openingCash", Dock = DockStyle.Fill, Value = 0m };
+        // Keep the signed input until submission. A zero minimum silently clamps
+        // negative values on focus loss and would punch in with zero cash.
+        _opening.Properties.MinValue = -9999999999999999.99m;
+        _opening.Properties.MaxValue = 9999999999999999.99m;
+        _opening.Properties.AllowNullInput = DevExpress.Utils.DefaultBoolean.True;
+        _opening.Properties.Mask.MaskType = DevExpress.XtraEditors.Mask.MaskType.Numeric;
+        _opening.Properties.Mask.EditMask = "n2";
+        _opening.Properties.Mask.UseMaskAsDisplayFormat = true;
+        _opening.Enter += (_, _) => BeginInvoke(new Action(_opening.SelectAll));
+        panel.Controls.Add(new LabelControl { Text = $"Opening Cash ({CurrencyDisplay.SymbolOrCode}):", Anchor = AnchorStyles.Left }, 0, 4);
+        panel.Controls.Add(_opening, 1, 4);
+        panel.Controls.Add(lblNotes, 0, 5);
+        panel.Controls.Add(_txtNotes, 1, 5);
 
-        panel.Controls.Add(btnPanel, 0, 5);
+        panel.Controls.Add(btnPanel, 0, 6);
         panel.SetColumnSpan(btnPanel, 2);
 
         Controls.Add(panel);
+        FormClosing += (_, e) => e.Cancel = !_btnPunchIn.Enabled && !PunchedIn;
         AcceptButton = _btnPunchIn;
         CancelButton = _btnCancel;
     }
 
     private async void BtnPunchIn_Click(object? sender, EventArgs e)
     {
-        var userId = _currentSession?.UserId ?? Guid.Parse("00000000-0000-0000-0000-000000000001");
+        if (!_btnPunchIn.Enabled || _currentSession.UserId is not { } userId) return;
+        decimal amount = string.IsNullOrWhiteSpace(_opening.Text) ? 0m : _opening.Value;
+        if (amount < 0m)
+        {
+            XtraMessageBox.Show(this, "Opening cash cannot be negative.", "Punch In", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            _opening.Focus();
+            return;
+        }
         var userName = _currentSession?.DisplayName ?? "Administrator";
 
         _btnPunchIn.Enabled = false;
@@ -205,7 +231,8 @@ public sealed class PunchInDialog : XtraForm
                 _branchId,
                 _branchName,
                 _terminalId,
-                string.IsNullOrWhiteSpace(_txtNotes.Text) ? null : _txtNotes.Text.Trim());
+                string.IsNullOrWhiteSpace(_txtNotes.Text) ? null : _txtNotes.Text.Trim(),
+                amount, _posEntry || amount > 0 ? _warehouseId : null);
 
             Session = await _mediator.Send(command);
             PunchedIn = true;

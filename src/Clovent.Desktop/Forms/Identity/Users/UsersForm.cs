@@ -263,35 +263,6 @@ public sealed partial class UsersForm : BaseForm
         }
     }
 
-    private async void BtnSetPin_Click(object? sender, EventArgs e)
-    {
-        if (GetFocusedItem() is { } item)
-        {
-            await SetPinAsync(item);
-        }
-    }
-
-    private async void BtnClearPin_Click(object? sender, EventArgs e)
-    {
-        if (GetFocusedItem() is { } item && XtraMessageBox.Show(
-                this,
-                $"Remove the POS sign-in PIN for {item.UserName}? They will no longer be able to sign in with just a PIN.",
-                "Clear PIN",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question) == DialogResult.Yes)
-        {
-            try
-            {
-                await _mediator.Send(new SetPinCommand(item.UserId, null));
-                XtraMessageBox.Show(this, "PIN has been removed.", "Clear PIN", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-            catch (Clovent.Authentication.AuthenticationDomainException ex)
-            {
-                XtraMessageBox.Show(this, ex.Message, "Clear PIN", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-        }
-    }
-
     private async void BtnUnlock_Click(object? sender, EventArgs e)
     {
         if (GetFocusedItem() is { } item)
@@ -361,6 +332,7 @@ public sealed partial class UsersForm : BaseForm
     private async Task CreateAsync()
     {
         using var form = new UserEditForm("New User", isNew: true);
+        await ConfigureAccessAsync(form, "PendingActivation");
         form.LoadCompanies(_companies, null);
         form.LoadBranches(_branches, null);
         form.LoadRoles(_roles, []);
@@ -372,11 +344,13 @@ public sealed partial class UsersForm : BaseForm
 
         var created = await _mediator.Send(new CreateUserCommand(form.EmailValue, form.UserNameValue, form.DisplayNameValue));
         await ApplyAssignmentsAsync(created.UserId, [], form);
+        await SaveAccessAsync(created.UserId, form);
     }
 
     private async Task EditAsync(UserRow row)
     {
         using var form = new UserEditForm("Edit User", isNew: false, row.Email, row.UserName, row.DisplayName);
+        await ConfigureAccessAsync(form, row.Status);
         form.LoadCompanies(_companies, row.Source.CompanyId);
         form.LoadBranches(_branches, row.Source.BranchId);
         form.LoadRoles(_roles, row.Source.RoleIds);
@@ -388,6 +362,37 @@ public sealed partial class UsersForm : BaseForm
 
         await _mediator.Send(new UpdateUserCommand(row.UserId, form.DisplayNameValue));
         await ApplyAssignmentsAsync(row.UserId, row.Source.RoleIds, form);
+        await SaveAccessAsync(row.UserId, form);
+    }
+
+    private async Task ConfigureAccessAsync(UserEditForm form, string status)
+    {
+        form.ConfigureAccess(status, await CanUseFeatureAsync("setpin"),
+            await CanUseFeatureAsync("activate"), await CanUseFeatureAsync("deactivate"));
+    }
+
+    private async Task SaveAccessAsync(Guid userId, UserEditForm form)
+    {
+        if (form.ActiveChange == false)
+            await _mediator.Send(new DeactivateUserCommand(userId));
+
+        if (form.ClearPin || form.NewPin.Length > 0)
+        {
+            try
+            {
+                await _mediator.Send(new SetPinCommand(userId, form.ClearPin ? null : form.NewPin));
+            }
+            catch (Clovent.Authentication.AuthenticationDomainException ex)
+            {
+                XtraMessageBox.Show(this, $"User details saved. PIN change failed. {ex.Message}" +
+                    (form.ActiveChange == true ? " Activation was skipped." : "") +
+                    " Open Edit User to retry.", "User access", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+        }
+
+        if (form.ActiveChange == true)
+            await _mediator.Send(new ActivateUserCommand(userId));
     }
 
     private async Task ApplyAssignmentsAsync(Guid userId, IReadOnlyCollection<Guid> previousRoleIds, UserEditForm form)
@@ -410,31 +415,6 @@ public sealed partial class UsersForm : BaseForm
         foreach (var roleId in previousRoleIds.Except(form.SelectedRoleIds))
         {
             await _mediator.Send(new RemoveUserFromRoleCommand(userId, roleId));
-        }
-    }
-
-    /// <summary>
-    /// Assigns the focused user's POS sign-in PIN via <see cref="PinPromptForm"/>.
-    /// The stored PIN is never displayed - only ever replaced (here) or
-    /// removed (BtnClearPin_Click maps to SetPinCommand's null-PIN path), so
-    /// a user cannot be left with a guessable empty PIN.
-    /// </summary>
-    private async Task SetPinAsync(UserRow row)
-    {
-        using var form = new PinPromptForm($"Set PIN - {row.UserName}");
-        if (form.ShowDialog(this) != DialogResult.OK)
-        {
-            return;
-        }
-
-        try
-        {
-            await _mediator.Send(new SetPinCommand(row.UserId, form.NewPin));
-            XtraMessageBox.Show(this, "PIN has been set. The user can now sign in to the POS with just this PIN.", "Set PIN", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
-        catch (Clovent.Authentication.AuthenticationDomainException ex)
-        {
-            XtraMessageBox.Show(this, ex.Message, "Set PIN", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -463,8 +443,6 @@ public sealed partial class UsersForm : BaseForm
         btnActivate.Tag = await CanUseFeatureAsync("activate");
         btnDeactivate.Tag = await CanUseFeatureAsync("deactivate");
         btnResetPassword.Tag = await CanUseFeatureAsync("resetpassword");
-        btnSetPin.Tag = await CanUseFeatureAsync("setpin");
-        btnClearPin.Tag = btnSetPin.Tag;
         btnUnlock.Tag = await CanUseFeatureAsync("unlock");
     }
 
@@ -479,8 +457,6 @@ public sealed partial class UsersForm : BaseForm
         btnActivate.Enabled = (selectedCount > 0) && (btnActivate.Tag as bool? ?? true);
         btnDeactivate.Enabled = (selectedCount > 0) && (btnDeactivate.Tag as bool? ?? true);
         btnResetPassword.Enabled = (selectedCount == 1) && hasFocusedRow && (btnResetPassword.Tag as bool? ?? true);
-        btnSetPin.Enabled = (selectedCount == 1) && hasFocusedRow && (btnSetPin.Tag as bool? ?? true);
-        btnClearPin.Enabled = (selectedCount == 1) && hasFocusedRow && (btnClearPin.Tag as bool? ?? true);
         btnUnlock.Enabled = (selectedCount == 1) && hasFocusedRow && (btnUnlock.Tag as bool? ?? true) && status == "Locked";
     }
 

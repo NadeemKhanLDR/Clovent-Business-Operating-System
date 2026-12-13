@@ -55,7 +55,7 @@ public sealed class MainFormLayoutTests
         Assert.Equal(
             NavigationRegistry.AllItems.Select(item => (item.RibbonPage, item.RibbonGroup, item.Key, item.Caption)),
             navigationButtons);
-        Assert.Equal(new[] { "Not signed in", "○ Not Punched In", "Ready" }, StatusCaptions(form));
+        Assert.Equal(new[] { "Recent Companies", "Recent Branches", "Not signed in", "○ Not Punched In", "Refresh", "Ready" }, StatusCaptions(form));
     }
 
     [Fact]
@@ -93,7 +93,9 @@ public sealed class MainFormLayoutTests
         Assert.True(Assert.Single(form.Ribbon.Items.Cast<BarItem>(), item => item.Caption == "QA Branch").ImageOptions.HasSvgImage);
         Assert.All(form.Ribbon.Items.Cast<BarItem>().Where(item => item.Tag is string),
             item => Assert.Equal(BarItemVisibility.Never, item.Visibility));
-        Assert.Equal(new[] { "Signed in as QA Cashier", "○ Not Punched In", "Ready" }, StatusCaptions(form));
+        Assert.Equal(new[] { "Recent Companies", "Recent Branches", "Signed in as QA Cashier", "○ Not Punched In", "Ready" }, StatusCaptions(form));
+        var refresh = Assert.Single(form.StatusBar.ItemLinks.Cast<BarItemLink>(), link => link.Item.Caption == "Refresh");
+        Assert.Equal(BarItemVisibility.Never, refresh.Item.Visibility);
 
         using var document = new Panel();
         var print = new DevExpress.XtraEditors.SimpleButton { Text = "Print" };
@@ -103,7 +105,9 @@ public sealed class MainFormLayoutTests
     }
 
     private static IEnumerable<string> StatusCaptions(MainForm form) =>
-        form.StatusBar.ItemLinks.Cast<BarItemLink>().Select(link => link.Item.Caption);
+        form.StatusBar.ItemLinks.Cast<BarItemLink>()
+            .Where(link => link.Item.Visibility != BarItemVisibility.Never)
+            .Select(link => link.Item.Caption);
 
     private sealed class TestThemeService : IThemeService
     {

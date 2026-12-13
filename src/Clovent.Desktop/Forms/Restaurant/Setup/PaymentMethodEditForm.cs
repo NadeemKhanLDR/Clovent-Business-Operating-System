@@ -21,6 +21,7 @@ public sealed partial class PaymentMethodEditForm : MasterDataEditFormBase
             return;
 
         _nameEdit.Text = name ?? string.Empty;
+        DialogOkButton.Text = "Save";
     }
 
     /// <summary>The entered payment method name.</summary>
@@ -31,6 +32,7 @@ public sealed partial class PaymentMethodEditForm : MasterDataEditFormBase
     {
         if (string.IsNullOrWhiteSpace(_nameEdit.Text))
         {
+            _nameEdit.Focus();
             error = "Enter a name for this payment method (e.g. \"Cash\", \"EasyPaisa\").";
             return false;
         }

@@ -1,7 +1,6 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
-using Clovent.Desktop.MasterData;
 using Clovent.Desktop.Restaurant.Shared;
 using Xunit;
 
@@ -26,14 +25,10 @@ public class TextPromptFormTests
 
     private static void RaiseLoad(Form form)
     {
-        var method = typeof(MasterDataEditFormBase).GetMethod(
-            "MasterDataEditFormBase_Load",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-        if (method == null)
-        {
-            throw new InvalidOperationException("MasterDataEditFormBase_Load method not found");
-        }
-        method.Invoke(form, new object[] { null!, EventArgs.Empty });
+        var method = typeof(Form).GetMethod("OnLoad",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        method.Invoke(form, [EventArgs.Empty]);
+        form.PerformLayout();
     }
 
     private static bool InvokeValidateFields(object form, out string error)
@@ -115,49 +110,34 @@ public class TextPromptFormTests
     }
 
     [Theory]
-    [InlineData("Short Label")]
-    [InlineData("Very long label text that wraps across multiple lines and would normally cause layout constraints if the form did not scale correctly")]
-    public void Form_ButtonsDoNotOverlapInput_WithVariousLabelLengths(string labelText)
+    [InlineData("Reason for cancellation:", 9F)]
+    [InlineData("Reason for cancellation:", 22.5F)]
+    [InlineData("Enter completed Order Number to refund:", 22.5F)]
+    public void Form_LabelEditorAndButtonsFitWithoutOverlap(string labelText, float fontSize)
     {
-        using var form = new TextPromptForm("Void Order", labelText, required: true);
-        RaiseLoad(form);
-        form.Show();
-        
-        var contentPanel = GetField<TableLayoutPanel>(form, "_contentPanel");
-        var buttonPanel = GetField<FlowLayoutPanel>(form, "_buttonPanel");
-        contentPanel.Dock = DockStyle.None;
-        contentPanel.Size = new Size(form.ClientSize.Width, form.ClientSize.Height - buttonPanel.Height);
-        contentPanel.Location = new Point(0, 0);
-        contentPanel.PerformLayout();
+        using var form = new TextPromptForm("Cancel Order", labelText, "Customer cancelled", required: true);
+        using var font = new Font(form.Font.FontFamily, fontSize);
+        form.Font = font;
 
-        var textEdit = GetField<DevExpress.XtraEditors.MemoEdit>(form, "_textEdit");
+        form.Show();
+        form.PerformLayout();
+
+        var content = GetField<TableLayoutPanel>(form, "_contentPanel");
+        var buttons = GetField<FlowLayoutPanel>(form, "_buttonPanel");
+        var label = GetField<Label>(form, "label1");
+        var editor = GetField<DevExpress.XtraEditors.MemoEdit>(form, "_textEdit");
         var okButton = GetField<DevExpress.XtraEditors.SimpleButton>(form, "_okButton");
         var cancelButton = GetField<DevExpress.XtraEditors.SimpleButton>(form, "_cancelButton");
 
-        Point GetLocationOnForm(Control control)
-        {
-            Point p = control.Location;
-            Control? parent = control.Parent;
-            while (parent != null && parent != form)
-            {
-                p.Offset(parent.Location);
-                parent = parent.Parent;
-            }
-            return p;
-        }
-
-        var parent1 = textEdit.Parent;
-        var parent2 = parent1?.Parent;
-        var inputRect = new Rectangle(GetLocationOnForm(textEdit), textEdit.Size);
-        var okRect = new Rectangle(GetLocationOnForm(okButton), okButton.Size);
-        var cancelRect = new Rectangle(GetLocationOnForm(cancelButton), cancelButton.Size);
-
-        // Assert no overlap
-        Assert.True(okRect.Top >= inputRect.Bottom, $"OK button overlaps input field (okRect: {okRect}, inputRect: {inputRect})");
-        Assert.True(cancelRect.Top >= inputRect.Bottom, $"Cancel button overlaps input field (cancelRect: {cancelRect}, inputRect: {inputRect})");
-
-        // Confirm buttons are visible and active
-        Assert.True(okButton.Visible);
-        Assert.True(cancelButton.Visible);
+        Assert.Equal(label.Left, editor.Left);
+        Assert.True(label.Bottom < editor.Top, $"Label {label.Bounds} should sit above editor {editor.Bounds}.");
+        Assert.True(label.Width >= label.GetPreferredSize(Size.Empty).Width);
+        Assert.True(content.ClientRectangle.Contains(label.Bounds));
+        Assert.True(content.ClientRectangle.Contains(editor.Bounds));
+        Assert.True(content.Top + editor.Bottom < buttons.Top,
+            $"Content {content.Bounds}, editor {editor.Bounds}, buttons {buttons.Bounds}.");
+        Assert.True(buttons.ClientRectangle.Contains(okButton.Bounds));
+        Assert.True(buttons.ClientRectangle.Contains(cancelButton.Bounds));
+        Assert.Equal("Customer cancelled", form.Value);
     }
 }

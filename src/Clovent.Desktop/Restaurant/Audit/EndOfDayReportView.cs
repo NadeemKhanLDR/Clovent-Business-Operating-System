@@ -159,6 +159,7 @@ public sealed partial class EndOfDayReportView : XtraUserControl
         8 => _cashSummaryGrid,
         9 => _inventoryMovementGrid,
         10 => _stockRemainingGrid,
+        11 => _ownerGrid,
         _ => null
     };
 
@@ -181,6 +182,7 @@ public sealed partial class EndOfDayReportView : XtraUserControl
         8 => "CASH SUMMARY",
         9 => "INVENTORY MOVEMENT",
         10 => "STOCK REMAINING",
+        11 => "OWNER SUMMARY",
         _ => "SALES SUMMARY"
     };
 
@@ -203,6 +205,7 @@ public sealed partial class EndOfDayReportView : XtraUserControl
         8 => "CashSummary",
         9 => "InventoryMovement",
         10 => "StockRemaining",
+        11 => "OwnerSummary",
         _ => "Report"
     };
 
@@ -397,10 +400,18 @@ public sealed partial class EndOfDayReportView : XtraUserControl
         {
             expanded = await _mediator.Send(new GetExpandedSalesSummaryQuery(warehouseId, fromDate, toDate));
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _cashSummaryGrid.DataSource = null;
+            _ownerGrid.DataSource = null;
+            _summaryText = string.Empty;
+            XtraMessageBox.Show(this, ex.Message, "Financial report unavailable");
+            return;
+        }
 
         var report = await _mediator.Send(new GetEndOfDayReportQuery(warehouseId, fromDate, toDate));
 
+        _ownerGrid.DataSource = expanded == null ? null : OwnerRows(expanded);
         _totalBillsValueLabel.Text = (expanded?.Kpis.TotalOrders ?? report.ReceiptCount).ToString();
         _totalSalesValueLabel.Text = CurrencyDisplay.Format(expanded?.Kpis.TotalBillSalesValue ?? report.TotalSales);
         _cashValueLabel.Text = CurrencyDisplay.Format(expanded?.Kpis.CashCollected ?? report.CashCollected);
@@ -521,11 +532,44 @@ public sealed partial class EndOfDayReportView : XtraUserControl
         // 8. Cash Summary (Cash Drawer Reconciliation by Shift)
         if (expanded?.ShiftDrawers != null && expanded.ShiftDrawers.Count > 0)
         {
-            _cashSummaryGrid.DataSource = expanded.ShiftDrawers;
+            var branches = new Dictionary<Guid, string>();
+            var registers = new Dictionary<Guid, string>();
+            foreach (var row in expanded.ShiftDrawers)
+            {
+                if (row.Branch is Guid b && !branches.ContainsKey(b))
+                    branches[b] = (await _mediator.Send(new Clovent.Identity.Application.Branches.Queries.GetBranchByIdQuery(b))).Name;
+                if (row.Register is Guid t && !registers.ContainsKey(t))
+                    registers[t] = (await _mediator.Send(new Clovent.MasterData.Application.Terminals.Queries.GetTerminalByIdQuery(t))).Name;
+            }
+            static string Local(DateTimeOffset? date) => date is { } value ? DateTimeDisplay.FormatDateTime(value) : "";
+            _cashSummaryGrid.DataSource = expanded.ShiftDrawers.Select(d => new
+            {
+                d.ShiftNumber, d.CashierName, d.OpeningFloat, d.CashSales, d.CashCollections, d.CashIn, d.CashOut,
+                d.CashRefunds, d.CustomerAccountCreditRefunds, d.ExpectedCash, d.CountedCash, d.Variance, d.Status,
+                d.Outcome, d.Expenses, d.OwnerWithdrawals, d.Retained, d.CreditSales, d.TotalSales, d.OnlineSales,
+                d.PreviousCashier, d.HandoverDifference, Branch = branches.GetValueOrDefault(d.Branch ?? Guid.Empty),
+                Register = registers.GetValueOrDefault(d.Register ?? Guid.Empty), PunchIn = Local(d.PunchIn),
+                PunchOut = Local(d.PunchOut), ShiftStart = Local(d.ShiftStart), ShiftEnd = Local(d.ShiftEnd), d.Duration
+            }).ToList();
         }
         else
         {
             _cashSummaryGrid.DataSource = new List<ShiftDrawerCashSummaryDto>();
+        }
+
+        // Wide reconciliation reports must scroll instead of truncating monetary amounts.
+        _cashSummaryGridView.OptionsView.ColumnAutoWidth = false;
+        foreach (DevExpress.XtraGrid.Columns.GridColumn col in _cashSummaryGridView.Columns)
+        {
+            var width = col.FieldName switch
+            {
+                "CashierName" or "PreviousCashier" or "Branch" or "Register" => 185,
+                "PunchIn" or "PunchOut" or "ShiftStart" or "ShiftEnd" => 190,
+                "OwnerWithdrawals" or "HandoverDifference" => 165,
+                "ShiftNumber" or "Status" => 95,
+                _ => 135
+            };
+            col.MinWidth = DesktopDpi.Scale(width, this);
         }
 
         // 9. Inventory Movement
@@ -595,6 +639,61 @@ public sealed partial class EndOfDayReportView : XtraUserControl
 
         using var preview = new ReceiptPreviewForm(_summaryText);
         preview.ShowDialog(this);
+    }
+
+    private sealed record OwnerRow(string Section, string Metric, string Result);
+
+    private static List<OwnerRow> OwnerRows(ExpandedSalesSummaryDto report)
+    {
+        var rows = new List<OwnerRow>();
+        var k = report.Kpis;
+        var drawers = report.ShiftDrawers ?? [];
+        var registers = drawers.GroupBy(s => s.Register).Select(g => g.OrderBy(s => s.ShiftStart).ToArray()).ToArray();
+        var last = registers.Select(r => r.Last()).ToArray();
+        void Add(string section, string metric, decimal? amount, string missing = "Unavailable") =>
+            rows.Add(new(section, metric, amount.HasValue ? CurrencyDisplay.Format(amount.Value) : missing));
+        rows.Add(new("Sales", "Settled + voided / completed / voided", $"{k.TotalOrders + k.VoidedOrdersCount} / {k.TotalOrders} / {k.VoidedOrdersCount}"));
+        Add("Sales", "Gross item sales", k.GrossSales);
+        Add("Sales", "Discounts", k.Discounts);
+        Add("Sales", "Refunds including tax", k.TotalRefunds);
+        Add("Sales", "Net billed after refunds", report.Orders.Sum(o => o.Total) - k.TotalRefunds);
+        Add("Sales", "Cash", k.CashCollected);
+        Add("Sales", "Credit", k.OnAccountCreated);
+        Add("Sales", "Card", k.CardCollected);
+        Add("Sales", "Online and bank", report.Payments.Where(p => p.Category.StartsWith("Order Settlement") &&
+            p.PaymentMethodName.Trim().ToUpperInvariant() is "ONLINE" or "ONLINE PAYMENT" or "MOBILE WALLET" or "BANK TRANSFER").Sum(p => p.TotalCollected));
+        Add("Sales", "Tax after reversals", k.Tax - report.RefundTax);
+        Add("Sales", "Delivery", k.DeliveryFees);
+        const string drawer = "Shifts opened in period";
+        Add(drawer, "First opening per register", registers.Sum(g => g.First().OpeningFloat));
+        Add(drawer, "Cash sales", drawers.Sum(d => d.CashSales));
+        Add(drawer, "Cash collections", drawers.Sum(d => d.CashCollections));
+        Add(drawer, "Additional cash in", drawers.Sum(d => d.CashIn));
+        Add(drawer, "Cash refunds", drawers.Sum(d => d.CashRefunds));
+        var expenses = drawers.Sum(d => d.Expenses);
+        Add(drawer, "Operating expenses", expenses);
+        Add(drawer, "Owner withdrawals", drawers.Sum(d => d.OwnerWithdrawals));
+        Add(drawer, "Other out including purchases", drawers.Sum(d => d.CashOut - d.Expenses - d.OwnerWithdrawals));
+        Add(drawer, "Expected at last count or now", last.Sum(d => d.ExpectedCash));
+        Add(drawer, "Latest counts per register", last.All(d => d.CountedCash.HasValue) ? last.Sum(d => d.CountedCash) : null, "Count pending");
+        Add(drawer, "Total shortage", -drawers.Where(d => d.Variance < 0).Sum(d => d.Variance));
+        Add(drawer, "Total excess", drawers.Where(d => d.Variance > 0).Sum(d => d.Variance));
+        Add(drawer, "Last retained per register", last.All(d => d.Retained.HasValue) ? last.Sum(d => d.Retained) : null, "Pending or unrecorded");
+        var opening = report.Receivables.Sum(r => r.OpeningReceivable);
+        Add("Credit", "Opening outstanding", opening);
+        Add("Credit", "New credit", k.OnAccountCreated);
+        Add("Credit", "Collections", k.CustomerPaymentsCollected);
+        Add("Credit", "Credit refunds", k.CustomerAccountCreditRefunds);
+        Add("Credit", "Other changes incl. advances (residual)", k.ClosingReceivables - opening - k.OnAccountCreated + k.CustomerPaymentsCollected + k.CustomerAccountCreditRefunds);
+        Add("Credit", "Closing outstanding", k.ClosingReceivables);
+        Add("Profit", "Eligible net sales excluding tax", report.EligibleNetSales);
+        Add("Profit", "Estimated cost of goods sold", report.EstimatedCogs, "Missing cost or refund cost basis");
+        Add("Profit", "Estimated gross profit", report.EstimatedGrossProfit);
+        rows.Add(new("Profit", "Estimated gross margin", report.EstimatedGrossMargin is decimal pct ? $"{pct:N2}%" : "N/A"));
+        Add("Profit", "Cash operating costs by shift", expenses);
+        Add("Profit", "Estimated gross less drawer expenses", report.EstimatedGrossProfit - expenses);
+        rows.Add(new("Profit", "Net profit and net margin", "Unavailable without complete expense and income records"));
+        return rows;
     }
 
     private static string BuildSummaryText(EndOfDayReportDto report, ExpandedSalesSummaryDto? expanded, DateOnly fromDate, DateOnly toDate)

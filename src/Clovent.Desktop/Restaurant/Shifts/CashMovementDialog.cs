@@ -20,9 +20,10 @@ public sealed class CashMovementDialog : XtraForm
 {
     private readonly IMediator _mediator;
     private readonly ICurrentSession _currentSession;
+    private readonly Guid _attemptId = Guid.NewGuid();
     private readonly Guid _shiftId;
 
-    private RadioGroup _rgType = null!;
+    private ComboBoxEdit _rgType = null!;
     private SpinEdit _spnAmount = null!;
     private TextEdit _txtReason = null!;
     private MemoEdit _txtNotes = null!;
@@ -76,18 +77,10 @@ public sealed class CashMovementDialog : XtraForm
         panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         var lblType = new LabelControl { Text = "Movement Type:", Anchor = AnchorStyles.Left };
-        _rgType = new RadioGroup
-        {
-            Dock = DockStyle.Fill,
-            Properties =
-            {
-                Items =
-                {
-                    new DevExpress.XtraEditors.Controls.RadioGroupItem(CashMovementType.CashIn, "Cash In (Add Cash)"),
-                    new DevExpress.XtraEditors.Controls.RadioGroupItem(CashMovementType.CashOut, "Cash Out (Remove Cash)")
-                }
-            }
-        };
+        _rgType = new ComboBoxEdit { Dock = DockStyle.Fill };
+        _rgType.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
+        _rgType.Properties.Items.AddRange(new object[] { "Cash in", "Other cash out", "Operating expense",
+            "Inventory purchase", "Owner withdrawal", "Safe drop", "Correct opening cash" });
         _rgType.SelectedIndex = 0;
 
         var lblAmount = new LabelControl { Text = $"Amount ({CurrencyDisplay.SymbolOrCode}):", Anchor = AnchorStyles.Left };
@@ -95,19 +88,19 @@ public sealed class CashMovementDialog : XtraForm
         {
             Anchor = AnchorStyles.Left,
             Width = DesktopDpi.Scale(170, this),
-            Value = 10m
+            Value = 0m
         };
         _spnAmount.Properties.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
         _spnAmount.Properties.Mask.MaskType = DevExpress.XtraEditors.Mask.MaskType.Numeric;
         _spnAmount.Properties.Mask.EditMask = "n2";
         _spnAmount.Properties.Mask.UseMaskAsDisplayFormat = true;
-        _spnAmount.Properties.MinValue = 0.01m;
+        _spnAmount.Properties.MinValue = 0m;
         _spnAmount.Properties.MaxValue = 1000000;
 
         var lblReason = new LabelControl { Text = "Reason:", Anchor = AnchorStyles.Left };
         _txtReason = new TextEdit { Dock = DockStyle.Fill };
 
-        var lblNotes = new LabelControl { Text = "Notes:", Anchor = AnchorStyles.Top | AnchorStyles.Left };
+        var lblNotes = new LabelControl { Text = "Notes / reference:", Anchor = AnchorStyles.Top | AnchorStyles.Left };
         _txtNotes = new MemoEdit { Dock = DockStyle.Fill };
 
         var btnPanel = new FlowLayoutPanel
@@ -149,6 +142,7 @@ public sealed class CashMovementDialog : XtraForm
         panel.SetColumnSpan(btnPanel, 2);
 
         Controls.Add(panel);
+        FormClosing += (_, e) => e.Cancel = !_btnSave.Enabled && DialogResult != DialogResult.OK;
         AcceptButton = _btnSave;
         CancelButton = _btnCancel;
 
@@ -157,7 +151,9 @@ public sealed class CashMovementDialog : XtraForm
 
     private async void BtnSave_Click(object? sender, EventArgs e)
     {
-        if (_spnAmount.Value <= 0)
+        if (!_btnSave.Enabled || _currentSession.UserId is not Guid userId) return;
+        bool correction = _rgType.SelectedIndex == 6;
+        if (!correction && _spnAmount.Value <= 0)
         {
             XtraMessageBox.Show(this, "Amount must be greater than zero.", "Validation Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
@@ -169,19 +165,34 @@ public sealed class CashMovementDialog : XtraForm
             return;
         }
 
-        var type = (CashMovementType)_rgType.EditValue;
-        var userId = _currentSession?.UserId ?? Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var type = _rgType.SelectedIndex switch
+        {
+            0 => CashMovementType.CashIn, 1 => CashMovementType.CashOut,
+            2 => CashMovementType.OperatingExpense, 3 => CashMovementType.InventoryPurchase,
+            4 => CashMovementType.OwnerWithdrawal, 5 => CashMovementType.SafeDrop,
+            _ => (CashMovementType?)null
+        };
 
-        _btnSave.Enabled = false;
+        _btnCancel.Enabled = _btnSave.Enabled = false;
         try
         {
+            if (correction)
+            {
+                var current = await _mediator.Send(new Clovent.Restaurant.Application.Shifts.Queries.GetShiftByIdQuery(_shiftId));
+                if (XtraMessageBox.Show(this, $"Replace opening cash {CurrencyDisplay.Format(current.StartingCash)} with {CurrencyDisplay.Format(_spnAmount.Value)}?",
+                    "Opening cash correction", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                await _mediator.Send(new CorrectOpeningCommand(_shiftId, current.StartingCash, _spnAmount.Value, _txtReason.Text.Trim()));
+                DialogResult = DialogResult.OK;
+                Close();
+                return;
+            }
             var command = new RecordCashMovementCommand(
                 _shiftId,
-                type,
+                type ?? throw new ArgumentException("Choose a movement type."),
                 _spnAmount.Value,
                 _txtReason.Text.Trim(),
                 userId,
-                _txtNotes.Text);
+                _txtNotes.Text, _attemptId);
 
             RecordedMovement = await _mediator.Send(command);
             DialogResult = DialogResult.OK;
@@ -193,7 +204,7 @@ public sealed class CashMovementDialog : XtraForm
         }
         finally
         {
-            _btnSave.Enabled = true;
+            if (!IsDisposed) _btnCancel.Enabled = _btnSave.Enabled = true;
         }
     }
 }

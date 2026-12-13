@@ -45,6 +45,7 @@ partial class BranchEditForm
         ((System.ComponentModel.ISupportInitialize)_postalCodeEdit.Properties).BeginInit();
         ((System.ComponentModel.ISupportInitialize)_countryEdit.Properties).BeginInit();
         SuspendLayout();
+        _contentPanel.SuspendLayout();
         // 
         // label1
         // 
@@ -154,6 +155,28 @@ partial class BranchEditForm
         _countryEdit.Size = new Size(383, 20);
         _countryEdit.TabIndex = 11;
         // 
+        // _contentPanel
+        //
+        _contentPanel.RowCount = 6;
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(label1, 0, 0);
+        _contentPanel.Controls.Add(_nameEdit, 1, 0);
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(label2, 0, 1);
+        _contentPanel.Controls.Add(_streetEdit, 1, 1);
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(label3, 0, 2);
+        _contentPanel.Controls.Add(_cityEdit, 1, 2);
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(label4, 0, 3);
+        _contentPanel.Controls.Add(_stateEdit, 1, 3);
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(label5, 0, 4);
+        _contentPanel.Controls.Add(_postalCodeEdit, 1, 4);
+        _contentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentPanel.Controls.Add(label6, 0, 5);
+        _contentPanel.Controls.Add(_countryEdit, 1, 5);
+        //
         // BranchEditForm
         // 
         ClientSize = new Size(480, 360);
@@ -164,6 +187,7 @@ partial class BranchEditForm
         ((System.ComponentModel.ISupportInitialize)_stateEdit.Properties).EndInit();
         ((System.ComponentModel.ISupportInitialize)_postalCodeEdit.Properties).EndInit();
         ((System.ComponentModel.ISupportInitialize)_countryEdit.Properties).EndInit();
+        _contentPanel.ResumeLayout(false);
         ResumeLayout(false);
         PerformLayout();
     }

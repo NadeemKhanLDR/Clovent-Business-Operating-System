@@ -90,25 +90,32 @@ public sealed class EndOfDayCloseDialog : XtraForm
     {
         Text = $"End of Day (Day Close) - {DateTimeDisplay.FormatDate(_businessDate)}";
         AutoScaleMode = AutoScaleMode.None;
-        DesktopDialogSizing.Apply(this, 820, 640, 700, 540, null, false);
-        StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
+        DesktopDialogSizing.Apply(this, 960, 690, 560, 320, resizable: true);
 
-        var mainPanel = new TableLayoutPanel
+        var dialogLayout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 6,
-            Padding = new Padding(Clovent.Desktop.Forms.Base.DesktopDpi.Scale(16, this))
+            RowCount = 2
         };
-        mainPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));  // Header
-        mainPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));  // Alert/Status Banner
-        mainPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 95));  // Metrics Summary Cards
-        mainPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));  // Shifts Grid
-        mainPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 60));  // Notes
-        mainPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));  // Buttons
+        dialogLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        dialogLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        dialogLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var scrollHost = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
+
+        var mainPanel = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            ColumnCount = 1,
+            RowCount = 5
+        };
+        mainPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        mainPanel.RowStyles.Add(new RowStyle(SizeType.Absolute));   // Header
+        mainPanel.RowStyles.Add(new RowStyle(SizeType.Absolute));   // Status
+        mainPanel.RowStyles.Add(new RowStyle(SizeType.Absolute));   // Summary cards
+        mainPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); // Shifts
+        mainPanel.RowStyles.Add(new RowStyle(SizeType.Absolute));   // Notes
 
         // 1. Header
         var pnlHeader = new Panel { Dock = DockStyle.Fill };
@@ -116,16 +123,20 @@ public sealed class EndOfDayCloseDialog : XtraForm
         {
             Text = $"Business Day Close Summary: {_branchName} ({DateTimeDisplay.FormatDate(_businessDate)})",
             Appearance = { Font = new Font("Segoe UI", 12F, FontStyle.Bold), ForeColor = Color.FromArgb(15, 23, 42) },
-            Dock = DockStyle.Top
+            Dock = DockStyle.Top,
+            AutoSizeMode = LabelAutoSizeMode.Vertical
         };
+        _lblHeader.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
         var lblSubheader = new LabelControl
         {
             Text = "Review all shift registers and financial totals before finalizing and locking this business date.",
             Appearance = { Font = new Font("Segoe UI", 9F, FontStyle.Regular), ForeColor = Color.FromArgb(100, 116, 139) },
-            Dock = DockStyle.Bottom
+            Dock = DockStyle.Top,
+            AutoSizeMode = LabelAutoSizeMode.Vertical
         };
-        pnlHeader.Controls.Add(_lblHeader);
+        lblSubheader.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
         pnlHeader.Controls.Add(lblSubheader);
+        pnlHeader.Controls.Add(_lblHeader);
         mainPanel.Controls.Add(pnlHeader, 0, 0);
 
         // 2. Alert Banner
@@ -138,35 +149,30 @@ public sealed class EndOfDayCloseDialog : XtraForm
         {
             Dock = DockStyle.Fill,
             Appearance = { Font = new Font("Segoe UI", 9F, FontStyle.Bold), TextOptions = { HAlignment = DevExpress.Utils.HorzAlignment.Center, VAlignment = DevExpress.Utils.VertAlignment.Center } },
+            AutoSizeMode = LabelAutoSizeMode.None,
             Text = "Loading business day data..."
         };
+        _lblBanner.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
         _bannerPanel.Controls.Add(_lblBanner);
         mainPanel.Controls.Add(_bannerPanel, 0, 1);
 
-        // 3. Metrics Summary Cards (2 rows x 4 cols)
-        var tlpMetrics = new TableLayoutPanel
+        // 3. Metrics Summary Cards
+        var tlpMetrics = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 3 };
+        for (var index = 0; index < 3; index++)
         {
-            Dock = DockStyle.Fill,
-            ColumnCount = 5,
-            RowCount = 2,
-            Margin = new Padding(0, 4, 0, 4)
-        };
-        for (var column = 0; column < tlpMetrics.ColumnCount; column++)
-            tlpMetrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20f));
-        tlpMetrics.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
-        tlpMetrics.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
+            tlpMetrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+            tlpMetrics.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / 3));
+        }
 
         _lblTotalShifts = CreateMetricCard("Total Shifts", "-", Color.FromArgb(30, 41, 59), tlpMetrics, 0, 0);
         _lblOpenShifts = CreateMetricCard("Open Shifts", "-", Color.FromArgb(220, 38, 38), tlpMetrics, 1, 0);
         _lblTotalSales = CreateMetricCard("Total Net Sales", "-", Color.FromArgb(13, 148, 136), tlpMetrics, 2, 0);
-        _lblCashRefunds = CreateMetricCard("Cash Refunds (-)", "-", Color.FromArgb(220, 38, 38), tlpMetrics, 3, 0);
-
         _lblCashSales = CreateMetricCard("Cash Sales", "-", Color.FromArgb(30, 41, 59), tlpMetrics, 0, 1);
         _lblCardSales = CreateMetricCard("Card/Other Sales", "-", Color.FromArgb(30, 41, 59), tlpMetrics, 1, 1);
         _lblVariance = CreateMetricCard("Shift Cash Variance", "-", Color.FromArgb(30, 41, 59), tlpMetrics, 2, 1);
-        _lblCreditRefunds = CreateMetricCard("Account Credit Refunds", "-", Color.FromArgb(30, 41, 59), tlpMetrics, 3, 1);
-
-        _lblCollections = CreateMetricCard("Customer Collections", "-", Color.FromArgb(30, 41, 59), tlpMetrics, 4, 0);
+        _lblCashRefunds = CreateMetricCard("Cash Refunds (-)", "-", Color.FromArgb(220, 38, 38), tlpMetrics, 0, 2);
+        _lblCreditRefunds = CreateMetricCard("Account Credit Refunds", "-", Color.FromArgb(30, 41, 59), tlpMetrics, 1, 2);
+        _lblCollections = CreateMetricCard("Customer Collections", "-", Color.FromArgb(30, 41, 59), tlpMetrics, 2, 2);
         mainPanel.Controls.Add(tlpMetrics, 0, 2);
 
         // 4. Shifts Grid
@@ -176,7 +182,7 @@ public sealed class EndOfDayCloseDialog : XtraForm
         _viewShifts.OptionsBehavior.Editable = false;
         _viewShifts.OptionsView.ShowGroupPanel = false;
         _viewShifts.OptionsView.ShowIndicator = false;
-        _viewShifts.RowHeight = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(26, this);
+        _viewShifts.OptionsView.ColumnAutoWidth = false;
         mainPanel.Controls.Add(_gridShifts, 0, 3);
 
         // 5. Notes
@@ -191,15 +197,17 @@ public sealed class EndOfDayCloseDialog : XtraForm
         var pnlButtons = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(0, 4, 0, 0)
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = false,
+            Margin = Padding.Empty,
+            FlowDirection = FlowDirection.RightToLeft
         };
 
         _btnCloseDay = new SimpleButton
         {
             Text = "Close Business Day",
-            Height = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(34, this),
-            Width = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(160, this),
+            AutoSize = true,
             Appearance = { Font = new Font("Segoe UI", 9F, FontStyle.Bold), BackColor = Color.FromArgb(13, 148, 136), ForeColor = Color.White },
             Cursor = Cursors.Hand,
             Enabled = false
@@ -209,17 +217,59 @@ public sealed class EndOfDayCloseDialog : XtraForm
         _btnCancel = new SimpleButton
         {
             Text = "Cancel",
-            Height = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(34, this),
-            Width = Clovent.Desktop.Forms.Base.DesktopDpi.Scale(90, this),
+            AutoSize = true,
             DialogResult = DialogResult.Cancel,
             Cursor = Cursors.Hand
         };
 
         pnlButtons.Controls.Add(_btnCloseDay);
         pnlButtons.Controls.Add(_btnCancel);
-        mainPanel.Controls.Add(pnlButtons, 0, 5);
+        CancelButton = _btnCancel;
+        scrollHost.Controls.Add(mainPanel);
+        dialogLayout.Controls.Add(scrollHost, 0, 0);
+        dialogLayout.Controls.Add(pnlButtons, 0, 1);
+        Controls.Add(dialogLayout);
 
-        Controls.Add(mainPanel);
+        int minimumContentHeight = 0;
+        void ResizeContent()
+        {
+            mainPanel.Height = Math.Max(scrollHost.ClientSize.Height, minimumContentHeight);
+        }
+
+        void ApplyDpiLayout()
+        {
+            int Scale(int pixels) => DesktopDpi.Scale(pixels, this);
+            mainPanel.Padding = new Padding(Scale(12), Scale(12), Scale(12), 0);
+            pnlButtons.Padding = new Padding(Scale(12), Scale(6), Scale(12), Scale(10));
+            _bannerPanel.Padding = new Padding(Scale(8), Scale(4), Scale(8), Scale(4));
+            foreach (PanelControl card in tlpMetrics.Controls)
+            {
+                card.Margin = new Padding(Scale(3));
+                card.Padding = new Padding(Scale(8), Scale(4), Scale(8), Scale(4));
+            }
+
+            var heights = new[] { 56, 42, 165, 96, 82 };
+            for (var row = 0; row < heights.Length; row++)
+            {
+                if (row != 3) mainPanel.RowStyles[row].Height = Scale(heights[row]);
+            }
+
+            minimumContentHeight = heights.Sum(Scale) + mainPanel.Padding.Vertical;
+            _viewShifts.RowHeight = Scale(28);
+            _viewShifts.ColumnPanelRowHeight = Scale(32);
+            _btnCloseDay.MinimumSize = new Size(Scale(168), Scale(34));
+            _btnCancel.MinimumSize = new Size(Scale(96), Scale(34));
+            ResizeContent();
+        }
+
+        scrollHost.ClientSizeChanged += (s, e) => ResizeContent();
+        Load += (s, e) => ApplyDpiLayout();
+        DpiChanged += (s, e) =>
+        {
+            ApplyDpiLayout();
+            _viewShifts.BestFitColumns();
+        };
+        ApplyDpiLayout();
     }
 
     private LabelControl CreateMetricCard(string label, string initVal, Color valColor, TableLayoutPanel parent, int col, int row)
@@ -234,16 +284,19 @@ public sealed class EndOfDayCloseDialog : XtraForm
         {
             Text = label,
             Appearance = { Font = new Font("Segoe UI", 7.5F, FontStyle.Regular), ForeColor = Color.FromArgb(100, 116, 139) },
-            Location = new Point(6, 4)
+            Dock = DockStyle.Top,
+            AutoSizeMode = LabelAutoSizeMode.Vertical
         };
         var lblVal = new LabelControl
         {
             Text = initVal,
             Appearance = { Font = new Font("Segoe UI", 9.5F, FontStyle.Bold), ForeColor = valColor },
-            Location = new Point(6, 20)
+            Dock = DockStyle.Top,
+            AutoSizeMode = LabelAutoSizeMode.Vertical
         };
-        panel.Controls.Add(lblTitle);
+        lblTitle.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
         panel.Controls.Add(lblVal);
+        panel.Controls.Add(lblTitle);
         parent.Controls.Add(panel, col, row);
         return lblVal;
     }
@@ -253,6 +306,7 @@ public sealed class EndOfDayCloseDialog : XtraForm
         try
         {
             _summary = await _mediator.Send(new GetBusinessDaySummaryQuery(_branchId, _businessDate));
+            if (IsDisposed || Disposing) return;
             if (_summary == null)
             {
                 _lblBanner.Text = "Failed to load business day summary.";
@@ -300,6 +354,8 @@ public sealed class EndOfDayCloseDialog : XtraForm
                 if (_viewShifts.Columns["CustomerAccountCreditRefunds"] != null) _viewShifts.Columns["CustomerAccountCreditRefunds"].DisplayFormat.FormatString = "n2";
             }
 
+            _viewShifts.BestFitColumns();
+
             // Set Banner State & Close button readiness
             if (_summary.IsAlreadyClosed)
             {
@@ -327,6 +383,7 @@ public sealed class EndOfDayCloseDialog : XtraForm
         }
         catch (Exception ex)
         {
+            if (IsDisposed || Disposing) return;
             _bannerPanel.Appearance.BackColor = Color.FromArgb(254, 242, 242);
             _lblBanner.Appearance.ForeColor = Color.FromArgb(220, 38, 38);
             _lblBanner.Text = $"Error loading business day summary: {ex.Message}";

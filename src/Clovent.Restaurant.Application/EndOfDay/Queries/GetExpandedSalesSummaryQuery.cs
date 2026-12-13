@@ -1,3 +1,4 @@
+using Clovent.MasterData.Terminals;
 using Clovent.Restaurant.Application.Security;
 using System;
 using System.Collections.Generic;
@@ -11,6 +12,7 @@ using Clovent.Catalog.Application.Variants.Queries;
 using Clovent.Catalog.Prices;
 using Clovent.MasterData.Warehouses;
 using Clovent.Restaurant.Application.EndOfDay.Dtos;
+using Clovent.Restaurant.Application.Shifts.Services;
 using Clovent.Restaurant.Customers;
 using Clovent.Restaurant.Discounts;
 using Clovent.Restaurant.OrderLines;
@@ -45,7 +47,8 @@ public sealed class GetExpandedSalesSummaryQueryHandler(
     IMediator mediator,
     Clovent.Restaurant.Application.Shifts.Services.IBusinessDateProvider? businessDateProvider = null,
     Clovent.Restaurant.Refunds.IRefundRepository? refundRepository = null,
-    IFinancialCompanyScope? companyScope = null) : IRequestHandler<GetExpandedSalesSummaryQuery, ExpandedSalesSummaryDto>
+    IFinancialCompanyScope? companyScope = null,
+    Clovent.Restaurant.Attendance.IAttendanceSessionRepository? attendance = null) : IRequestHandler<GetExpandedSalesSummaryQuery, ExpandedSalesSummaryDto>
 {
     private const string CashMethodName = "Cash";
     private const string CardFragment = "card";
@@ -65,11 +68,9 @@ public sealed class GetExpandedSalesSummaryQueryHandler(
         bool MatchesRange(Order order)
         {
             if (order.WarehouseId != warehouseId) return false;
-            // Check completed/updated or created date against business range
+            // Attribute an overnight order once, on its settlement business date.
             var orderDate = ToBusinessDate(order.UpdatedAtUtc);
-            var createdDate = ToBusinessDate(order.CreatedAtUtc);
-            return (orderDate >= request.FromDate && orderDate <= request.ToDate) ||
-                   (createdDate >= request.FromDate && createdDate <= request.ToDate);
+            return orderDate >= request.FromDate && orderDate <= request.ToDate;
         }
 
         var completedOrders = allOrders
@@ -576,70 +577,46 @@ public sealed class GetExpandedSalesSummaryQueryHandler(
         }
 
         // Shifts summary in range & cash drawer reconciliation
-        var shiftsInRange = await shiftRepository.SearchShiftsAsync(
+        var shiftsInRange = (await shiftRepository.SearchShiftsAsync(
             fromDateUtc: fromUtc,
             toDateUtc: toUtc,
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken)).Where(s => s.WarehouseId == warehouseId).ToList();
         int shiftCount = shiftsInRange.Count;
         decimal totalShiftVariance = shiftsInRange.Sum(s => s.CashVariance);
 
         var shiftDrawerRows = new List<ShiftDrawerCashSummaryDto>();
-        foreach (var s in shiftsInRange.OrderBy(s => s.ShiftNumber))
+        var drawerQuery = new Clovent.Restaurant.Application.Shifts.Queries.GetShiftSummaryQueryHandler(
+            shiftRepository, paymentRepository, paymentMethodRepository, ledgerRepository, refundRepository);
+        var previous = new Dictionary<TerminalId, ShiftDrawerCashSummaryDto>();
+        foreach (var s in shiftsInRange.OrderBy(s => s.OpenedAtUtc))
         {
-            var shiftPayments = await paymentRepository.GetByShiftIdAsync(s.Id, cancellationToken);
-            decimal shiftCashSales = 0m;
-            foreach (var p in shiftPayments.Where(p => !p.IsVoided))
+            var row = await drawerQuery.Handle(new Clovent.Restaurant.Application.Shifts.Queries.GetShiftSummaryQuery(s.Id.Value), cancellationToken);
+            var session = attendance == null ? null : (await attendance.GetSessionsForUserAsync(
+                s.CashierId, toUtc: s.OpenedAtUtc, cancellationToken: cancellationToken))
+                .FirstOrDefault(a => a.BranchId == s.BranchId && (a.PunchOutAtUtc == null || a.PunchOutAtUtc >= s.OpenedAtUtc));
+            var prior = previous.GetValueOrDefault(s.TerminalId);
+            var previousName = prior?.CashierName;
+            var retained = prior?.Retained;
+            if (prior is null)
             {
-                if (paymentMethods.TryGetValue(p.PaymentMethodId, out var pm) &&
-                    string.Equals(pm.Name.Value, "Cash", StringComparison.OrdinalIgnoreCase))
+                var preceding = await shiftRepository.PreviousClosedAsync(s.TerminalId, s.OpenedAtUtc, cancellationToken);
+                if (preceding != null && preceding.WarehouseId == s.WarehouseId && preceding.BranchId == s.BranchId)
                 {
-                    shiftCashSales += p.Amount;
+                    previousName = preceding.CashierName;
+                    var transfer = preceding.CashMovements.SingleOrDefault(m => m.Type == CashMovementType.ClosingHandover);
+                    if (transfer != null) retained = preceding.CountedCash - transfer.Amount;
                 }
             }
-
-            var shiftLedger = await ledgerRepository.GetByShiftIdAsync(s.Id, cancellationToken);
-            decimal shiftCashCollections = shiftLedger
-                .Where(e => e.Credit > 0 && string.Equals(e.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase))
-                .Sum(e => e.Credit);
-
-            decimal shiftCashIn = s.CashMovements.Where(m => m.Type == CashMovementType.CashIn).Sum(m => m.Amount);
-            decimal shiftCashOut = s.CashMovements.Where(m => m.Type == CashMovementType.CashOut).Sum(m => m.Amount);
-
-            decimal shiftCashRefunds = 0m;
-            decimal shiftCreditRefunds = 0m;
-            if (refundRepository != null)
-            {
-                var shiftRefunds = await refundRepository.GetByShiftIdAsync(s.Id, cancellationToken);
-                shiftCashRefunds = shiftRefunds
-                    .Where(r => r.SettlementMethod == Clovent.Restaurant.Refunds.RefundSettlementMethod.CashPayout)
-                    .Sum(r => r.GrandTotalRefunded);
-                shiftCreditRefunds = shiftRefunds
-                    .Where(r => r.SettlementMethod == Clovent.Restaurant.Refunds.RefundSettlementMethod.CustomerAccountCredit)
-                    .Sum(r => r.GrandTotalRefunded);
-            }
-
-            decimal shiftExpected = s.Status == ShiftStatus.Closed
-                ? s.ExpectedCash
-                : (s.StartingCash + shiftCashIn + shiftCashSales + shiftCashCollections - shiftCashRefunds - shiftCashOut);
-
-            decimal? shiftCounted = s.Status == ShiftStatus.Closed ? s.CountedCash : null;
-            decimal? shiftVariance = s.Status == ShiftStatus.Closed ? s.CashVariance : null;
-
-            shiftDrawerRows.Add(new ShiftDrawerCashSummaryDto(
-                s.Id.Value,
-                s.ShiftNumber,
-                s.CashierName,
-                s.StartingCash,
-                shiftCashSales,
-                shiftCashCollections,
-                shiftCashIn,
-                shiftCashOut,
-                shiftExpected,
-                shiftCounted,
-                shiftVariance,
-                s.Status.ToString(),
-                shiftCashRefunds,
-                shiftCreditRefunds));
+            var closed = s.Status == ShiftStatus.Closed;
+            var drawer = new ShiftDrawerCashSummaryDto(s.Id.Value, s.ShiftNumber, s.CashierName, s.StartingCash,
+                row.CashSales, row.CashCollections, row.CashIn, row.CashOut, row.ExpectedCash,
+                closed ? row.CountedCash : null, closed ? row.Variance : null, s.Status.ToString(),
+                row.CashRefunds, row.CustomerAccountCreditRefunds, row.Expenses, row.OwnerWithdrawals,
+                row.Retained, row.CreditSales, row.TotalSales, row.OnlineSales, s.TerminalId.Value, s.BranchId.Value,
+                s.OpenedAtUtc, s.ClosedAtUtc, session?.PunchInAtUtc, session?.PunchOutAtUtc,
+                s.StartingCash - retained, previousName);
+            shiftDrawerRows.Add(drawer);
+            previous[s.TerminalId] = drawer;
         }
 
         // Period Refunds breakdown
@@ -651,6 +628,7 @@ public sealed class GetExpandedSalesSummaryQueryHandler(
         int creditRefundsCount = 0;
         int otherRefundsCount = 0;
 
+        decimal reversedTax = 0;
         if (refundRepository != null)
         {
             var rawRefunds = await refundRepository.GetByDateRangeAsync(fromUtc, toUtc, cancellationToken);
@@ -658,6 +636,7 @@ public sealed class GetExpandedSalesSummaryQueryHandler(
                 .Where(r => r.WarehouseId == warehouseId || r.BranchId.Value == request.WarehouseId)
                 .ToList();
 
+            reversedTax = warehouseRefunds.Sum(r => r.TaxReversedTotal);
             totalRefunds = warehouseRefunds.Sum(r => r.GrandTotalRefunded);
             var cashRefundList = warehouseRefunds.Where(r => r.SettlementMethod == Clovent.Restaurant.Refunds.RefundSettlementMethod.CashPayout).ToList();
             var creditRefundList = warehouseRefunds.Where(r => r.SettlementMethod == Clovent.Restaurant.Refunds.RefundSettlementMethod.CustomerAccountCredit).ToList();
@@ -950,6 +929,6 @@ public sealed class GetExpandedSalesSummaryQueryHandler(
             [.. receivableRows.OrderByDescending(r => r.ClosingReceivable)],
             orderTypeRows,
             itemClassRows,
-            shiftDrawerRows);
+            shiftDrawerRows, reversedTax);
     }
 }

@@ -58,16 +58,16 @@ public sealed class CashMovement : Entity<CashMovementId>
         decimal amount,
         string reason,
         UserId userId,
-        string? notes = null)
+        string? notes = null, CashMovementId? attempt = null)
     {
-        if (amount <= 0)
+        if (amount < 0 || (amount == 0 && type != CashMovementType.ClosingHandover))
             throw new ArgumentOutOfRangeException(nameof(amount), amount, "Cash movement amount must be positive.");
 
         if (string.IsNullOrWhiteSpace(reason))
             throw new ArgumentException("Reason is required for cash movement.", nameof(reason));
 
         return new CashMovement(
-            CashMovementId.New(),
+            attempt ?? CashMovementId.New(),
             shiftId,
             type,
             amount,

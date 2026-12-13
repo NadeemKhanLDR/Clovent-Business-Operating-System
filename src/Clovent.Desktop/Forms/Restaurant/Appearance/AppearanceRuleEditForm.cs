@@ -47,14 +47,14 @@ public sealed partial class AppearanceRuleEditForm : MasterDataEditFormBase
     public AppearanceRuleEditForm() : base("Edit Appearance Rule")
     {
         InitializeComponent();
-        InitializeFontFamilyCombo();
+        InitializePickers();
     }
 
     /// <summary>Builds the dialog, optionally pre-filled from <paramref name="existing"/> (edit) or blank (create).</summary>
     public AppearanceRuleEditForm(string title, AppearanceRule? existing = null) : base(title)
     {
         InitializeComponent();
-        InitializeFontFamilyCombo();
+        InitializePickers();
 
         _ruleId = existing?.RuleId ?? Guid.NewGuid();
 
@@ -89,7 +89,11 @@ public sealed partial class AppearanceRuleEditForm : MasterDataEditFormBase
         _backColorEdit.Enabled = _overrideBackColorCheck.Checked;
     }
 
-    private void ScopeTypeCombo_EditValueChanged(object? sender, EventArgs e) => UpdateScopeKeySuggestions();
+    private void ScopeTypeCombo_EditValueChanged(object? sender, EventArgs e)
+    {
+        if (_scopeTypeCombo.SelectedItem is string)
+            UpdateScopeKeySuggestions();
+    }
 
     private void OverrideFontCheck_CheckedChanged(object? sender, EventArgs e) => UpdateFontFieldsEnabled();
 
@@ -174,8 +178,10 @@ public sealed partial class AppearanceRuleEditForm : MasterDataEditFormBase
 
 
 
-    private void InitializeFontFamilyCombo()
+    private void InitializePickers()
     {
+        _scopeTypeCombo.Properties.Items.AddRange(Enum.GetNames<AppearanceScopeType>());
+
         try
         {
             _fontFamilyCombo.Properties.Items.Clear();

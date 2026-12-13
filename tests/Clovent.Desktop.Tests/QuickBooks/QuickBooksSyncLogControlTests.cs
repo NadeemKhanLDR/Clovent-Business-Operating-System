@@ -52,10 +52,12 @@ public sealed class QuickBooksSyncLogControlTests
         Assert.Equal(DockStyle.Fill, view.LogControl.Dock);
     }
 
-    [Fact]
-    public void QuickBooksSyncLogView_Layout_EnforcesNonOverlappingSections()
+    [Theory]
+    [InlineData(1200)]
+    [InlineData(560)]
+    public void QuickBooksSyncLogView_Layout_EnforcesNonOverlappingSections(int clientWidth)
     {
-        using var form = new Form { Size = new System.Drawing.Size(1200, 700) };
+        using var form = new Form { ClientSize = new System.Drawing.Size(clientWidth, 700) };
         using var view = new QuickBooksSyncLogView(null, null, null, null, null) { Dock = DockStyle.Fill };
         form.Controls.Add(view);
         form.Show();
@@ -66,12 +68,22 @@ public sealed class QuickBooksSyncLogControlTests
         var toolbar = (DevExpress.XtraEditors.PanelControl)typeof(QuickBooksSyncLogControl).GetField("_toolbarPanel", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(control)!;
         var grid = (DevExpress.XtraGrid.GridControl)typeof(QuickBooksSyncLogControl).GetField("_gridControl", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(control)!;
 
-        Assert.True(header.Height >= 50, $"Header height {header.Height} should be at least 50");
-        Assert.True(kpis.Height >= 80, $"KPI cards height {kpis.Height} should be at least 80");
-        Assert.True(toolbar.Height >= 38, $"Toolbar height {toolbar.Height} should be at least 38");
-
         Assert.True(header.Bottom <= kpis.Top, "Header should not overlap with KPI cards");
         Assert.True(kpis.Bottom <= toolbar.Top, "KPI cards should not overlap with Toolbar");
         Assert.True(toolbar.Bottom <= grid.Top, "Toolbar should not overlap with Grid");
+
+        foreach (Control card in kpis.Controls)
+        {
+            Assert.All(card.Controls.Cast<Control>(), label => Assert.True(
+                card.ClientRectangle.Contains(label.Bounds), $"Card clips {label.Text}"));
+        }
+
+        var viewport = Assert.IsType<Panel>(Assert.Single(toolbar.Controls.Cast<Control>()));
+        var actions = Assert.IsType<TableLayoutPanel>(Assert.Single(viewport.Controls.Cast<Control>()));
+        Assert.All(actions.Controls.OfType<DevExpress.XtraEditors.SimpleButton>(), button => Assert.True(
+            button.Width >= button.PreferredSize.Width, $"Toolbar truncates {button.Text}"));
+        Assert.True(viewport.ClientSize.Height >= actions.Height, "Toolbar clips actions vertically");
+        if (actions.Width > viewport.ClientSize.Width)
+            Assert.True(viewport.HorizontalScroll.Visible, "Overflowing actions must be reachable");
     }
 }

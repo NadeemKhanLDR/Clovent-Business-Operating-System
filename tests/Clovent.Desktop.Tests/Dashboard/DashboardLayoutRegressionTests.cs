@@ -35,6 +35,21 @@ namespace Clovent.Desktop.Tests.Dashboard;
 /// </remarks>
 public class DashboardLayoutRegressionTests
 {
+    [Fact]
+    public void Refresh_FollowsAttendanceInStatusBar_WithoutDashboardFooter()
+    {
+        using var view = new DashboardView();
+        Assert.Equal(4, Field<TableLayoutPanel>(view, "tlpMain").RowCount);
+        Assert.Empty(view.Controls.Find("btnRefresh", true));
+
+        using var shell = Activator.CreateInstance<Clovent.Desktop.Forms.Shell.MainForm>();
+        var links = shell.StatusBar.ItemLinks.Cast<DevExpress.XtraBars.BarItemLink>().Select(link => link.Item).ToList();
+        var attendance = links.FindIndex(item => item.Name == "_attendanceStatusItem");
+        Assert.True(attendance >= 0);
+        Assert.Equal("Refresh", links[attendance + 1].Caption);
+        Assert.Single(links, item => item.Name == "_dashboardRefreshItem");
+    }
+
     [Theory]
     [InlineData(1.0f, "100%")]
     [InlineData(1.5f, "150%")]

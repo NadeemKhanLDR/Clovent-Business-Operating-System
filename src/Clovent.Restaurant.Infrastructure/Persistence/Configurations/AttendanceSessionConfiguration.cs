@@ -49,7 +49,7 @@ internal sealed class AttendanceSessionConfiguration : IEntityTypeConfiguration<
             .IsRequired();
         builder.HasIndex(s => s.PunchInAtUtc);
 
-        builder.Property(s => s.PunchOutAtUtc);
+        builder.Property(s => s.PunchOutAtUtc).IsConcurrencyToken();
 
         builder.Property(s => s.Status)
             .HasConversion<string>()

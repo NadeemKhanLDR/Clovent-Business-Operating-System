@@ -48,7 +48,7 @@ public partial class PrinterSettingsForm : XtraUserControl
         }
 
         Load += PrinterSettingsForm_Load;
-        btnRefreshQueues.Click += (s, e) => LoadSystemQueues();
+        btnRefreshQueues.Click += async (s, e) => await LoadSystemQueuesAsync();
         cmbInstalledPrinters.SelectedIndexChanged += CmbInstalledPrinters_SelectedIndexChanged;
         lstProfiles.SelectedIndexChanged += LstProfiles_SelectedIndexChanged;
         btnAddProfile.Click += BtnAddProfile_Click;
@@ -96,18 +96,19 @@ public partial class PrinterSettingsForm : XtraUserControl
 
         ApplyDpiScaling();
         PopulateDropdowns();
-        LoadSystemQueues();
+        await LoadSystemQueuesAsync();
+        if (IsDisposed || Disposing) return;
 
         if (_service != null)
         {
             try
             {
                 _configuration = await _service.GetConfigurationAsync();
-                RefreshProfileList();
+                if (!IsDisposed && !Disposing) RefreshProfileList();
             }
             catch (Exception ex)
             {
-                lblStatus.Text = $"Error loading configuration: {ex.Message}";
+                if (!IsDisposed && !Disposing) lblStatus.Text = $"Error loading configuration: {ex.Message}";
             }
         }
     }
@@ -143,37 +144,36 @@ public partial class PrinterSettingsForm : XtraUserControl
         cmbMerchantTrigger.SelectedIndex = 0;
     }
 
-    private void LoadSystemQueues()
+    private async Task LoadSystemQueuesAsync()
     {
-        cmbInstalledPrinters.Properties.Items.Clear();
-
-        if (_service != null)
+        if (!btnRefreshQueues.Enabled) return;
+        btnRefreshQueues.Enabled = false;
+        try
         {
-            var printers = _service.GetInstalledPrintersAsync().GetAwaiter().GetResult();
+            // Windows spooler enumeration is synchronous underneath the service API.
+            var printers = _service is null
+                ? await Task.Run(() => new WindowsPrinterQueueProvider().GetInstalledPrinters())
+                : await Task.Run(_service.GetInstalledPrintersAsync);
+            if (IsDisposed || Disposing) return;
+
+            cmbInstalledPrinters.Properties.Items.Clear();
             foreach (var p in printers)
             {
-                var label = p.IsDefault ? $"{p.Name} (Default)" : p.Name;
-                cmbInstalledPrinters.Properties.Items.Add(label);
+                cmbInstalledPrinters.Properties.Items.Add(p.IsDefault ? $"{p.Name} (Default)" : p.Name);
             }
-        }
-        else
-        {
-            var provider = new WindowsPrinterQueueProvider();
-            foreach (var p in provider.GetInstalledPrinters())
-            {
-                var label = p.IsDefault ? $"{p.Name} (Default)" : p.Name;
-                cmbInstalledPrinters.Properties.Items.Add(label);
-            }
-        }
 
-        if (cmbInstalledPrinters.Properties.Items.Count > 0)
-        {
-            cmbInstalledPrinters.SelectedIndex = 0;
-            lblStatus.Text = $"Found {cmbInstalledPrinters.Properties.Items.Count} print queues.";
+            if (printers.Count > 0) cmbInstalledPrinters.SelectedIndex = 0;
+            lblStatus.Text = printers.Count > 0
+                ? $"Found {printers.Count} print queues."
+                : "No Windows print queues detected.";
         }
-        else
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            lblStatus.Text = "No Windows print queues detected.";
+            if (!IsDisposed && !Disposing) lblStatus.Text = $"Error loading print queues: {ex.Message}";
+        }
+        finally
+        {
+            if (!IsDisposed && !Disposing) btnRefreshQueues.Enabled = true;
         }
     }
 

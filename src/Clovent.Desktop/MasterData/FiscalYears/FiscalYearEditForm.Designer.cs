@@ -59,6 +59,8 @@ partial class FiscalYearEditForm
         label2.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
         // _startDateEdit
         _startDateEdit.Dock = System.Windows.Forms.DockStyle.Top;
+        _startDateEdit.Properties.Buttons.AddRange(new DevExpress.XtraEditors.Controls.EditorButton[] {
+            new DevExpress.XtraEditors.Controls.EditorButton(DevExpress.XtraEditors.Controls.ButtonPredefines.Combo)});
         _contentPanel.Controls.Add(label3, 0, 2);
         _contentPanel.Controls.Add(_endDateEdit, 1, 2);
         // label3
@@ -69,6 +71,8 @@ partial class FiscalYearEditForm
         label3.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
         // _endDateEdit
         _endDateEdit.Dock = System.Windows.Forms.DockStyle.Top;
+        _endDateEdit.Properties.Buttons.AddRange(new DevExpress.XtraEditors.Controls.EditorButton[] {
+            new DevExpress.XtraEditors.Controls.EditorButton(DevExpress.XtraEditors.Controls.ButtonPredefines.Combo)});
         _contentPanel.ResumeLayout(false);
         _contentPanel.PerformLayout();
         //

@@ -25,11 +25,18 @@ public sealed record OpenShiftCommand(
 /// <summary>Handles <see cref="OpenShiftCommand"/>.</summary>
 public sealed class OpenShiftCommandHandler(
     IShiftRepository shiftRepository,
-    IActivityLogEntryRepository activityLogRepository) : IRequestHandler<OpenShiftCommand, ShiftDto>
+    IActivityLogEntryRepository activityLogRepository, Services.IDrawerAccess? access = null) : IRequestHandler<OpenShiftCommand, ShiftDto>
 {
     /// <inheritdoc/>
     public async Task<ShiftDto> Handle(OpenShiftCommand request, CancellationToken cancellationToken)
     {
+        if (access != null)
+        {
+            if (access.OperatorId != request.CashierId) throw new UnauthorizedAccessException();
+            await access.DemandAsync("open", cancellationToken);
+        }
+        if (request.StartingCash < 0 || request.StartingCash > 9999999999999999.99m || decimal.Round(request.StartingCash, 2) != request.StartingCash)
+            throw new ArgumentException("Enter a non-negative opening amount in whole cents.");
         var terminalId = new TerminalId(request.TerminalId);
         var cashierId = new UserId(request.CashierId);
 
@@ -71,6 +78,6 @@ public sealed class OpenShiftCommandHandler(
             Environment.MachineName);
         await activityLogRepository.AddAsync(activity, cancellationToken);
 
-        return ShiftDto.FromDomain(shift);
+        return ShiftDto.FromDomain(shift) with { ExpectedCash = shift.StartingCash };
     }
 }

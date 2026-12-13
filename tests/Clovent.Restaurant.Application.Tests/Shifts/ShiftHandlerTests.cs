@@ -26,6 +26,143 @@ public class ShiftHandlerTests
     private readonly FakePaymentMethodRepository _paymentMethodRepository = new();
     private readonly FakeActivityLogEntryRepository _activityLogRepository = new();
 
+    [Theory]
+    [InlineData(0, 3000, 3000)]
+    [InlineData(0, 1200, 1200)]
+    [InlineData(500, 0, 500)]
+    [InlineData(0, 0, 0)]
+    public async Task DrawerPunch_ZeroOrFunded_OpensOnceAndReconciles(decimal opening, decimal sale, decimal expected)
+    {
+        var (branch, warehouse, terminal, cashier) = CreateGuids();
+        var attendance = new FakeAttendanceSessionRepository();
+        var handler = new Application.Attendance.Commands.PunchInCommandHandler(attendance, _activityLogRepository, _shiftRepository);
+        var cmd = new Application.Attendance.Commands.PunchInCommand(cashier, "QA", branch, "QA", terminal, null, opening, warehouse);
+        await handler.Handle(cmd, default);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => handler.Handle(cmd, default));
+        var shift = Assert.Single(await _shiftRepository.SearchShiftsAsync());
+        Assert.Equal(opening, shift.StartingCash);
+        Assert.Equal(terminal, shift.TerminalId.Value);
+        Assert.Equal(branch, shift.BranchId.Value);
+        Assert.Equal(cashier, shift.CashierId.Value);
+        if (sale > 0)
+        {
+            var method = PaymentMethod.Create(PaymentMethodName.Create("Cash"));
+            await _paymentMethodRepository.AddAsync(method);
+            await _paymentRepository.AddAsync(Payment.Create(OrderId.New(), method.Id, sale, shift.Id));
+        }
+        var close = new CloseShiftCommandHandler(_shiftRepository, _paymentRepository, _paymentMethodRepository, _activityLogRepository);
+        var result = await close.Handle(new CloseShiftCommand(shift.Id.Value, expected), default);
+        Assert.Equal(expected, result.ExpectedCash);
+        Assert.Equal("BALANCED", result.BalanceStatus);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => close.Handle(new CloseShiftCommand(shift.Id.Value, expected), default));
+        var punchOut = new Application.Attendance.Commands.PunchOutCommandHandler(attendance, _shiftRepository, _activityLogRepository);
+        var finish = new Application.Attendance.Commands.PunchOutCommand(cashier, "QA", terminal);
+        await punchOut.Handle(finish, default);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => punchOut.Handle(finish, default));
+    }
+
+    [Theory]
+    [InlineData(1150, "SHORTAGE")]
+    [InlineData(1200, "BALANCED")]
+    [InlineData(1250, "EXCESS")]
+    public async Task AcceptanceDrawer_TracksEveryStepAndFreezesCount(decimal counted, string status)
+    {
+        var (branch, warehouse, terminal, cashier) = CreateGuids();
+        var opened = await new OpenShiftCommandHandler(_shiftRepository, _activityLogRepository)
+            .Handle(new OpenShiftCommand(branch, warehouse, terminal, cashier, "QA", 500), default);
+        var id = new ShiftId(opened.ShiftId);
+        var ledger = new FakeCustomerLedgerEntryRepository();
+        var refunds = new InMemoryRefundRepository();
+        var order = OrderId.New();
+        async Task Check(decimal balance)
+        {
+            var current = await new GetShiftSummaryQueryHandler(_shiftRepository, _paymentRepository, _paymentMethodRepository, ledger, refunds)
+                .Handle(new GetShiftSummaryQuery(opened.ShiftId), default);
+            Assert.Equal(balance, current.ExpectedCash);
+            Assert.Equal(balance, current.Shift.ExpectedCash);
+        }
+        await Check(500);
+        foreach (var (tender, amount) in new[] { ("Cash", 3000m), ("On Account", 1000m), ("Online", 800m) })
+        {
+            var method = PaymentMethod.Create(PaymentMethodName.Create(tender));
+            await _paymentMethodRepository.AddAsync(method);
+            await _paymentRepository.AddAsync(Payment.Create(order, method.Id, amount, id));
+            await Check(3500);
+        }
+        ledger.Add(CustomerLedgerEntry.Create(CustomerId.New(), "QA", "Old debt", 0, 400, 600, id, "Cash"));
+        await Check(3900);
+        var refund = Clovent.Restaurant.Refunds.Refund.Create(new Clovent.Restaurant.Refunds.RefundNumber("QA-REF-0001"),
+            order, new BranchId(branch), new WarehouseId(warehouse), cashier, "QA", "Return", "QA-1",
+            Clovent.Restaurant.Refunds.RefundSettlementMethod.CashPayout, shiftId: id, terminalId: new TerminalId(terminal));
+        refund.FinalizeFinancials(200m, 0m, 0m, 200m, "{}");
+        await refunds.AddAsync(refund);
+        await Check(3700);
+        var move = new RecordCashMovementCommandHandler(_shiftRepository, _activityLogRepository);
+        var expense = new RecordCashMovementCommand(opened.ShiftId, CashMovementType.OperatingExpense, 500, "Gas", cashier, AttemptId: Guid.NewGuid());
+        Assert.Equal(await move.Handle(expense, default), await move.Handle(expense, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => move.Handle(expense with { Amount = 501 }, default));
+        await Check(3200);
+        await move.Handle(new RecordCashMovementCommand(opened.ShiftId, CashMovementType.OwnerWithdrawal, 2000, "Owner", cashier), default);
+        await Check(1200);
+        var close = new CloseShiftCommandHandler(_shiftRepository, _paymentRepository, _paymentMethodRepository, _activityLogRepository, ledger, null, refunds);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => close.Handle(new CloseShiftCommand(opened.ShiftId, counted, ReviewedExpected: 3200), default));
+        var closed = await close.Handle(new CloseShiftCommand(opened.ShiftId, counted, "QA count", ReviewedExpected: 1200, HandedOver: counted - 500), default);
+        Assert.Equal(4800, closed.TotalSales);
+        Assert.Equal(4600, closed.TotalSales - closed.TotalRefunds);
+        Assert.Equal(1000, closed.CreditSales);
+        Assert.Equal(800, closed.OnlineSales);
+        Assert.Equal(500, closed.Expenses);
+        Assert.Equal(2000, closed.OwnerWithdrawals);
+        Assert.Equal(counted - 1200, closed.Variance);
+        Assert.Equal(status, closed.BalanceStatus);
+        Assert.Equal(500m, closed.Retained);
+        await Check(1200);
+        var incoming = await new OpenShiftCommandHandler(_shiftRepository, _activityLogRepository)
+            .Handle(new OpenShiftCommand(branch, warehouse, terminal, Guid.NewGuid(), "QA evening", closed.Retained.Value), default);
+        Assert.Equal(500m, incoming.ExpectedCash);
+    }
+
+    private sealed class RestrictedCashier(Guid user) : Application.Shifts.Services.IDrawerAccess, IServiceProvider
+    {
+        public Guid OperatorId => user;
+        public object? GetService(Type type) => type == typeof(Application.Shifts.Services.IDrawerAccess) ? this : null;
+        public Task DemandAsync(string action, CancellationToken token) =>
+            action == "close" ? Task.CompletedTask : throw new UnauthorizedAccessException(action);
+    }
+
+    [Fact]
+    public async Task Drawer_AccessDenialsLeaveOpeningAndMovementsIntact()
+    {
+        var (branch, warehouse, terminal, user) = CreateGuids();
+        var access = new RestrictedCashier(user);
+        var opened = await new OpenShiftCommandHandler(_shiftRepository, _activityLogRepository)
+            .Handle(new OpenShiftCommand(branch, warehouse, terminal, user, "QA", 500), default);
+        var post = new RecordCashMovementCommandHandler(_shiftRepository, _activityLogRepository, access);
+        foreach (var type in new[] { CashMovementType.CashIn, CashMovementType.OwnerWithdrawal, CashMovementType.OperatingExpense })
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => post.Handle(
+                new RecordCashMovementCommand(opened.ShiftId, type, 10, "QA", user), default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => new CorrectOpeningHandler(_shiftRepository, _activityLogRepository, access)
+            .Handle(new CorrectOpeningCommand(opened.ShiftId, 500, 300, "QA"), default));
+        var close = new CloseShiftCommandHandler(_shiftRepository, _paymentRepository, _paymentMethodRepository,
+            _activityLogRepository, access: access);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => close.Handle(new CloseShiftCommand(opened.ShiftId, 400, "QA"), default));
+        var shift = Assert.Single(await _shiftRepository.SearchShiftsAsync());
+        Assert.Equal(500m, shift.StartingCash);
+        Assert.Empty(shift.CashMovements);
+        Assert.Equal(ShiftStatus.Open, shift.Status);
+    }
+
+    [Fact]
+    public async Task Drawer_OrdinaryAttendanceDoesNotOpenRegister()
+    {
+        var attendance = new FakeAttendanceSessionRepository();
+        var user = Guid.NewGuid();
+        await new Application.Attendance.Commands.PunchInCommandHandler(attendance, _activityLogRepository, _shiftRepository)
+            .Handle(new Application.Attendance.Commands.PunchInCommand(user, "QA", Guid.NewGuid()), default);
+        Assert.NotNull(await attendance.GetOpenSessionForUserAsync(new UserId(user)));
+        Assert.Empty(await _shiftRepository.SearchShiftsAsync());
+    }
+
     private static (Guid BranchId, Guid WarehouseId, Guid TerminalId, Guid CashierId) CreateGuids() =>
         (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
 
@@ -213,11 +350,13 @@ public class ShiftHandlerTests
         
         await openHandler.Handle(new OpenShiftCommand(branchId, warehouseId, terminalId1, cashierId1, "Cashier 1", 100m), CancellationToken.None);
         
-        var listHandler = new ListShiftsQueryHandler(_shiftRepository);
+        var summaryHandler = new GetShiftSummaryQueryHandler(_shiftRepository, _paymentRepository, _paymentMethodRepository);
+        var listHandler = new ListShiftsQueryHandler(_shiftRepository,
+            new FakeMediator(async request => await summaryHandler.Handle((GetShiftSummaryQuery)request, CancellationToken.None)));
         var t1Shifts = await listHandler.Handle(new ListShiftsQuery(TerminalId: terminalId1), CancellationToken.None);
         var t2Shifts = await listHandler.Handle(new ListShiftsQuery(TerminalId: terminalId2), CancellationToken.None);
 
-        Assert.Single(t1Shifts);
+        Assert.Equal(100m, Assert.Single(t1Shifts).ExpectedCash);
         Assert.Empty(t2Shifts);
     }
 
@@ -274,6 +413,14 @@ public class ShiftHandlerTests
         Assert.Equal(2800m, queryResult.CashCollections);
         Assert.Equal(13875m, queryResult.CashSales);
         Assert.Equal(4000m, queryResult.StartingCash);
+
+        var historyHandler = new ListShiftsQueryHandler(_shiftRepository,
+            new FakeMediator(_ => throw new InvalidOperationException("Closed shifts must use their saved snapshot.")));
+        var history = await historyHandler.Handle(new ListShiftsQuery(), CancellationToken.None);
+        var row = Assert.Single(history);
+        Assert.Equal(21175m, row.ExpectedCash);
+        Assert.Equal(21175m, row.CountedCash);
+        Assert.Equal(0m, row.CashVariance);
     }
 
     [Fact]
@@ -338,6 +485,12 @@ public class ShiftHandlerTests
         Assert.Equal(5973.60m, openShift1Summary.ExpectedCash);
         Assert.Equal(626.40m, openShift1Summary.CashRefunds);
         Assert.Equal(2088.00m, openShift1Summary.CustomerAccountCreditRefunds);
+
+        var historyHandler = new ListShiftsQueryHandler(_shiftRepository,
+            new FakeMediator(async request => await queryHandler.Handle((GetShiftSummaryQuery)request, CancellationToken.None)));
+        var openHistory = await historyHandler.Handle(new ListShiftsQuery(), CancellationToken.None);
+        Assert.Equal(5973.60m, Assert.Single(openHistory).ExpectedCash);
+        Assert.Equal(0m, shift1.ExpectedCash);
 
         var closeHandler = new CloseShiftCommandHandler(_shiftRepository, _paymentRepository, _paymentMethodRepository, _activityLogRepository, null, null, refundRepo);
         var closedShift1Summary = await closeHandler.Handle(new CloseShiftCommand(shift1Dto.ShiftId, 5973.60m), CancellationToken.None);
