@@ -175,6 +175,22 @@ public sealed partial class RestaurantPosForm : XtraForm
     private readonly Dictionary<Guid, decimal> _sellingPricesByVariantId = [];
     private Dictionary<Guid, Image> _tileImagesByProductId = [];
     private int _menuReloadVersion;
+    private MenuStore? BranchMenus => _scope?.ServiceProvider.GetService<MenuStore>();
+    private MenuPlan? _plan;
+    private readonly System.Windows.Forms.Timer _menuPoll=new(){Interval=5000};
+    private async void CheckMenu(object? sender,EventArgs e)
+    {
+        if(_managedResourcesReleased || !Visible || _continuityCoordinator?.IsContinuityModeActive==true || BranchMenus is not {} store)return;
+        _menuPoll.Stop();
+        try{
+            var snapshot=await Task.Run(()=>store.Read());
+            if(!IsDisposed && snapshot.Stamp!=_plan?.Stamp) {
+                await ReloadMenuItemsAsync();
+                await ReloadQuickOrderTemplatesAsync();
+            }
+        }catch(Exception error){_logger.LogWarning(error,"Menu refresh failed");}
+        finally{if(!_managedResourcesReleased && !IsDisposed)_menuPoll.Start();}
+    }
     private readonly CancellationTokenSource _menuLifetime = new();
     private readonly Dictionary<Guid, string> _productNamesById = [];
     private Dictionary<string, bool> _permissions = [];
@@ -192,7 +208,6 @@ public sealed partial class RestaurantPosForm : XtraForm
     private decimal _balance;
     private List<(Guid PaymentMethodId, string Name)> _paymentMethods = [];
     private Guid? _selectedPaymentMethodId;
-    private bool _methodsLoaded;
     private bool _amountEntryIsPreset = true;
     private bool _isRecordingPayment;
     private string? _pendingPaymentAttemptId;
@@ -1159,6 +1174,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         _sidebarAnimationTimer?.Dispose();
         CancelAndDisposeQuietly(ref _suggestionCts);
         CancelAndDisposeQuietly(ref _universalSearchCts);
+        _menuPoll.Dispose();
         _menuLifetime.Cancel();
         _menuLifetime.Dispose();
         _ = ReleasePosScopeAsync();
@@ -1319,7 +1335,7 @@ public sealed partial class RestaurantPosForm : XtraForm
                     if (!string.IsNullOrWhiteSpace(qaAddItem))
                     {
                         await Task.Delay(600);
-                        var variant = _variantsById.Values.FirstOrDefault(v =>
+                        var variant = _activeVariants.FirstOrDefault(v =>
                             v.Name.Contains(qaAddItem, StringComparison.OrdinalIgnoreCase) ||
                             (_productNamesById.TryGetValue(v.ProductId, out var pName) && pName.Contains(qaAddItem, StringComparison.OrdinalIgnoreCase)));
                         if (variant != null)
@@ -1811,6 +1827,14 @@ public sealed partial class RestaurantPosForm : XtraForm
     // Shared mutation for menu taps and suggestion batches. Caller owns the order lock.
     private async Task<OrderLineDto> AddProductToCurrentOrderCoreAsync(Guid variantId, decimal quantity, decimal? expectedUnitPrice = null)
     {
+        if(_continuityCoordinator?.IsContinuityModeActive==true && (_plan is {SettingsVersion:>0} || _plan is {DayVersion:>0}))
+            throw new InvalidOperationException("Reconnect to validate today's menu.");
+        if(_continuityCoordinator?.IsContinuityModeActive!=true && BranchMenus is {} store && _variantsById.TryGetValue(variantId,out var current)){
+            var fresh=store.Read();
+            if(!fresh.Eligible(current.ProductId,variantId)||fresh.Stamp!=_plan?.Stamp || (_activeShift is {BranchId:var branch} && branch!=Guid.Empty && fresh.Branch!=Guid.Empty && branch!=fresh.Branch))
+                throw new InvalidOperationException("Menu changed. Please refresh and select the item again.");
+            if(fresh.Day.Prices.ContainsKey(variantId))expectedUnitPrice=null;
+        }
         if (_continuityCoordinator?.IsContinuityModeActive == true)
         {
             var cachedVariant = _continuityCoordinator.ActiveCache?.GetSellableVariant(variantId)
@@ -1880,6 +1904,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         var existingLineDb = _currentOrderLines.FirstOrDefault(l =>
             !l.IsVoided &&
             l.ProductVariantId == variantId &&
+            l.UnitPrice==(expectedUnitPrice??_sellingPricesByVariantId.GetValueOrDefault(variantId,l.UnitPrice)) &&
             string.IsNullOrEmpty(l.Notes));
 
         OrderLineDto lineDtoDb;
@@ -1966,8 +1991,8 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
 
         SetActiveShift(null);
-        _currentSession.SignOut();
         Hide();
+        await SignOutOperatorAsync(_scope.ServiceProvider.GetRequiredService<Clovent.Desktop.Login.ILoginService>());
 
         string? selectedModuleKey;
         using (var loginScope = _scope.ServiceProvider.CreateScope())
@@ -2183,7 +2208,11 @@ public sealed partial class RestaurantPosForm : XtraForm
             var categories = await _mediator.Send(new ListProductCategoriesQuery(), cancellationToken);
             if (IsDisposed || Disposing || reloadVersion != _menuReloadVersion) return;
 
+            var plan=BranchMenus?.Read();
+            if(plan!=null && plan.Branch!=Guid.Empty && _activeShift is {BranchId:var branch} && branch!=Guid.Empty && branch!=plan.Branch)
+                throw new InvalidOperationException("Shift and menu branch do not match.");
             var activeVariants = variants
+                .Where(v=>plan?.Eligible(v.ProductId,v.ProductVariantId)!=false)
                 .Where(v => ProductSaleAvailability.CanSell(v.Status, v.ProductStatus, v.IsAvailable))
                 .OrderBy(v => v.SortOrder).ThenBy(v => v.Name).ToList();
             var newestSellingPriceByVariantId = sellingPrices
@@ -2201,6 +2230,8 @@ public sealed partial class RestaurantPosForm : XtraForm
             }
 
             _variantsById.Clear();
+            _plan=plan;
+            if(plan!=null && !_menuPoll.Enabled){_menuPoll.Tick-=CheckMenu;_menuPoll.Tick+=CheckMenu;_menuPoll.Start();}
             foreach (var variant in variants) _variantsById[variant.ProductVariantId] = variant;
             _activeVariants = activeVariants;
             _productNamesById.Clear();
@@ -2208,12 +2239,12 @@ public sealed partial class RestaurantPosForm : XtraForm
             _sellingPricesByVariantId.Clear();
             foreach (var variant in activeVariants)
             {
-                _sellingPricesByVariantId[variant.ProductVariantId] = newestSellingPriceByVariantId.GetValueOrDefault(variant.ProductVariantId, 0m);
+                _sellingPricesByVariantId[variant.ProductVariantId] = plan?.Day.Prices.GetValueOrDefault(variant.ProductVariantId, newestSellingPriceByVariantId.GetValueOrDefault(variant.ProductVariantId,0m)) ?? newestSellingPriceByVariantId.GetValueOrDefault(variant.ProductVariantId, 0m);
             }
 
             var previousPhotos = _tileImagesByProductId;
             _tileImagesByProductId = photos;
-            _loadedCategories = [.. categories.Where(c => c.Status == "Active")];
+            _loadedCategories = [.. categories.Where(c => c.Status == "Active" && activeVariants.Any(v=>v.ProductCategoryId==c.ProductCategoryId))];
             try
             {
                 BuildCategoryButtons();
@@ -2658,7 +2689,7 @@ public sealed partial class RestaurantPosForm : XtraForm
     {
         var searchText = _productSearchEdit.Text?.Trim();
 
-        IEnumerable<ProductVariantDto> filtered = _variantsById.Values.Where(v => v.Status == "Active" && (v.ProductStatus is null || v.ProductStatus == "Active"));
+        IEnumerable<ProductVariantDto> filtered = _activeVariants.Where(v => v.Status == "Active" && (v.ProductStatus is null || v.ProductStatus == "Active"));
 
         if (_selectedCategoryId.HasValue)
         {
@@ -2782,7 +2813,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         if (variants.Count == 0)
         {
             _tilesEmptyLabel.Text = _activeVariants.Count == 0
-                ? "No menu items yet.\nAdd some from the Menu Items screen, then come back here to sell them."
+                ? _plan?.Config.Mode=="Daily" ? "No dishes available for this business date. Open Operations → Today's Menu." : "No menu items yet.\nAdd some from the Menu Items screen, then come back here to sell them."
                 : "No menu items match this category or search.";
             _tilesEmptyLabel.Visible = true;
             _tilesEmptyLabel.BringToFront();
@@ -2824,6 +2855,13 @@ public sealed partial class RestaurantPosForm : XtraForm
             if (control.Height != rowH)
                 control.Height = rowH;
         }
+    }
+
+    private string PortionPrice(ProductVariantDto variant, string productName, decimal price)
+    {
+        var label = GetVariantPosLabel(variant, productName);
+        var amount = CurrencyDisplay.FormatPlain(price);
+        return label is "Half" or "Full" ? $"{label}  {amount}" : amount;
     }
 
     private string GetVariantPosLabel(ProductVariantDto variant, string productName)
@@ -2985,7 +3023,7 @@ public sealed partial class RestaurantPosForm : XtraForm
 
             var priceButton = new DevExpress.XtraEditors.SimpleButton
             {
-                Text = isAvailable ? CurrencyDisplay.FormatPlain(price) : "SOLD OUT",
+                Text = isAvailable ? PortionPrice(primaryVariant, productName, price) : "SOLD OUT",
                 Dock = DockStyle.Fill,
                 Cursor = isAvailable ? Cursors.Hand : Cursors.Default,
                 Margin = new Padding(8, 2, 8, 2),
@@ -3226,7 +3264,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             
             bool isVariantAvailable = variant.IsAvailable;
             string btnText = productVariants.Count == 1 
-                ? (isVariantAvailable ? CurrencyDisplay.FormatPlain(price) : "SOLD OUT")
+                ? (isVariantAvailable ? PortionPrice(variant, productName, price) : "SOLD OUT")
                 : (isVariantAvailable ? $"{cleanName}\n{CurrencyDisplay.FormatPlain(price)}" : $"{cleanName}\nSOLD OUT");
 
             var btn = new DevExpress.XtraEditors.SimpleButton
@@ -3587,7 +3625,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             }
         }
 
-        using var dialog = new DeliveryDetailsDialog(customerName: prefillName, customerPhone: prefillPhone, mediator: _mediator);
+        using var dialog = new DeliveryDetailsDialog(fee: BranchMenus?.Read().Config.Fee ?? 100m, customerName: prefillName, customerPhone: prefillPhone, mediator: _mediator);
         if (dialog.ShowDialog(this) != DialogResult.OK)
         {
             return;
@@ -4115,7 +4153,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
         catch (NotFoundException)
         {
-            var bySku = _variantsById.Values.FirstOrDefault(v => v.Sku.Equals(value, StringComparison.OrdinalIgnoreCase));
+            var bySku = _activeVariants.FirstOrDefault(v => v.Sku.Equals(value, StringComparison.OrdinalIgnoreCase));
             if (bySku is null)
             {
                 XtraMessageBox.Show(this, $"No product found for '{value}'.", "Not Found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -4821,6 +4859,13 @@ public sealed partial class RestaurantPosForm : XtraForm
     public void BuildOperationsMenu()
     {
         _operationsMenu.Items.Clear();
+        if(_continuityCoordinator?.IsContinuityModeActive!=true && BranchMenus is {} store && store.Read().Manage)
+            _operationsMenu.Items.Add(new ToolStripMenuItem("Today's Menu",null,async (_,_)=>await TryRunAsync(async ()=>{
+                using var dialog=new TodaysMenu(store);
+                dialog.ShowDialog(this);
+                await ReloadMenuItemsAsync();
+                await ReloadQuickOrderTemplatesAsync();
+            },"manage today's menu")));
 
         // 1. Shift Submenu
         _shiftMenuItem = new ToolStripMenuItem("Shift");
@@ -5765,13 +5810,17 @@ public sealed partial class RestaurantPosForm : XtraForm
     private async Task LoadPaymentAsync()
     {
 
-        if (!_methodsLoaded)
+        // Re-read on each payment workflow, including changes from another terminal.
         {
             var methods = await _mediator.Send(new ListPaymentMethodsQuery());
             if (IsDisposed || Disposing) return;
             _paymentMethods = [.. methods.Where(m => m.Status == "Active").Select(m => (m.PaymentMethodId, m.Name))];
+            if (!_paymentMethods.Any(x => x.PaymentMethodId == _selectedPaymentMethodId))
+            {
+                _selectedPaymentMethodId = null;
+                _paymentMethodLookup.EditValue = null;
+            }
             BuildMethodButtons();
-            _methodsLoaded = true;
         }
 
         if (_orderId is not { } orderId)
@@ -7599,6 +7648,13 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private void RebuildQuickOrderButtons()
     {
+        if(_plan!=null){
+            var ids=_activeVariants.Select(v=>v.ProductVariantId).ToHashSet();
+            _quickOrderTemplates=_quickOrderTemplates.Where(t=>t.Items.All(i=>ids.Contains(i.VariantId))).Select(t=>{
+                var lines=t.Items.Select(i=>_plan.Day.Prices.TryGetValue(i.VariantId,out var value)?i with{UnitPrice=value,TemplateUnitPrice=value}:i).ToArray();
+                return t with{Items=lines,TotalPrice=lines.Sum(i=>i.Total)};
+            }).ToList();
+        }
         if (_quickOrdersFlowPanel is null)
         {
             return;
@@ -7679,6 +7735,30 @@ public sealed partial class RestaurantPosForm : XtraForm
         Guid? newlyCreatedOrderId = null;
         try
         {
+            // Reject a stale deal before creating an order or inserting any of its lines.
+            if (_continuityCoordinator?.IsContinuityModeActive != true && BranchMenus is { } menus)
+            {
+                try
+                {
+                    var menu = menus.Read();
+                    if (menu.Stamp != _plan?.Stamp || template.Items.Any(item =>
+                        !_variantsById.TryGetValue(item.VariantId, out var variant) ||
+                        !menu.Eligible(variant.ProductId, item.VariantId) ||
+                        !ProductSaleAvailability.CanSell(variant.Status, variant.ProductStatus, variant.IsAvailable)))
+                    {
+                        XtraMessageBox.Show(this, "The menu changed or a portion is unavailable. Refresh the menu and select a different deal.",
+                            "Deal unavailable", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Could not verify availability for deal {Deal}", template.Name);
+                    XtraMessageBox.Show(this, "Unable to verify the menu. Try again after refreshing.", "Deal unavailable");
+                    return;
+                }
+            }
+
             if (_currentOrder is null || _currentOrder.Status is not ("Open" or "Held"))
             {
                 var warehouseId = _warehousePicker.SelectedId;
@@ -8080,8 +8160,8 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
 
         var sellableProducts = results.Products.Where(result =>
-            _variantsById.TryGetValue(result.VariantId, out var variant)
-            && ProductSaleAvailability.CanSell(variant.Status, variant.ProductStatus, variant.IsAvailable)).ToList();
+            _activeVariants.Any(a=>a.ProductVariantId==result.VariantId) && _variantsById.TryGetValue(result.VariantId, out var variant)
+            && ProductSaleAvailability.CanSell(variant.Status, variant.ProductStatus, variant.IsAvailable)).Select(x=>x with {UnitPrice=_sellingPricesByVariantId.GetValueOrDefault(x.VariantId,x.UnitPrice)}).ToList();
         if (!_searchDropdown.SetResults(results with { Products = sellableProducts }))
         {
             _searchDropdown.Hide();
@@ -8387,6 +8467,9 @@ public sealed partial class RestaurantPosForm : XtraForm
             _logger?.LogError(ex, "Failed to apply smart feature permissions.");
         }
     }
+
+    internal static Task SignOutOperatorAsync(Clovent.Desktop.Login.ILoginService loginService)
+        => loginService.SignOutAsync();
 }
 
 

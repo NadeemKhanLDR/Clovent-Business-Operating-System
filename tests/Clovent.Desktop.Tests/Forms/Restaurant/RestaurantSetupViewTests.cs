@@ -22,6 +22,7 @@ using Xunit;
 
 namespace Clovent.Desktop.Tests.Forms.Restaurant;
 
+[Collection("Workstation state overrides")]
 public class RestaurantSetupViewTests : IDisposable
 {
     private readonly string _testDir;

@@ -67,6 +67,16 @@ public sealed partial class RestaurantSetupView : XtraUserControl
         }
 
         _scope = scopeFactory.CreateScope();
+        if(_scope.ServiceProvider.GetService<MenuStore>() is {} store && store.Read().Manage){
+            var menu=new DevExpress.XtraEditors.SimpleButton{Text="Menu Availability Mode",AutoSize=true,MinimumSize=new Size(0,DesktopDpi.Scale(38,this))};
+            _actionsPanel.ColumnCount=3;
+            _actionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            _actionsPanel.Controls.Add(menu,2,0);
+            menu.Click+=(_,_)=>{
+                try{using var screen=new TodaysMenu(store);screen.Settings();}
+                catch(Exception ex){XtraMessageBox.Show(this,ex.Message,"Restaurant menu");}
+            };
+        }
         _mediator = new SerializedMediator(_scope.ServiceProvider.GetRequiredService<IMediator>(), _gate);
         _featurePolicy = new SerializedFeatureAuthorizationPolicy(_scope.ServiceProvider.GetRequiredService<IFeatureAuthorizationPolicy>(), _gate);
         _currentSession = currentSession;
@@ -242,7 +252,7 @@ public sealed partial class RestaurantSetupView : XtraUserControl
         {
             var paymentMethods = await _mediator.Send(new ListPaymentMethodsQuery());
             _defaultPaymentMethodCombo.Properties.Items.Clear();
-            foreach (var pm in paymentMethods)
+            foreach (var pm in paymentMethods.Where(x => x.Status == "Active"))
             {
                 _defaultPaymentMethodCombo.Properties.Items.Add(pm.Name);
             }
@@ -250,7 +260,7 @@ public sealed partial class RestaurantSetupView : XtraUserControl
         catch
         {
             _defaultPaymentMethodCombo.Properties.Items.Clear();
-            _defaultPaymentMethodCombo.Properties.Items.AddRange(new[] { "Cash", "Card", "Mobile Wallet", "Bank Transfer" });
+            // Do not offer guessed tenders when the current list cannot be loaded.
         }
 
         var defaultMethod = PosSettingsStore.LoadDefaultPaymentMethod();
@@ -350,9 +360,8 @@ public sealed partial class RestaurantSetupView : XtraUserControl
             bool hideActiveOrders = _activeOrdersRadioGroup.EditValue is bool b && b;
             PosSettingsStore.SaveActiveOrdersCollapsed(hideActiveOrders);
 
-            string defaultMethod = _defaultPaymentMethodCombo.SelectedItem is string dm && !string.IsNullOrWhiteSpace(dm)
-                ? dm
-                : "Cash";
+            var defaultMethod = _defaultPaymentMethodCombo.SelectedItem is string dm && !string.IsNullOrWhiteSpace(dm)
+                ? dm : PosSettingsStore.LoadDefaultPaymentMethod();
             PosSettingsStore.SaveDefaultPaymentMethod(defaultMethod);
 
             string defaultOrderMode = _defaultOrderModeRadioGroup.EditValue is string dom && !string.IsNullOrWhiteSpace(dom)

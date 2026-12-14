@@ -77,7 +77,9 @@ public static class ReceiptFormatter
         {
             sb.AppendLine($"Net Taxable Sales: {CurrencyDisplay.Format(totals.TaxableBaseTotal)}");
         }
-        AppendIfNonZero(sb, "Service Charge", totals.ServiceChargeTotal);
+        var delivery=Math.Min(order.DeliveryFee,totals.ServiceChargeTotal);
+        AppendIfNonZero(sb, "Delivery Fee", delivery);
+        AppendIfNonZero(sb, "Service Charge", totals.ServiceChargeTotal-delivery);
         if (totals.ExclusiveTaxTotal > 0m)
         {
             sb.AppendLine($"Exclusive Tax: {CurrencyDisplay.Format(totals.ExclusiveTaxTotal)}");
@@ -155,7 +157,8 @@ public static class ReceiptFormatter
         {
             sb.AppendLine($"Net Taxable Sales: {CurrencyDisplay.Format(snapshot.TotalTaxableBase)}");
         }
-        AppendIfNonZero(sb, "Service Charge", snapshot.ServiceChargeTotal);
+        AppendIfNonZero(sb, "Delivery Fee", snapshot.DeliveryFee);
+        AppendIfNonZero(sb, "Service Charge", snapshot.ServiceChargeTotal-snapshot.DeliveryFee);
         if (snapshot.TotalExclusiveTax > 0m)
         {
             sb.AppendLine($"Exclusive Tax: {CurrencyDisplay.Format(snapshot.TotalExclusiveTax)}");

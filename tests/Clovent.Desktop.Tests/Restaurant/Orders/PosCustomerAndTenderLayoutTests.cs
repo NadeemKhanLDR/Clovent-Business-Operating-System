@@ -16,6 +16,7 @@ using Xunit;
 
 namespace Clovent.Desktop.Tests.Restaurant.Orders;
 
+[Collection("Workstation state overrides")]
 public sealed class PosCustomerAndTenderLayoutTests
 {
     [Theory]
@@ -65,6 +66,7 @@ public sealed class PosCustomerAndTenderLayoutTests
         VerifyMenuCards(form, BindingFlags.Instance | BindingFlags.NonPublic);
         VerifyScaledOrderActionsAndSelection(form);
         VerifyOrderHeaders(form);
+        VerifyRestoredHeader(form);
     }
 
     private static void VerifyDesignerLayout(int width)
@@ -219,6 +221,30 @@ public sealed class PosCustomerAndTenderLayoutTests
                 VerifyOrderActionRow(form, rows);
                 Assert.Equal(DesktopDpi.Scale(40, dpi), actions.Parent!.Height);
                 Assert.All(buttons, button => Assert.Equal(expectedEnabled, button.Enabled));
+            }
+        }
+    }
+
+    private static void VerifyRestoredHeader(RestaurantPosForm form)
+    {
+        var toolbar = Assert.IsType<TableLayoutPanel>(Assert.Single(form.Controls.Find("_headerTable", true)));
+        var actions = Assert.IsType<TableLayoutPanel>(Assert.Single(toolbar.Controls.Find("_headerActions", false)));
+        var scale = typeof(RestaurantPosForm).GetMethod("ScaleLayoutMetrics", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        form.MinimumSize = Size.Empty;
+        foreach (int dpi in new[] { 96, 120, 144, 240 })
+        {
+            scale.Invoke(form, [dpi]);
+            foreach (int width in new[] { 1536, 1050, 1536, 1050 })
+            {
+                form.ClientSize = new Size(DesktopDpi.Scale(width, dpi), DesktopDpi.Scale(705, dpi));
+                form.PerformLayout();
+                System.Windows.Forms.Application.DoEvents();
+                if (width == 1050) Assert.Equal(1, toolbar.GetRow(actions));
+                Assert.True(toolbar.ClientRectangle.Contains(actions.Bounds), $"{dpi} {width} {toolbar.ClientRectangle} {actions.Bounds} {toolbar.Parent!.Bounds} {((TableLayoutPanel)toolbar.Parent.Parent!).RowStyles[0].Height}");
+                foreach (Control action in actions.Controls)
+                {
+                    Assert.True(action.Width > 0 && action.Height > 0 && actions.ClientRectangle.Contains(action.Bounds), $"{dpi} {width} {action.Name} {actions.ClientRectangle} {action.Bounds}");
+                }
             }
         }
     }

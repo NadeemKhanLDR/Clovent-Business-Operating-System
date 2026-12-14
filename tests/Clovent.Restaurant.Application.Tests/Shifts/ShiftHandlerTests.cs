@@ -115,6 +115,7 @@ public class ShiftHandlerTests
         Assert.Equal(2000, closed.OwnerWithdrawals);
         Assert.Equal(counted - 1200, closed.Variance);
         Assert.Equal(status, closed.BalanceStatus);
+        Assert.True(closed.Retained.HasValue);
         Assert.Equal(500m, closed.Retained);
         await Check(1200);
         var incoming = await new OpenShiftCommandHandler(_shiftRepository, _activityLogRepository)

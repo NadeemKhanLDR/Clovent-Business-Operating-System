@@ -380,6 +380,11 @@ public sealed class ProcessRefundCommandHandler : IRequestHandler<ProcessRefundC
             variantMap.TryGetValue(line.ProductVariantId.Value, out var variantDto);
             var sku = variantDto?.Sku ?? string.Empty;
             var itemName = variantDto?.Name ?? line.Notes ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(variantDto?.ProductName) &&
+                !itemName.StartsWith(variantDto.ProductName, StringComparison.OrdinalIgnoreCase))
+            {
+                itemName = $"{variantDto.ProductName} - {itemName}";
+            }
 
             var refundLine = RefundLine.Create(
                 refund.Id,

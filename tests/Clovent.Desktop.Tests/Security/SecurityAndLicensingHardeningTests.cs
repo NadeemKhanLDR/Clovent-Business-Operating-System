@@ -16,6 +16,7 @@ namespace Clovent.Desktop.Tests.Security;
 /// Comprehensive verification suite for Production Security, Licensing,
 /// and Release Hardening per Requirements 21 (Tests A through N).
 /// </summary>
+[Collection("Workstation state overrides")]
 public sealed class SecurityAndLicensingHardeningTests : IDisposable
 {
     private readonly string _testDir;

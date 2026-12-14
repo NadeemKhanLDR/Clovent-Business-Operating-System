@@ -12,7 +12,7 @@ public sealed record SavePaymentMethodCommand(PaymentMethodDto? Original, string
 /// <summary>Authorizes and applies an inline create or edit.</summary>
 public sealed class SavePaymentMethodCommandHandler(
     IPaymentMethodRepository repository,
-    IPaymentMethodManagementAccess access) : IRequestHandler<SavePaymentMethodCommand, PaymentMethodDto>
+    IPaymentMethodManagementAccess access, IMethodAdministration? administration = null) : IRequestHandler<SavePaymentMethodCommand, PaymentMethodDto>
 {
     /// <inheritdoc/>
     public async Task<PaymentMethodDto> Handle(SavePaymentMethodCommand request, CancellationToken cancellationToken)
@@ -21,6 +21,13 @@ public sealed class SavePaymentMethodCommandHandler(
         await access.DemandAsync(original is null ? "create" : "edit", cancellationToken);
 
         var name = PaymentMethodName.Create(request.Name);
+        if (administration != null)
+        {
+            var before = original == null ? null : new MethodRow(original.PaymentMethodId, original.Name,
+                original.Status == "Active", original.CreatedAtUtc, 0, false);
+            var result = await administration.Execute(new(Change: new(before, name.Value, request.Active)), cancellationToken);
+            return result.Saved ?? throw new InvalidOperationException("Unable to save the payment method.");
+        }
         var all = await repository.GetAllAsync(cancellationToken);
         if (all.Any(method => method.Id.Value != original?.PaymentMethodId &&
             string.Equals(method.Name.Value, name.Value, StringComparison.OrdinalIgnoreCase)))

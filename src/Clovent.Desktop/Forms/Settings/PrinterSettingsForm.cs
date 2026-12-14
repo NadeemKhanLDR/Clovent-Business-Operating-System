@@ -47,6 +47,7 @@ public partial class PrinterSettingsForm : XtraUserControl
             return;
         }
 
+        BuildPrinterLayout();
         Load += PrinterSettingsForm_Load;
         btnRefreshQueues.Click += async (s, e) => await LoadSystemQueuesAsync();
         cmbInstalledPrinters.SelectedIndexChanged += CmbInstalledPrinters_SelectedIndexChanged;
@@ -94,7 +95,6 @@ public partial class PrinterSettingsForm : XtraUserControl
             return;
         }
 
-        ApplyDpiScaling();
         PopulateDropdowns();
         await LoadSystemQueuesAsync();
         if (IsDisposed || Disposing) return;
@@ -113,14 +113,143 @@ public partial class PrinterSettingsForm : XtraUserControl
         }
     }
 
-    private void ApplyDpiScaling()
+    private void BuildPrinterLayout()
     {
-        Size = new Size(
-            DesktopDpi.Scale(784, this),
-            DesktopDpi.Scale(440, this));
-        MinimumSize = new Size(
-            DesktopDpi.Scale(720, this),
-            DesktopDpi.Scale(380, this));
+        SuspendLayout();
+        int Px(int value) => DesktopDpi.Scale(value, this);
+        int gap = Px(5);
+
+        // Zero denotes a content-sized column. Positive weights share remaining space.
+        TableLayoutPanel Grid(params int[] weights)
+        {
+            var grid = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = weights.Length
+            };
+            foreach (int weight in weights)
+                grid.ColumnStyles.Add(weight == 0 ? new ColumnStyle(SizeType.AutoSize)
+                    : new ColumnStyle(SizeType.Percent, weight));
+            return grid;
+        }
+
+        void Row(TableLayoutPanel grid, params Control[] items)
+        {
+            int row = grid.RowCount++;
+            grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            for (int col = 0; col < items.Length; col++)
+            {
+                var item = items[col];
+                item.Margin = new Padding(gap);
+                if (item is SimpleButton button)
+                {
+                    button.AutoSize = true;
+                    button.MinimumSize = new Size(Px(100), Px(36));
+                    button.Padding = new Padding(Px(10), 0, Px(10), 0);
+                    button.Dock = DockStyle.Fill;
+                }
+                else if (item is LabelControl or CheckEdit)
+                {
+                    if (item is CheckEdit check) check.Properties.AutoWidth = true;
+                    item.Anchor = AnchorStyles.Left;
+                }
+                else
+                {
+                    item.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+                    item.MinimumSize = new Size(Px(item is SpinEdit ? 82 : 200), 0);
+                }
+                grid.Controls.Add(item, col, row);
+            }
+        }
+
+        lblTitle.Text = "Printer && Hardware Management";
+        btnAddProfile.Text = "New";
+        var queues = Grid(0, 100, 0);
+        Row(queues, lblInstalled, cmbInstalledPrinters, btnRefreshQueues);
+        var profiles = Grid(50, 50);
+        Row(profiles, btnAddProfile, btnDeleteProfile);
+        Row(profiles, btnSetDefault);
+        profiles.SetColumnSpan(btnSetDefault, 2);
+        profiles.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        lstProfiles.Dock = DockStyle.Fill;
+        lstProfiles.Margin = new Padding(gap);
+        profiles.Controls.Add(lstProfiles, 0, profiles.RowCount++);
+        profiles.SetColumnSpan(lstProfiles, 2);
+
+        var details = Grid(0, 50, 0, 50);
+        Row(details, lblProfileName, txtProfileName, lblQueue, txtQueueName);
+        Row(details, lblRole, cmbRole, lblPaperWidth, cmbPaperWidth);
+        Row(details, lblColumns, spinColumns, chkCutter, chkDrawer);
+        Row(details, chkCustomerCopy, spinCustomerCopies, chkMerchantCopy, spinMerchantCopies);
+        chkCustomerCopy.Properties.Caption = "Customer copies";
+        chkMerchantCopy.Properties.Caption = "Merchant copies";
+        lblCustomerCopies.Visible = lblMerchantCopies.Visible = false;
+        Row(details, lblMerchantTrigger, cmbMerchantTrigger, chkMerchantSignature);
+        details.SetColumnSpan(chkMerchantSignature, 2);
+        var actions = Grid(0, 0, 0);
+        Row(actions, btnSaveProfile, btnPreviewTest, btnTestPrint);
+        actions.AutoSize = true;
+        actions.Anchor = AnchorStyles.Left;
+        actions.Dock = DockStyle.None;
+        details.Controls.Add(actions, 0, details.RowCount++);
+        details.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        details.SetColumnSpan(actions, 4);
+        details.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        details.RowCount++;
+
+        var page = Grid(24, 76);
+        page.Padding = new Padding(Px(12));
+        Row(page, lblTitle);
+        Row(page, lblSubtitle);
+        page.SetColumnSpan(lblTitle, 2);
+        page.SetColumnSpan(lblSubtitle, 2);
+        page.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        page.RowCount = 4;
+        page.Controls.Add(grpInstalled, 0, 2);
+        page.SetColumnSpan(grpInstalled, 2);
+        page.Controls.Add(grpProfiles, 0, 3);
+        page.Controls.Add(grpProfileDetails, 1, 3);
+
+        void Install(GroupControl group, TableLayoutPanel grid)
+        {
+            group.Dock = DockStyle.Fill;
+            group.Margin = new Padding(gap);
+            grid.Padding = new Padding(gap);
+            group.Controls.Add(grid);
+        }
+        Install(grpInstalled, queues);
+        Install(grpProfiles, profiles);
+        Install(grpProfileDetails, details);
+
+        var viewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        viewport.Controls.Add(page);
+        Controls.Add(viewport);
+        viewport.BringToFront();
+        lblStatus.AutoSizeMode = LabelAutoSizeMode.None;
+        lblStatus.Dock = DockStyle.Fill;
+        panelBottom.Padding = new Padding(Px(16), 0, Px(16), 0);
+
+        void MeasurePage()
+        {
+            // Include the active skin's group caption and borders in the scroll extent.
+            int HeightFor(GroupControl group, TableLayoutPanel grid) =>
+                grid.GetPreferredSize(Size.Empty).Height + group.Height - group.DisplayRectangle.Height;
+            int queueHeight = HeightFor(grpInstalled, queues);
+            page.RowStyles[2] = new RowStyle(SizeType.Absolute, queueHeight + 2 * gap);
+            int width = page.Padding.Horizontal + Math.Max(
+                (profiles.PreferredSize.Width + Px(16)) * 100 / 24,
+                (details.PreferredSize.Width + Px(16)) * 100 / 76);
+            width = Math.Max(width, Px(1060));
+            int height = page.Padding.Vertical + lblTitle.Height + lblSubtitle.Height + 8 * gap
+                + queueHeight + HeightFor(grpProfileDetails, details);
+            viewport.AutoScrollMinSize = new Size(width, height);
+            panelBottom.Height = Math.Max(Px(34), lblStatus.Font.Height + 2 * gap);
+        }
+        Load += (_, _) => MeasurePage();
+        FontChanged += (_, _) => MeasurePage();
+        DpiChangedAfterParent += (_, _) => MeasurePage();
+        MeasurePage();
+        ResumeLayout(true);
     }
 
     private void PopulateDropdowns()

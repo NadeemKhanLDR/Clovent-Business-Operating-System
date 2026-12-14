@@ -75,6 +75,8 @@ public sealed class RecordPaymentCommandHandler(
         var paymentMethod = await paymentMethodRepository.GetByIdAsync(paymentMethodId, cancellationToken)
             ?? throw new NotFoundException(nameof(PaymentMethod), request.PaymentMethodId);
 
+        if (paymentMethod.Status != Clovent.Restaurant.Shared.RestaurantStatus.Active)
+            throw new InvalidOperationException("Choose an active payment method.");
         await RequireWithinOutstandingBalanceAsync(orderId, request.Amount, cancellationToken);
 
         ShiftId? shiftId = request.ShiftId.HasValue ? new ShiftId(request.ShiftId.Value) : null;

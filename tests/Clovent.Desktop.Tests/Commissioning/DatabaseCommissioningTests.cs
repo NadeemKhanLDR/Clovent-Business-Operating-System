@@ -258,6 +258,7 @@ public sealed class DatabaseCommissioningTests
             Assert.Equal(1, await ScalarIntAsync(conn, "SELECT COUNT(1) FROM sys.columns WHERE object_id = OBJECT_ID(N'[Catalog].[Products]') AND name = N'ItemType';"));
             Assert.Equal(1, await ScalarIntAsync(conn, "SELECT COUNT(1) FROM sys.columns WHERE object_id = OBJECT_ID(N'[Catalog].[ProductVariants]') AND name = N'IsAvailable';"));
             Assert.Equal(1, await ScalarIntAsync(conn, "SELECT COUNT(1) FROM sys.tables WHERE object_id = OBJECT_ID(N'[Restaurant].[QuickBooksSyncMaps]');"));
+            Assert.Equal(1, await ScalarIntAsync(conn, "SELECT COUNT(1) FROM sys.columns WHERE object_id = OBJECT_ID(N'[Restaurant].[MenuPlans]') AND name = N'Revision' AND TYPE_NAME(system_type_id) = N'timestamp';"));
             Assert.Equal(1, await ScalarIntAsync(conn, "SELECT COUNT(1) FROM sys.indexes WHERE object_id = OBJECT_ID(N'[Restaurant].[QuickBooksSyncMaps]') AND name = N'IX_QuickBooksSyncMaps_EntityType_LocalEntityId';"));
             Assert.Equal(1, await ScalarIntAsync(conn, "SELECT COUNT(1) FROM sys.tables WHERE object_id = OBJECT_ID(N'[Restaurant].[SyncInboxRecords]');"));
             Assert.Equal(1, await ScalarIntAsync(conn, "SELECT COUNT(1) FROM sys.tables WHERE object_id = OBJECT_ID(N'[Restaurant].[SyncConflicts]');"));

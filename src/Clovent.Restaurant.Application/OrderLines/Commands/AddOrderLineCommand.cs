@@ -24,7 +24,7 @@ public sealed class AddOrderLineCommandHandler(
     IOrderRepository orderRepository,
     IOrderLineRepository orderLineRepository,
     IMediator mediator,
-    Clovent.Catalog.Application.TaxProfiles.Services.ITaxProfileResolver? taxProfileResolver = null)
+    Clovent.Catalog.Application.TaxProfiles.Services.ITaxProfileResolver? taxProfileResolver = null, IMenuQuote? menu = null)
     : IRequestHandler<AddOrderLineCommand, OrderLineDto>
 {
     /// <inheritdoc/>
@@ -136,7 +136,7 @@ public sealed class AddOrderLineCommandHandler(
             orderId,
             new Clovent.Catalog.Variants.ProductVariantId(request.ProductVariantId),
             request.Quantity,
-            sellingPrice?.Amount ?? 0m,
+            menu?.Check(variant.ProductId,request.ProductVariantId) ?? sellingPrice?.Amount ?? 0m,
             taxRate,
             taxIsInclusive,
             request.Notes,

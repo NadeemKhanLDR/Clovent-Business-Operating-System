@@ -19,15 +19,8 @@ namespace Clovent.Desktop.Seed;
 /// opts out. Not a substitute for a real user-provisioning feature.
 /// </summary>
 /// <remarks>
-/// If an "admin" user already exists, its credentials are checked against
-/// <see cref="DemoPassword"/> and repaired via the normal
-/// <see cref="UserCredentials.SetPassword"/> path if they no longer match -
-/// e.g. after <see cref="DemoPassword"/> changed, or credentials were
-/// otherwise seeded/overwritten with a different value. This never runs
-/// outside <see cref="DesktopOptions.SeedDevelopmentUser"/>, never touches
-/// any user other than the "admin" demo account, and goes through
-/// <see cref="IPasswordHasher"/> exactly like every other password write -
-/// no authentication bypass, no hardcoded verification shortcut.
+/// A new demo account requires a process-scoped CBOS_DEMO_PASSWORD.
+/// Existing accounts retain their credentials and lockout state.
 /// </remarks>
 public sealed class DevelopmentUserSeedStartupTask(
     IUserRepository userRepository,
@@ -39,7 +32,6 @@ public sealed class DevelopmentUserSeedStartupTask(
     IOptions<DesktopOptions> options) : IStartupTask
 {
     private const string DemoUserName = "admin";
-    private const string DemoPassword = "Admin123!";
 
     /// <inheritdoc/>
     public async Task ExecuteAsync(CancellationToken cancellationToken = default)
@@ -53,9 +45,13 @@ public sealed class DevelopmentUserSeedStartupTask(
             ?? await userRepository.GetByEmailAsync(Email.Create("admin@clovent.local"), cancellationToken);
         if (existing is not null)
         {
-            await RepairCredentialsIfMismatchedAsync(existing, cancellationToken);
+            // Development seeding must never take over an existing administrator.
             return;
         }
+
+        var password = Environment.GetEnvironmentVariable("CBOS_DEMO_PASSWORD");
+        if (string.IsNullOrWhiteSpace(password))
+            throw new InvalidOperationException("Set CBOS_DEMO_PASSWORD for development user seeding or disable SeedDevelopmentUser.");
 
         var user = User.Create(
             Email.Create("admin@clovent.local"),
@@ -68,35 +64,10 @@ public sealed class DevelopmentUserSeedStartupTask(
 
         var now = timeProvider.GetUtcNow();
         var credentials = UserCredentials.Create(user.Id, now);
-        credentials.SetPassword(PasswordHash.Create(passwordHasher.Hash(DemoPassword)), now);
+        credentials.SetPassword(PasswordHash.Create(passwordHasher.Hash(password)), now);
 
         await credentialsRepository.AddAsync(credentials, cancellationToken);
         await authenticationDbContext.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// Resets the demo admin's password hash if it doesn't verify against
-    /// <see cref="DemoPassword"/> - e.g. left over from an earlier seed run
-    /// with a different value. A no-op when the credentials already match,
-    /// so this is safe to run on every startup.
-    /// </summary>
-    private async Task RepairCredentialsIfMismatchedAsync(User user, CancellationToken cancellationToken)
-    {
-        var credentials = await credentialsRepository.GetByUserIdAsync(user.Id, cancellationToken);
-        if (credentials is null)
-        {
-            return;
-        }
-
-        if (credentials.PasswordHash is not null && passwordHasher.Verify(DemoPassword, credentials.PasswordHash.Value))
-        {
-            return;
-        }
-
-        var now = timeProvider.GetUtcNow();
-        credentials.SetPassword(PasswordHash.Create(passwordHasher.Hash(DemoPassword)), now);
-        credentials.ResetFailedAttempts();
-
-        await authenticationDbContext.SaveChangesAsync(cancellationToken);
-    }
 }

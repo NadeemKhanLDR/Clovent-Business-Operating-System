@@ -104,7 +104,21 @@ internal static class Program
                 .WithLogging()
                 .WithPlatform();
 
+#if MENU_QA
+            Clovent.Desktop.Forms.Base.PosSettingsStore.SetTestingOverrides(Path.Combine(AppContext.BaseDirectory, "qa_pos_settings.json"));
+            var qaConfig=Path.Combine(AppContext.BaseDirectory,"MenuTestDatabase.txt");
+            string effectiveConnectionString;
+            if(File.Exists(qaConfig)){
+                var db=File.ReadAllText(qaConfig).Trim();
+                if(!System.Text.RegularExpressions.Regex.IsMatch(db,@"^Clovent_[a-zA-Z0-9]+_MenuQA_[0-9]{8}$"))
+                    throw new InvalidOperationException("Invalid isolated test database name.");
+                effectiveConnectionString=new Microsoft.Data.SqlClient.SqlConnectionStringBuilder{
+                    DataSource="localhost",InitialCatalog=db,IntegratedSecurity=true,TrustServerCertificate=true}.ConnectionString;
+            }
+            else throw new InvalidOperationException("Missing MenuTestDatabase.txt. QA cannot connect to a live database.");
+#else
             var effectiveConnectionString = Clovent.Desktop.Configuration.DatabaseSecretStore.ResolveConnectionString(bootstrapper.Configuration);
+#endif
             bootstrapper.Configuration["ConnectionStrings:Default"] = effectiveConnectionString;
 
             // Validate schema compatibility safely without destructive auto-migrations (Requirement 8)
@@ -273,6 +287,10 @@ internal static class Program
                 bootstrapper.Services, bootstrapper.Configuration);
 
             bootstrapper.Services.AddDesktopHost(bootstrapper.Configuration);
+            bootstrapper.Services.AddScoped(sp=>new MenuStore(effectiveConnectionString,
+                sp.GetRequiredService<Clovent.Desktop.Sessions.ICurrentSession>(),
+                sp.GetRequiredService<Clovent.Restaurant.Application.Shifts.Services.IBusinessDateProvider>()));
+            bootstrapper.Services.AddScoped<Clovent.Restaurant.Application.OrderLines.Commands.IMenuQuote>(sp=>sp.GetRequiredService<MenuStore>());
             bootstrapper.Services.LoadModules(bootstrapper.Configuration, DesktopModuleCatalog.ModuleTypes);
 
             splash.SetDescription("Initializing persistence...");
@@ -281,12 +299,19 @@ internal static class Program
             {
                 host = Task.Run(async () =>
                 {
-                    var h = await bootstrapper.BuildAndInitializeAsync().ConfigureAwait(false);
+                    Microsoft.Extensions.Hosting.IHost h;
+                    await using (await InitializationLock.AcquireAsync(effectiveConnectionString).ConfigureAwait(false))
+                    {
+                        h = await bootstrapper.BuildAndInitializeAsync().ConfigureAwait(false);
+                    }
                     using var initScope = h.Services.CreateScope();
                     var initMediator = initScope.ServiceProvider.GetRequiredService<MediatR.IMediator>();
                     await Clovent.Desktop.Forms.Base.DateTimeDisplayLoader.ConfigureAsync(initMediator, h.Services).ConfigureAwait(false);
                     await Clovent.Desktop.Forms.Base.CurrencyDisplayLoader.ConfigureAsync(initMediator).ConfigureAwait(false);
+#if !MENU_QA
+                    // The menu sandbox must never dispatch copied print or sync jobs.
                     await h.StartAsync().ConfigureAwait(false);
+#endif
                     return h;
                 }).GetAwaiter().GetResult();
             }
@@ -368,52 +393,18 @@ internal static class Program
             var navigationService = host.Services.GetRequiredService<INavigationService>();
             NavigationRegistry.RegisterAllViews(navigationService, host.Services);
 
-            string? selectedModule = null;
-#if DEBUG
-            var currentMachineId = Clovent.Desktop.Licensing.MachineFingerprint.GetCurrentMachineId();
-            var isDevelopmentMachine = string.Equals(currentMachineId, "0712-7CA3-8171-7B34", StringComparison.OrdinalIgnoreCase);
-            var devUser = isDevelopmentMachine ? "admin_acceptance" : "Admin";
-            var devPass = isDevelopmentMachine ? "Password@2026!" : "Admin123!";
-
-            if (args.Any(a => string.Equals(a, "--pos", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "-pos", StringComparison.OrdinalIgnoreCase)))
+            logger.LogInformation("STARTUP: Opening sign-in form...");
+            splash.SetDescription("Loading sign-in...");
+            var loginForm = host.Services.GetRequiredService<LoginForm>();
+            splash.Close();
+            var dialogResult = loginForm.ShowDialog();
+            logger.LogInformation("STARTUP: LoginForm closed with {Result}, SelectedModule={Module}", dialogResult, loginForm.SelectedModuleKey);
+            if (dialogResult != DialogResult.OK || string.IsNullOrWhiteSpace(loginForm.SelectedModuleKey))
             {
-                var loginService = host.Services.GetRequiredService<ILoginService>();
-                var result = loginService.LoginAsync(new LoginRequest(devUser, devPass, null, false)).GetAwaiter().GetResult();
-                if (result.Succeeded)
-                {
-                    selectedModule = "pos";
-                }
+                StopAndDisposeHost(host, logger);
+                return;
             }
-            else if (args.Any(a => string.Equals(a, "--backoffice", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "-backoffice", StringComparison.OrdinalIgnoreCase)))
-            {
-                var loginService = host.Services.GetRequiredService<ILoginService>();
-                var result = loginService.LoginAsync(new LoginRequest(devUser, devPass, null, false)).GetAwaiter().GetResult();
-                if (result.Succeeded)
-                {
-                    selectedModule = "backoffice";
-                }
-            }
-#endif
-
-            if (selectedModule == null)
-            {
-                logger.LogInformation("STARTUP: Opening sign-in form...");
-                splash.SetDescription("Loading sign-in...");
-                var loginForm = host.Services.GetRequiredService<LoginForm>();
-                splash.Close();
-                var dialogResult = loginForm.ShowDialog();
-                logger.LogInformation("STARTUP: LoginForm closed with {Result}, SelectedModule={Module}", dialogResult, loginForm.SelectedModuleKey);
-                if (dialogResult != DialogResult.OK || string.IsNullOrWhiteSpace(loginForm.SelectedModuleKey))
-                {
-                    StopAndDisposeHost(host, logger);
-                    return;
-                }
-                selectedModule = loginForm.SelectedModuleKey;
-            }
-            else
-            {
-                splash.Close();
-            }
+            var selectedModule = loginForm.SelectedModuleKey;
 
             if (selectedModule != null)
             {

@@ -15,6 +15,27 @@ public sealed class RestaurantPersistenceInitializer(RestaurantDbContext dbConte
 
             // 1. Schema DDL: Ensure tables, columns, and indexes exist before compiling and executing DML
             const string schemaSql = """
+            IF OBJECT_ID(N'[Restaurant].[MenuPlans]', N'U') IS NULL
+                AND OBJECT_ID(N'[Identity].[Companies]', N'U') IS NOT NULL
+                AND OBJECT_ID(N'[Identity].[Branches]', N'U') IS NOT NULL
+            BEGIN
+                CREATE TABLE [Restaurant].[MenuPlans] (
+                    [CompanyId] uniqueidentifier NOT NULL,
+                    [BranchId] uniqueidentifier NOT NULL,
+                    [BusinessDate] date NOT NULL,
+                    [Payload] nvarchar(max) NOT NULL,
+                    [CreatedBy] uniqueidentifier NOT NULL,
+                    [CreatedDate] datetimeoffset NOT NULL CONSTRAINT [DF_MenuPlans_CreatedDate] DEFAULT SYSUTCDATETIME(),
+                    [ModifiedBy] uniqueidentifier NOT NULL,
+                    [ModifiedDate] datetimeoffset NOT NULL CONSTRAINT [DF_MenuPlans_ModifiedDate] DEFAULT SYSUTCDATETIME(),
+                    [Revision] rowversion NOT NULL,
+                    CONSTRAINT [PK_MenuPlans] PRIMARY KEY ([CompanyId], [BranchId], [BusinessDate]),
+                    CONSTRAINT [CK_MenuPlans_Payload] CHECK (ISJSON([Payload]) = 1),
+                    CONSTRAINT [FK_MenuPlans_Companies] FOREIGN KEY ([CompanyId]) REFERENCES [Identity].[Companies] ([Id]),
+                    CONSTRAINT [FK_MenuPlans_Branches] FOREIGN KEY ([BranchId]) REFERENCES [Identity].[Branches] ([Id])
+                );
+            END
+
             IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE object_id = OBJECT_ID(N'[Restaurant].[Shifts]'))
             BEGIN
                 CREATE TABLE [Restaurant].[Shifts] (

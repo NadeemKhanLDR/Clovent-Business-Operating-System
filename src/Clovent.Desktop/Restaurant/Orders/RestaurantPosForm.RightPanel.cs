@@ -73,9 +73,10 @@ public sealed partial class RestaurantPosForm
         ScaleLayoutMetrics(DeviceDpi);
     }
 
-    private void LayoutOrderToolbar()
+    private void LayoutOrderToolbar(int? availableWidth = null)
     {
-        if (_logicalLayoutSizes.Count == 0 || _headerTable.ClientSize.Width <= 0)
+        int width = availableWidth ?? _headerTable.ClientSize.Width;
+        if (_logicalLayoutSizes.Count == 0 || width <= 0)
         {
             return;
         }
@@ -98,10 +99,11 @@ public sealed partial class RestaurantPosForm
         int badgeInsets = _orderStatusLabel.Padding.Horizontal + _orderStatusLabel.Margin.Horizontal + 2;
         int designerBadgeWidth = DesktopDpi.Scale((int)_logicalLayoutSizes[_headerTable.ColumnStyles[5]], dpi);
         int desiredBadgeWidth = Math.Max(designerBadgeWidth, caption.Width + badgeInsets);
-        int spaceForSearchAndBadge = _headerTable.ClientSize.Width - prefixWidth - cancelWidth;
+        int spaceForSearchAndBadge = width - prefixWidth - cancelWidth;
         int searchAllowance = DesktopDpi.Scale(112, dpi);
         int actionsWidth = _headerActions.GetPreferredSize(Size.Empty).Width;
-        bool wrapActions = spaceForSearchAndBadge < desiredBadgeWidth + searchAllowance + actionsWidth;
+        bool wrapActions = width <= DesktopDpi.Scale(1100, dpi) ||
+            spaceForSearchAndBadge < desiredBadgeWidth + searchAllowance + actionsWidth;
         int badgeWidth = Math.Max(0, Math.Min(desiredBadgeWidth, spaceForSearchAndBadge -
             (wrapActions ? DesktopDpi.Scale(64, dpi) : searchAllowance + actionsWidth)));
         // The header can briefly report a very small width during resize or DPI changes.
@@ -192,7 +194,10 @@ public sealed partial class RestaurantPosForm
     private void InitializeLayoutBehavior()
     {
         _cancelOrderButton.Click += CancelOrderButton_Click;
-        _headerTable.SizeChanged += (_, _) => LayoutOrderToolbar();
+        // The Operations button already has the full row as its minimum height.
+        _operationsButton.Margin = new Padding(_operationsButton.Margin.Left, 0, _operationsButton.Margin.Right, 0);
+        // Reserve both rows before the parent assigns bounds to its children.
+        tlpMain.Layout += (_, _) => LayoutOrderToolbar(tlpMain.ClientSize.Width);
         _orderStatusLabel.TextChanged += (_, _) => LayoutOrderToolbar();
         _cashierLabel.TextChanged += (_, _) => LayoutOrderToolbar();
 

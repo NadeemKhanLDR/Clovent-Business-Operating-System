@@ -5,6 +5,38 @@ namespace Clovent.Desktop.Tests.Printing;
 
 public class PrinterSettingsFormTests
 {
+    [Theory]
+    [InlineData(784, 436)]
+    [InlineData(1920, 800)]
+    public void PrinterLayout_SeparatesControlsAndFitsButtonCaptions(int width, int height)
+    {
+        using var form = new PrinterSettingsForm { Size = new System.Drawing.Size(width, height) };
+        form.PerformLayout();
+        foreach (var groupName in new[] { "grpInstalled", "grpProfiles", "grpProfileDetails" })
+        {
+            var group = Assert.Single(form.Controls.Find(groupName, true));
+            var table = Assert.Single(group.Controls.OfType<System.Windows.Forms.TableLayoutPanel>());
+            Assert.True(group.DisplayRectangle.Contains(table.Bounds), $"{groupName} overlaps header");
+            foreach (System.Windows.Forms.Control child in table.Controls)
+                Assert.True(table.ClientRectangle.Contains(child.Bounds), $"{groupName} clips {child.Name} {child.Bounds} in {table.Size}");
+        }
+        foreach (var name in new[] { "chkCutter", "chkDrawer", "chkMerchantSignature", "chkCustomerCopy", "chkMerchantCopy",
+            "btnAddProfile", "btnDeleteProfile", "btnSetDefault",
+            "btnRefreshQueues", "btnSaveProfile", "btnPreviewTest", "btnTestPrint",
+            "txtProfileName", "txtQueueName", "cmbInstalledPrinters", "spinCustomerCopies",
+            "spinMerchantCopies", "cmbMerchantTrigger", "spinColumns", "cmbRole", "cmbPaperWidth" })
+        {
+            var control = Assert.Single(form.Controls.Find(name, true));
+            var grid = Assert.IsType<System.Windows.Forms.TableLayoutPanel>(control.Parent);
+            Assert.True(grid.ClientRectangle.Contains(control.Bounds), $"{name} outside {grid.ClientSize}: {control.Bounds}");
+            foreach (System.Windows.Forms.Control sibling in grid.Controls)
+                if (sibling != control && sibling.Visible)
+                    Assert.False(control.Bounds.IntersectsWith(sibling.Bounds), $"{name} overlaps {sibling.Name}");
+            if (control is DevExpress.XtraEditors.SimpleButton)
+                Assert.True(control.Width >= control.PreferredSize.Width, $"{name} clipped");
+        }
+    }
+
     [Fact]
     public void Constructor_Parameterless_InitializesSuccessfullyForDesigner()
     {

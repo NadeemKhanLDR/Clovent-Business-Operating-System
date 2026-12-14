@@ -16,6 +16,17 @@ namespace Clovent.Desktop.Tests.Startup;
 /// </summary>
 public class SeedConfigurationTests
 {
+    [Fact]
+    public async Task DisabledCatalogSeed_DoesNotTouchExistingMenu()
+    {
+        // No repository should be accessed, including for category assignments.
+        var task = new Clovent.Desktop.Seed.DevelopmentCatalogSeedStartupTask(
+            null!, null!, null!, null!, null!, null!, null!, null!,
+            null!, null!, null!, null!, null!, null!, null!, null!,
+            Microsoft.Extensions.Options.Options.Create(BindDesktopOptions(BuildConfiguration("Production"))));
+        await task.ExecuteAsync();
+    }
+
     private static readonly string ConfigDirectory = Path.Combine(
         AppContext.BaseDirectory, "Config");
 
@@ -63,14 +74,14 @@ public class SeedConfigurationTests
     }
 
     [Fact]
-    public void DevelopmentConfiguration_EnablesAllDevelopmentSeeds()
+    public void DevelopmentConfiguration_DoesNotAutomaticallySeedAnExistingDatabase()
     {
         var options = BindDesktopOptions(BuildConfiguration("Development"));
 
-        Assert.True(options.SeedDevelopmentUser);
-        Assert.True(options.SeedDevelopmentMasterData);
-        Assert.True(options.SeedDevelopmentCatalogData);
-        Assert.True(options.SeedDevelopmentRestaurantData);
+        Assert.False(options.SeedDevelopmentUser);
+        Assert.False(options.SeedDevelopmentMasterData);
+        Assert.False(options.SeedDevelopmentCatalogData);
+        Assert.False(options.SeedDevelopmentRestaurantData);
         Assert.Equal("Development", BuildConfiguration("Development")["Platform:EnvironmentName"]);
     }
 }

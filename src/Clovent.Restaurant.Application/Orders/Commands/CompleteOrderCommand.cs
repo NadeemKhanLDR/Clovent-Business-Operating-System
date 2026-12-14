@@ -114,13 +114,18 @@ public sealed class CompleteOrderCommandHandler(
         }
 
         // Freeze receipt snapshot immutably on the order
+        var receiptVariants = (await mediator.Send(
+            new Clovent.Catalog.Application.Variants.Queries.ListProductVariantsQuery(), cancellationToken) ?? [])
+            .ToDictionary(v=>v.ProductVariantId);
         var snapshotItems = lineDtos.Where(l => !l.IsVoided).Select(l =>
         {
             lineSnapMap.TryGetValue(l.Id, out var snap);
+            var portion=receiptVariants.GetValueOrDefault(l.ProductVariantId);
+            var description=string.Join(" - ", new[]{portion?.ProductName,portion?.Name}.Where(x=>!string.IsNullOrWhiteSpace(x)));
             return new ReceiptSnapshotItem(
                 l.ProductVariantId,
-                "",
-                "",
+                portion?.Sku ?? "",
+                description,
                 l.Quantity,
                 l.UnitPrice,
                 l.LineTotal,
@@ -159,7 +164,8 @@ public sealed class CompleteOrderCommandHandler(
             "1.3.0-AwayFromZero-v1",
             totals.TaxableBaseTotal,
             totals.ExclusiveTaxTotal,
-            totals.InclusiveTaxTotal);
+            totals.InclusiveTaxTotal,
+            DeliveryFee: Math.Min(order.DeliveryFee,totals.ServiceChargeTotal));
 
         var snapshotJson = JsonSerializer.Serialize(snapshot);
         order.SetReceiptSnapshot(snapshotJson);

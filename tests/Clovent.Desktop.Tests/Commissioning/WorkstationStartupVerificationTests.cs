@@ -6,9 +6,22 @@ using Xunit;
 
 namespace Clovent.Desktop.Tests.Commissioning;
 
+[CollectionDefinition("Workstation state overrides", DisableParallelization = true)]
+public sealed class WorkstationStateOverrides;
+
+[Collection("Workstation state overrides")]
 public sealed class WorkstationStartupVerificationTests
 {
-    [Fact]
+    private sealed class CommissionedQaWorkstationFactAttribute : FactAttribute
+    {
+        public CommissionedQaWorkstationFactAttribute()
+        {
+            if (Environment.GetEnvironmentVariable("CBOS_VERIFY_COMMISSIONED_QA_WORKSTATION") != "1")
+                Skip = "Requires a dedicated commissioned QA workstation and its authorized license.";
+        }
+    }
+
+    [CommissionedQaWorkstationFact]
     public void Workstation_DatabaseSecretStore_ResolvesCanonicalDatabase()
     {
         var connectionString = DatabaseSecretStore.ResolveConnectionString();
@@ -36,7 +49,7 @@ public sealed class WorkstationStartupVerificationTests
         Assert.Empty(result.UnknownMigrations);
     }
 
-    [Fact]
+    [CommissionedQaWorkstationFact]
     public void Workstation_CommissioningMarker_ExistsAndIsValid()
     {
         var exists = CommissioningStateService.MarkerExists();
@@ -49,7 +62,7 @@ public sealed class WorkstationStartupVerificationTests
         Assert.NotEmpty(marker.IntegritySignature);
     }
 
-    [Fact]
+    [CommissionedQaWorkstationFact]
     public void Workstation_License_IsAuthorized()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), "cbos_wk_lic_" + Guid.NewGuid().ToString("N"));
@@ -69,7 +82,7 @@ public sealed class WorkstationStartupVerificationTests
         }
     }
 
-    [Fact]
+    [CommissionedQaWorkstationFact]
     public void Workstation_CompanyDisplaySettings_AreValid()
     {
         var settings = Clovent.Desktop.Forms.Base.CompanyDisplaySettingsStore.Load();

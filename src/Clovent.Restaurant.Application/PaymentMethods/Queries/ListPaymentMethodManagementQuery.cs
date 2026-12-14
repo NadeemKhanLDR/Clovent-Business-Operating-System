@@ -9,13 +9,22 @@ public sealed record ListPaymentMethodManagementQuery : IRequest<IReadOnlyList<P
 
 /// <summary>Projects payment method management rows.</summary>
 public sealed class ListPaymentMethodManagementQueryHandler(
-    IPaymentMethodRepository methods, IPaymentMethodTransactionReader transactions, IPaymentMethodManagementAccess access)
+    IPaymentMethodRepository methods, IPaymentMethodTransactionReader transactions, IPaymentMethodManagementAccess access,
+    IMethodAdministration? administration = null)
     : IRequestHandler<ListPaymentMethodManagementQuery, IReadOnlyList<PaymentMethodManagementRow>>
 {
     /// <inheritdoc/>
     public async Task<IReadOnlyList<PaymentMethodManagementRow>> Handle(ListPaymentMethodManagementQuery request, CancellationToken cancellationToken)
     {
         await access.DemandAsync("list", cancellationToken);
+        if (administration != null)
+        {
+            var visible = await access.CanAsync("viewtransactions", cancellationToken);
+            var list = await administration.Execute(new(), cancellationToken);
+            return list.Methods!.Select(item => new PaymentMethodManagementRow(
+                new PaymentMethodDto(item.Id, item.Name, item.Active ? "Active" : "Inactive", item.Created),
+                visible ? item.Transactions : null)).ToArray();
+        }
         var counts = await access.CanAsync("viewtransactions", cancellationToken)
             ? await transactions.CountAsync(cancellationToken)
             : null;

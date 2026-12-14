@@ -107,6 +107,16 @@ public sealed partial class MenuItemsForm : BaseForm
         _featurePolicy = new SerializedFeatureAuthorizationPolicy(_scope.ServiceProvider.GetRequiredService<IFeatureAuthorizationPolicy>(), _gate);
         _logger = _scope.ServiceProvider.GetRequiredService<ILogger<MenuItemsForm>>();
         _currentSession = currentSession;
+        if(_scope.ServiceProvider.GetService<MenuStore>() is {} store && store.Read().Manage){
+            var commandFlow=(FlowLayoutPanel)btnNewMenuItem.Parent!; var today=new DevExpress.XtraEditors.SimpleButton{Text="Today's Menu"};
+            CommandPanelLayout.AddCommandButton(commandFlow,today);
+            commandFlow.Controls.SetChildIndex(today,commandFlow.Controls.GetChildIndex(btnNewMenuItem));
+            today.Click+=async (_,_)=>await TryRunAsync(async ()=>{
+                using var dialog=new TodaysMenu(store);
+                dialog.ShowDialog(this);
+                await RefreshGridAsync();
+            }, "manage menu");
+        }
         _changeNotifier = changeNotifier;
 
         InitializeRuntime();
@@ -274,12 +284,12 @@ public sealed partial class MenuItemsForm : BaseForm
         if (items.Count == 0) return;
 
         var confirmMsg = items.Count == 1
-            ? "Activate the selected menu item?"
-            : $"Activate the {items.Count} selected menu items?";
+            ? "Activate all portions of the selected menu item?"
+            : $"Activate all portions of the {items.Count} selected menu items?";
 
         if (XtraMessageBox.Show(this, confirmMsg, "Activate Menu Items", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
         {
-            var variantIds = items.Select(i => i.ProductVariantId).ToList();
+            var variantIds = items.SelectMany(i => i.PortionIds).Distinct().ToList();
             await _mediator.Send(new BulkUpdateProductVariantsStatusCommand(variantIds, Activate: true));
             await RefreshGridAsync(items[0].ProductVariantId);
             _changeNotifier.NotifyChanged();
@@ -298,12 +308,12 @@ public sealed partial class MenuItemsForm : BaseForm
         if (items.Count == 0) return;
 
         var confirmMsg = items.Count == 1
-            ? $"\"{items[0].Name}\" will no longer appear on the POS screen. Continue?"
-            : $"{items.Count} selected menu items will no longer appear on the POS screen. Continue?";
+            ? $"\"{items[0].Name}\" will be hidden from the POS, including all portions. Continue?"
+            : $"{items.Count} selected menu items will be hidden from the POS, including all portions. Continue?";
 
         if (XtraMessageBox.Show(this, confirmMsg, "Deactivate Menu Items", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
         {
-            var variantIds = items.Select(i => i.ProductVariantId).ToList();
+            var variantIds = items.SelectMany(i => i.PortionIds).Distinct().ToList();
             await _mediator.Send(new BulkUpdateProductVariantsStatusCommand(variantIds, Activate: false));
             await RefreshGridAsync(items[0].ProductVariantId);
             _changeNotifier.NotifyChanged();
@@ -321,8 +331,14 @@ public sealed partial class MenuItemsForm : BaseForm
 
         if (items.Count == 0) return;
 
-        var variantIds = items.Select(i => i.ProductVariantId).ToList();
-        await _mediator.Send(new BulkUpdateProductVariantsAvailabilityCommand(variantIds, IsAvailable: true));
+        var variantIds = items.SelectMany(i => i.PortionIds).Distinct().ToList();
+        var service=_scope.ServiceProvider.GetService<MenuStore>();
+        if(service?.Read() is {SettingsVersion:>0} plan){
+            foreach(var item in items){
+                plan.Day.Sold.Remove(item.ProductId);foreach(var x in service.Catalog().Where(x=>x.Item==item.ProductId))plan.Day.Portions.Remove(x.Id);
+            }
+            service.Save(plan);
+        }else await _mediator.Send(new BulkUpdateProductVariantsAvailabilityCommand(variantIds, IsAvailable: true));
         await RefreshGridAsync(items[0].ProductVariantId);
         _changeNotifier.NotifyChanged();
     }, "mark items available");
@@ -338,8 +354,14 @@ public sealed partial class MenuItemsForm : BaseForm
 
         if (items.Count == 0) return;
 
-        var variantIds = items.Select(i => i.ProductVariantId).ToList();
-        await _mediator.Send(new BulkUpdateProductVariantsAvailabilityCommand(variantIds, IsAvailable: false));
+        var variantIds = items.SelectMany(i => i.PortionIds).Distinct().ToList();
+        var service=_scope.ServiceProvider.GetService<MenuStore>();
+        if(service?.Read() is {SettingsVersion:>0} plan){
+            foreach(var item in items){
+                plan.Day.Sold.Add(item.ProductId);
+            }
+            service.Save(plan);
+        }else await _mediator.Send(new BulkUpdateProductVariantsAvailabilityCommand(variantIds, IsAvailable: false));
         await RefreshGridAsync(items[0].ProductVariantId);
         _changeNotifier.NotifyChanged();
     }, "mark items sold out");
@@ -450,12 +472,13 @@ public sealed partial class MenuItemsForm : BaseForm
             .GroupBy(p => p.ProductVariantId)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.EffectiveFromUtc).First());
 
+        var dated=_scope.ServiceProvider.GetService<MenuStore>()?.Read();
         var rows = new List<MenuItemRow>();
         var variantsByProduct = variants.GroupBy(v => v.ProductId);
         foreach (var group in variantsByProduct)
         {
             var productVariants = group.ToList();
-            var sortedVariants = productVariants.OrderBy(v => v.SortOrder).ThenBy(v => v.Name).ToList();
+            var sortedVariants = productVariants.OrderByDescending(v => v.Status == "Active").ThenByDescending(v => v.IsAvailable).ThenBy(v => v.SortOrder).ThenBy(v => v.Name).ToList();
             var primaryVariant = sortedVariants.First();
             var sellingPrice = newestSellingPriceByVariantId.GetValueOrDefault(primaryVariant.ProductVariantId);
             var costPrice = newestCostPriceByVariantId.GetValueOrDefault(primaryVariant.ProductVariantId)?.Amount ?? 0m;
@@ -474,11 +497,14 @@ public sealed partial class MenuItemsForm : BaseForm
                 "Service" => "Service",
                 _ => "Prepared"
             };
-            var availability = primaryVariant.IsAvailable ? "Available" : "Sold Out";
+            var availability = productVariants.Any(x=>x.IsAvailable) ? "Available" : "Sold Out";
+            if(dated?.Day.Sold.Contains(primaryVariant.ProductId)==true)availability="Sold Out";
+            else if(dated?.SettingsVersion>0 && productVariants.All(x=>!dated.Eligible(x.ProductId,x.ProductVariantId)))availability="Off menu";
 
             rows.Add(new MenuItemRow(
                 primaryVariant.ProductId,
                 primaryVariant.ProductVariantId,
+                productVariants.Select(v => v.ProductVariantId).ToArray(),
                 sellingPrice?.ProductPriceId,
                 productName,
                 primaryVariant.ProductCategoryId is { } categoryId ? categoryNamesById.GetValueOrDefault(categoryId, "(none)") : "(none)",
@@ -571,6 +597,9 @@ public sealed partial class MenuItemsForm : BaseForm
                 await LoadCategoryOptionsAsync(),
                 checkBarcodeExists: async (val) => await IsBarcodeInUseAsync(Guid.Empty, val),
                 taxProfileOptions: taxProfileOptions);
+            var service=_scope.ServiceProvider.GetService<MenuStore>();
+            var menu=service?.Read();
+            form.Availability.Visible=menu?.Manage==true;
             if (form.ShowDialog(this) != DialogResult.OK)
             {
                 return null;
@@ -649,6 +678,7 @@ public sealed partial class MenuItemsForm : BaseForm
                 }
             }
 
+            if(menu?.Manage==true && form.Availability.SelectedIndex==1){menu.Config.Daily.Add(productId);service!.Save(menu,true);}
             if (form.PendingImage is not null)
             {
                 MenuItemImageStore.Save(productId, form.PendingImage);
@@ -736,6 +766,10 @@ public sealed partial class MenuItemsForm : BaseForm
             costPrice: costPrice?.Amount ?? row.CostPrice,
             taxProfileOptions: await LoadTaxProfileOptionsAsync(),
             selectedTaxProfileId: row.TaxProfileId);
+        var service=_scope.ServiceProvider.GetService<MenuStore>();
+        var menu=service?.Read();
+        form.Availability.Visible=menu?.Manage==true;
+        form.Availability.SelectedIndex=menu?.Config.Daily.Contains(row.ProductId)==true?1:0;
 
         if (form.ShowDialog(this) != DialogResult.OK)
         {
@@ -885,6 +919,10 @@ public sealed partial class MenuItemsForm : BaseForm
             await _mediator.Send(new DeactivateProductVariantCommand(primaryVar.ProductVariantId));
         }
 
+        if(menu?.Manage==true && menu.Config.Daily.Contains(row.ProductId)!=(form.Availability.SelectedIndex==1)){
+            if(form.Availability.SelectedIndex==1)menu.Config.Daily.Add(row.ProductId);else menu.Config.Daily.Remove(row.ProductId);
+            service!.Save(menu,true);
+        }
         if (form.ImageCleared)
         {
             MenuItemImageStore.Delete(row.ProductId);
@@ -1039,6 +1077,7 @@ public sealed partial class MenuItemsForm : BaseForm
     private sealed record MenuItemRow(
         Guid ProductId,
         Guid ProductVariantId,
+        Guid[] PortionIds,
         Guid? ProductPriceId,
         string Name,
         string CategoryName,
@@ -1052,3 +1091,5 @@ public sealed partial class MenuItemsForm : BaseForm
         int SortOrder,
         Guid? TaxProfileId = null);
 }
+
+

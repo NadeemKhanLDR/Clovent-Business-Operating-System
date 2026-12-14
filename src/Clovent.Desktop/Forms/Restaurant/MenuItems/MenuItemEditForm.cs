@@ -134,6 +134,13 @@ public sealed partial class MenuItemEditForm : MasterDataEditFormBase
         _nameEdit.Text = name ?? string.Empty;
         _priceEdit.Value = sellingPrice;
         _activeEdit.Checked = isActive;
+        if(_activeEdit.Parent is TableLayoutPanel panel){
+            panel.Controls.Remove(_activeEdit);
+            var strip=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true};
+            strip.Controls.Add(_activeEdit);
+            strip.Controls.Add(Availability);
+            panel.Controls.Add(strip,1,7);
+        }
         _pictureEdit.Image = existingImage;
         _noPhotoLabel.Visible = existingImage is null;
 
@@ -272,6 +279,8 @@ public sealed partial class MenuItemEditForm : MasterDataEditFormBase
     };
 
     /// <summary>Whether the item should be sellable.</summary>
+    internal ComboBox Availability {get;}=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=170,Items={"Always Available","Daily Selection"},SelectedIndex=0,Visible=false};
+    /// <summary>Indicates master item activity independent of its daily selection.</summary>
     public bool ItemIsActive => _activeEdit.Checked;
 
     /// <summary>Whether the dialog was closed via "Save &amp; New" - the caller (<c>MenuItemsForm</c>) reopens a fresh dialog for the next item when this is set.</summary>

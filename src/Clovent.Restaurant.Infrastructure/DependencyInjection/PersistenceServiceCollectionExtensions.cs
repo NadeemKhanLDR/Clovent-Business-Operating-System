@@ -63,6 +63,7 @@ public static class PersistenceServiceCollectionExtensions
         services.TryAddScoped<IKitchenTicketRepository, KitchenTicketRepository>();
         services.TryAddScoped<IPaymentRepository, PaymentRepository>();
         services.TryAddScoped<IPaymentMethodRepository, PaymentMethodRepository>();
+        services.TryAddScoped<IMethodAdministration, MethodAdministration>();
         services.TryAddScoped<IPaymentMethodTransactionReader, PaymentMethodTransactionReader>();
         services.TryAddScoped<IDiscountRepository, DiscountRepository>();
         services.TryAddScoped<IServiceChargeRepository, ServiceChargeRepository>();

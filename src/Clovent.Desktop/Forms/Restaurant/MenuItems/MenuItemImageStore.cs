@@ -90,6 +90,7 @@ internal static class MenuItemImageStore
     public static Image? Load(Guid productId)
     {
         var path = GetPath(productId);
+        if (!File.Exists(path)) path=Path.Combine(AppContext.BaseDirectory,"Food",$"{productId:N}.png");
         if (!File.Exists(path))
         {
             return null;

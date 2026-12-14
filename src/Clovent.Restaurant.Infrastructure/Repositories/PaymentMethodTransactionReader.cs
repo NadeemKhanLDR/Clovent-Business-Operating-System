@@ -20,17 +20,20 @@ public sealed class PaymentMethodTransactionReader(RestaurantDbContext db) : IPa
     public async Task<IReadOnlyList<PaymentMethodTransaction>> ReadAsync(
         PaymentMethodId methodId, int skip, int take, CancellationToken cancellationToken)
     {
-        var payments = await db.Payments.AsNoTracking()
+        var page = db.Payments.AsNoTracking()
             .Where(payment => payment.PaymentMethodId == methodId)
             .OrderByDescending(payment => payment.CreatedAtUtc).ThenBy(payment => payment.Id)
-            .Skip(skip).Take(take)
-            .Join(db.Orders.AsNoTracking(), payment => payment.OrderId, order => order.Id,
-                (payment, order) => new { Payment = payment, order.OrderNumber })
-            .OrderByDescending(row => row.Payment.CreatedAtUtc).ThenBy(row => row.Payment.Id)
-            .ToListAsync(cancellationToken);
+            .Skip(skip).Take(take);
+        var payments = await (
+            from payment in page
+            join order in db.Orders.AsNoTracking() on payment.OrderId equals order.Id into orders
+            from order in orders.DefaultIfEmpty()
+            orderby payment.CreatedAtUtc descending, payment.Id
+            select new { Payment = payment, OrderNumber = order == null ? null : order.OrderNumber }
+        ).ToListAsync(cancellationToken);
 
         return payments.Select(row => new PaymentMethodTransaction(
-            row.Payment.Id.Value, row.OrderNumber.Value, row.Payment.Amount, row.Payment.IsVoided,
+            row.Payment.Id.Value, row.OrderNumber?.Value ?? row.Payment.OrderId.Value.ToString(), row.Payment.Amount, row.Payment.IsVoided,
             row.Payment.CreatedAtUtc)).ToArray();
     }
 }

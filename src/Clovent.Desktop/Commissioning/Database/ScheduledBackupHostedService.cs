@@ -16,6 +16,9 @@ public sealed class ScheduledBackupHostedService(
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(15);
 
+    private readonly TaskCompletionSource _initialDelayStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal Task InitialDelayStarted => _initialDelayStarted.Task;
+
     /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -28,7 +31,9 @@ public sealed class ScheduledBackupHostedService(
             pollTimer.Dispose();
         });
 
-        if (!await initialTimer.WaitForNextTickAsync().ConfigureAwait(false) || stoppingToken.IsCancellationRequested)
+        var firstTick = initialTimer.WaitForNextTickAsync();
+        _initialDelayStarted.TrySetResult();
+        if (!await firstTick.ConfigureAwait(false) || stoppingToken.IsCancellationRequested)
             return;
 
         initialTimer.Dispose();

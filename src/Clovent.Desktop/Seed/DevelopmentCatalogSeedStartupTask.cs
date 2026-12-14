@@ -72,11 +72,9 @@ public sealed class DevelopmentCatalogSeedStartupTask(
     /// <inheritdoc/>
     public async Task ExecuteAsync(CancellationToken cancellationToken = default)
     {
-        // Unconditionally enforce target category assignments on application startup
-        await EnsurePakistaniCuisineCategoryAssignmentsAsync(cancellationToken);
-
         if (options.Value.SeedDevelopmentCatalogData)
         {
+            await EnsurePakistaniCuisineCategoryAssignmentsAsync(cancellationToken);
             var existingProducts = await productRepository.GetAllAsync(cancellationToken);
             var organizations = await organizationRepository.GetAllAsync(cancellationToken);
             if (organizations.Count > 0 && organizations.First().CompanyIds.Count > 0)
@@ -132,9 +130,9 @@ public sealed class DevelopmentCatalogSeedStartupTask(
                     }
                 }
             }
-        }
 
-        await SeedPakistaniCuisineDishesAsync(cancellationToken);
+            await SeedPakistaniCuisineDishesAsync(cancellationToken);
+        }
     }
 
     private async Task EnsurePakistaniCuisineCategoryAssignmentsAsync(CancellationToken cancellationToken)

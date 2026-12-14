@@ -18,16 +18,35 @@ using Xunit.Abstractions;
 
 namespace Clovent.Restaurant.Application.Tests.Performance;
 
+[CollectionDefinition(nameof(PosBenchmarkCollection), DisableParallelization = true)]
+public sealed class PosBenchmarkCollection;
+
+[Collection(nameof(PosBenchmarkCollection))]
 public sealed class PosPerformanceBenchmarkTests(ITestOutputHelper output)
 {
+    [Theory]
+    [InlineData(100, 50, 95, 99)]
+    [InlineData(500, 250, 475, 495)]
+    [InlineData(7, 4, 7, 7)]
+    public void PercentilesUseNearestRank(int count, int median, int p95, int p99)
+    {
+        var samples = Enumerable.Range(1, count).Reverse().Select(i => (double)i).ToList();
+        var result = CalculatePercentiles(samples);
+        Assert.Equal((double)median, result.P50);
+        Assert.Equal((double)p95, result.P95);
+        Assert.Equal((double)p99, result.P99);
+        Assert.Equal((double)count, result.Max);
+    }
     private static (double Avg, double P50, double P95, double P99, double Max, double Total) CalculatePercentiles(List<double> latenciesMs)
     {
         latenciesMs.Sort();
         var count = latenciesMs.Count;
         var avg = latenciesMs.Average();
-        var p50 = latenciesMs[(int)(count * 0.50)];
-        var p95 = latenciesMs[Math.Min((int)(count * 0.95), count - 1)];
-        var p99 = latenciesMs[Math.Min((int)(count * 0.99), count - 1)];
+        // Nearest ranks are one-based. Keep the full observed maximum separately.
+        double Percentile(int percent) => latenciesMs[(int)Math.Ceiling(count * percent / 100d) - 1];
+        var p50 = Percentile(50);
+        var p95 = Percentile(95);
+        var p99 = Percentile(99);
         var max = latenciesMs[^1];
         var total = latenciesMs.Sum();
         return (avg, p50, p95, p99, max, total);

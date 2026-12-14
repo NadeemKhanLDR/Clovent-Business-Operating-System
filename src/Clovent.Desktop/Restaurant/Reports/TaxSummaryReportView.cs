@@ -38,12 +38,14 @@ public sealed partial class TaxSummaryReportView : XtraUserControl
         _currentSession = null!;
 
         InitializeComponent();
+        _refreshButton.AutoSize = true;
     }
 
     /// <summary>Builds the view with required dependencies.</summary>
     public TaxSummaryReportView(IServiceScopeFactory scopeFactory, ICurrentSession currentSession)
     {
         InitializeComponent();
+        _refreshButton.AutoSize = true;
 
         if (DesignModeHelper.IsInDesignMode)
         {
@@ -94,6 +96,7 @@ public sealed partial class TaxSummaryReportView : XtraUserControl
         _toDateEdit.Height = controlHeight;
         _refreshButton.Size = new Size(DesktopDpi.Scale(140, this), controlHeight);
         _refreshButton.MinimumSize = new Size(DesktopDpi.Scale(140, this), controlHeight);
+        _refreshButton.AutoSize = true;
     }
 
     private void ConfigurePeriods()

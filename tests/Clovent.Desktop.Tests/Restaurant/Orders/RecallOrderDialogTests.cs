@@ -45,10 +45,10 @@ public sealed class RecallOrderDialogTests
     }
 
     [Fact]
-    public void CancelOrderButton_Click_IsWired_ExactlyOnce_InDesigner()
+    public void CancelOrderButton_Click_IsWired_ExactlyOnce_AcrossAllPartials()
     {
-        var designerSource = File.ReadAllText(
-            Path.Combine(TestRepositoryPaths.Root, "src", "Clovent.Desktop", "Restaurant", "Orders", "RestaurantPosForm.Designer.cs"));
+        var directory = Path.Combine(TestRepositoryPaths.Root, "src", "Clovent.Desktop", "Restaurant", "Orders");
+        var designerSource = string.Join("\n", Directory.EnumerateFiles(directory, "RestaurantPosForm*.cs").Select(File.ReadAllText));
 
         var count = designerSource.Split("_cancelOrderButton.Click += ").Length - 1;
         Assert.Equal(1, count);

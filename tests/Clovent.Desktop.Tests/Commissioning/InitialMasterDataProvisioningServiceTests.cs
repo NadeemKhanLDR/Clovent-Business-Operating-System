@@ -9,6 +9,7 @@ using Xunit;
 
 namespace Clovent.Desktop.Tests.Commissioning;
 
+[Collection("Workstation state overrides")]
 public sealed class InitialMasterDataProvisioningServiceTests : IDisposable
 {
     private readonly SqliteConnection _identityConn;

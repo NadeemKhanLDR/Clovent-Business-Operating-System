@@ -5,6 +5,7 @@ using Xunit;
 
 namespace Clovent.Desktop.Tests.Restaurant.Orders;
 
+[Collection("Workstation state overrides")]
 public class PosSettingsStoreTests : IDisposable
 {
     private readonly string _testDir;

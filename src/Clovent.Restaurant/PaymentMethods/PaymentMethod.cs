@@ -9,7 +9,9 @@ namespace Clovent.Restaurant.PaymentMethods;
 public sealed class PaymentMethod : AggregateRoot<PaymentMethodId>
 {
     /// <summary>Names required by the standard POS and offline reconciliation workflows.</summary>
-    public static IReadOnlyList<string> RequiredCoreNames { get; } = Array.AsReadOnly(new[] { "Cash", "Card", "On Account" });
+    public const string CashName = "Cash", CardName = "Card";
+    /// <summary>Built-in method names required for sales and settlement.</summary>
+    public static IReadOnlyList<string> RequiredCoreNames { get; } = Array.AsReadOnly(new[] { CashName, CardName, "On Account" });
 
     /// <summary>The payment method's display name.</summary>
     public PaymentMethodName Name { get; private set; }

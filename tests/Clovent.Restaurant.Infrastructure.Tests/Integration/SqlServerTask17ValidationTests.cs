@@ -156,11 +156,13 @@ public sealed class SqlServerTask17ValidationTests : IAsyncLifetime
     public async Task PaymentIdempotencyKey_UniqueIndex_EnforcedBySqlServer()
     {
         var orderId = OrderId.New();
-        var methodId = PaymentMethodId.New();
+        var tender = PaymentMethod.Create(PaymentMethodName.Create("Idempotency QA"));
+        var methodId = tender.Id;
         var key = $"idem-{Guid.NewGuid():N}";
 
         await using (var db1 = new RestaurantDbContext(_restaurantOptions))
         {
+            db1.PaymentMethods.Add(tender);
             db1.Payments.Add(Payment.Create(orderId, methodId, 25.00m, idempotencyKey: key));
             await db1.SaveChangesAsync();
         }
@@ -540,6 +542,7 @@ public sealed class SqlServerTask17ValidationTests : IAsyncLifetime
         await using (var setup = new RestaurantDbContext(_restaurantOptions))
         {
             setup.AddRange(shift, customer, credit, order, line);
+            setup.PaymentMethods.Add(PaymentMethod.Create(PaymentMethodName.Create("Cash")));
             await setup.SaveChangesAsync();
         }
 

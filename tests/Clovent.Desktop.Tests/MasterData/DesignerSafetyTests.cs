@@ -67,7 +67,7 @@ public class DesignerSafetyTests
         Assert.DoesNotContain("ReportPeriodCalculator", ledgerContent);
         Assert.DoesNotContain("foreach", ledgerContent);
 
-        var eodDesigner = System.IO.Path.Combine(repoRoot, "src", "Clovent.Desktop", "Restaurant", "EndOfDay", "EndOfDayReportView.Designer.cs");
+        var eodDesigner = System.IO.Path.Combine(repoRoot, "src", "Clovent.Desktop", "Restaurant", "Audit", "EndOfDayReportView.Designer.cs");
         Assert.True(System.IO.File.Exists(eodDesigner));
         var eodContent = System.IO.File.ReadAllText(eodDesigner);
         Assert.DoesNotContain("ReportPeriodCalculator", eodContent);

@@ -58,6 +58,9 @@ public class CompleteOrderCommandHandlerTests
         {
             object? response = request switch
             {
+                Clovent.Catalog.Application.Variants.Queries.ListProductVariantsQuery =>
+                    _stockByVariant.Keys.Select(id=>new Clovent.Catalog.Application.Variants.Dtos.ProductVariantDto(
+                        id,Guid.NewGuid(),"Large","T-01",Guid.NewGuid(),"Active",0,DateTimeOffset.UtcNow,ProductName:"Test dish")).ToArray(),
                 GetWarehouseStockByWarehouseAndVariantQuery q => ResolveStock(q),
                 ListInventoryTransactionsByReferenceQuery q => ResolveLedger(q),
                 IssueStockCommand c => Issue(c),
@@ -190,6 +193,7 @@ public class CompleteOrderCommandHandlerTests
 
         var result = await fixture.CreateHandler().Handle(new CompleteOrderCommand(order.Id.Value), CancellationToken.None);
 
+        Assert.Contains("Test dish - Large",order.ReceiptSnapshotJson);
         Assert.Equal("Completed", result.Status);
     }
 

@@ -288,6 +288,34 @@ public class LoginServiceTests
         Assert.Equal(RefreshSessionStatus.Revoked, refreshSession.Status);
     }
 
+    [Fact]
+    public async Task PosLogout_AfterLoginWithRememberMe_LogsOutPersistedSessionAndInvalidatesRefreshSession()
+    {
+        var fixture = BuildFixture();
+        var (user, _) = CreateActiveUserWithPassword(fixture, "Correct123!");
+
+        var loginResult = await fixture.LoginService.LoginAsync(new LoginRequest("alice", "Correct123!", null, RememberMe: true));
+        Assert.True(loginResult.Succeeded);
+        Assert.True(fixture.CurrentSession.IsAuthenticated);
+
+        var sessionId = Assert.NotNull(fixture.CurrentSession.SessionId);
+        var activeBefore = await fixture.Sessions.GetActiveByUserIdAsync(user.Id);
+        Assert.Single(activeBefore);
+        var refreshSession = Assert.Single(fixture.RefreshSessions.All);
+        Assert.Equal(RefreshSessionStatus.Active, refreshSession.Status);
+
+        await global::Clovent.Desktop.Restaurant.Orders.RestaurantPosForm.SignOutOperatorAsync(fixture.LoginService);
+
+        Assert.False(fixture.CurrentSession.IsAuthenticated);
+        Assert.Null(fixture.CurrentSession.SessionId);
+
+        var persistedSession = await fixture.Sessions.GetByIdAsync(new SessionId(sessionId));
+        Assert.NotNull(persistedSession);
+        Assert.Equal(SessionStatus.LoggedOut, persistedSession!.Status);
+        Assert.Empty(await fixture.Sessions.GetActiveByUserIdAsync(user.Id));
+        Assert.Equal(RefreshSessionStatus.Revoked, refreshSession.Status);
+    }
+
     private static async Task<(User user, UserCredentials credentials)> CreateActiveUserWithPinAsync(
         Fixture fixture, string userName, string pin)
     {

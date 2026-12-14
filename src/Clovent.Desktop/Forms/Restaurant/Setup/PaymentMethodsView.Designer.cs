@@ -15,7 +15,8 @@ partial class PaymentMethodsView
     private readonly GridControl _historyGrid = new();
     private readonly GridView _historyView = new();
     private readonly Panel _historyPanel = new();
-    private readonly SimpleButton _newButton = new() { Text = "New" };
+    private readonly SimpleButton _idsButton = new() { Text="Record IDs", ToolTip="Inspect source record identifiers" };
+    private readonly SimpleButton _newButton = new() { Text = "New", ToolTip = "New Payment Method" };
     private readonly SimpleButton _saveButton = new() { Text = "Save" };
     private readonly SimpleButton _cancelButton = new() { Text = "Cancel" };
     private readonly SimpleButton _refreshButton = new() { Text = "Refresh" };
@@ -48,7 +49,23 @@ partial class PaymentMethodsView
         AddColumn(_methodView, nameof(PaymentMethodRow.TransactionCount), "Transaction Count", 120);
         _historyColumn = AddActionColumn("View Transactions", 130);
         _editColumn = AddActionColumn("Edit", 70);
+        _deleteColumn = AddActionColumn("Delete", 85);
         _methodView.ShowingEditor += MethodShowingEditor;
+        _methodView.DoubleClick += (_,_) =>
+        {
+            if (FocusedRow is { } row && (_methodView.FocusedColumn == _nameColumn || _methodView.FocusedColumn.FieldName == "CreatedAt"))
+                BeginInlineEdit(row, false);
+        };
+        _methodView.RowCellClick += async (_,e) =>
+        {
+            if (e.Column.FieldName == "TransactionCount" && _draft == null && _canViewTransactions && FocusedRow is { } row)
+                await RunAsync(_ => History(Item(row.Id),false), "view payment transactions");
+        };
+        ((RepositoryItemButtonEdit)_deleteColumn.ColumnEdit).ButtonClick += async (_,_) =>
+        {
+            if (FocusedRow is { } row && _draft == null && _canEdit && _canDeactivate && _canViewTransactions)
+                await RunAsync(_ => Delete(Item(row.Id),_methodView.FocusedRowHandle), "delete this payment method");
+        };
 
         ((RepositoryItemButtonEdit)_editColumn.ColumnEdit).ButtonClick += (_, _) =>
         {
@@ -58,7 +75,7 @@ partial class PaymentMethodsView
         ((RepositoryItemButtonEdit)_historyColumn.ColumnEdit).ButtonClick += async (_, _) =>
         {
             if (_draft is null && FocusedRow is { } row)
-                await RunAsync(services => OpenHistoryAsync(services, row.Id, 0), "view payment transactions");
+                await RunAsync(_ => History(Item(row.Id),false), "view payment transactions");
         };
 
         ConfigureGrid(_historyGrid, _historyView);
@@ -71,7 +88,14 @@ partial class PaymentMethodsView
         AddColumn(_historyView, "RecordedAt", "Recorded Date", 160);
         AddColumn(_historyView, "PaymentId", "Payment ID", 250);
 
-        var toolbar = BuildToolbar(_newButton, _saveButton, _cancelButton, _refreshButton);
+        var ids = _idsButton;
+        ids.Click += async (_,_) =>
+        {
+            if (_canViewTransactions && FocusedRow is { } row && _draft == null)
+                await RunAsync(services => OpenHistoryAsync(services,row.Id,0), "view payment identifiers");
+        };
+        _search.TextChanged += (_,_) => _methodView.ApplyFindFilter(_search.Text);
+        var toolbar = BuildToolbar(new LabelControl {Text="Search"}, _search, _newButton, _saveButton, _cancelButton, _refreshButton, ids);
         var historyToolbar = BuildToolbar(_backButton, _previousButton, _nextButton, _pageLabel);
         _historyPanel.Dock = DockStyle.Fill;
         _historyPanel.Visible = false;
@@ -81,6 +105,7 @@ partial class PaymentMethodsView
         Controls.Add(_methodGrid);
         Controls.Add(_historyPanel);
         Controls.Add(toolbar);
+        Controls.Add(_notice);
 
         _newButton.Click += (_, _) => BeginInlineEdit(new PaymentMethodRow(null, null), isNew: true);
         _saveButton.Click += async (_, _) =>
@@ -105,7 +130,7 @@ partial class PaymentMethodsView
         };
         _nextButton.Click += async (_, _) =>
         {
-            if (_historyMethod is { } id && _paymentPage.Count > Clovent.Restaurant.Application.PaymentMethods.Queries.ListPaymentMethodTransactionsQuery.PageSize)
+            if (_historyMethod is { } id && _hasMore)
                 await RunAsync(services => OpenHistoryAsync(services, id, _page + 1), "load more payments");
         };
 
@@ -165,6 +190,7 @@ partial class PaymentMethodsView
         column.UnboundDataType = typeof(string);
         column.OptionsColumn.AllowSort = DefaultBoolean.False;
         column.OptionsFilter.AllowFilter = false;
+        column.OptionsFilter.AllowAutoFilter = false;
         var editor = new RepositoryItemButtonEdit { TextEditStyle = TextEditStyles.HideTextEditor };
         editor.Buttons.Clear();
         editor.Buttons.Add(new EditorButton(ButtonPredefines.Glyph) { Caption = caption });

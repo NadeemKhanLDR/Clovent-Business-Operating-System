@@ -242,6 +242,7 @@ public sealed class DatabaseProvisioningService(ILogger<DatabaseProvisioningServ
 
         try
         {
+            await using var initialization = await InitializationLock.AcquireAsync(connectionString, ct).ConfigureAwait(false);
             // 1. AuthenticationDbContext
             progressCallback?.Invoke("Applying Authentication migrations...", 10);
             logger?.LogInformation("Applying migrations for AuthenticationDbContext...");
@@ -423,5 +424,40 @@ public sealed class DatabaseProvisioningService(ILogger<DatabaseProvisioningServ
         }
 
         return @"BUILTIN\Users";
+    }
+}
+
+/// <summary>Serializes schema and seed work across terminals sharing a SQL database.</summary>
+internal static class InitializationLock
+{
+    internal static async Task<SqlConnection> AcquireAsync(string connectionString, CancellationToken ct = default)
+    {
+        // The session owns the lock. Never return a locked session to the connection pool.
+        var options = new SqlConnectionStringBuilder(connectionString)
+        {
+            Pooling = false, ConnectRetryCount = 0, Enlist = false
+        };
+        var connection = new SqlConnection(options.ConnectionString);
+        try
+        {
+            await connection.OpenAsync(ct).ConfigureAwait(false);
+            await using var command = connection.CreateCommand();
+            command.CommandTimeout = 130;
+            command.CommandText = """
+                DECLARE @result int;
+                EXEC @result = sys.sp_getapplock @Resource=N'Clovent.DatabaseInitialization',
+                    @LockMode='Exclusive', @LockOwner='Session', @LockTimeout=120000;
+                SELECT @result;
+                """;
+            var result = await command.ExecuteScalarAsync(ct).ConfigureAwait(false);
+            if (result is not int code || code < 0)
+                throw new InvalidOperationException($"Could not acquire the database startup lock (SQL result {result}). Retry startup.");
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 }

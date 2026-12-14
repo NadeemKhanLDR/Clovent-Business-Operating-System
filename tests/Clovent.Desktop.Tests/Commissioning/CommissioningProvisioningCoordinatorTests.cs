@@ -6,6 +6,7 @@ using Xunit;
 
 namespace Clovent.Desktop.Tests.Commissioning;
 
+[Collection("Workstation state overrides")]
 public sealed class CommissioningProvisioningCoordinatorTests : IDisposable
 {
     private readonly string _testDir;

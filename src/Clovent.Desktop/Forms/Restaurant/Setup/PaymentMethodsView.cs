@@ -28,8 +28,25 @@ public sealed partial class PaymentMethodsView : XtraUserControl
     private PaymentMethodDto? _original;
     private IReadOnlyList<PaymentMethodTransaction> _paymentPage = [];
     private int _page;
+    private bool _hasMore;
     private Guid? _historyMethod;
     private bool _busy;
+    private List<MethodRow> _methods = [];
+    private readonly Label _notice = new() { Dock=DockStyle.Bottom, AutoSize=true, ForeColor=Color.Firebrick, Padding=new Padding(6) };
+    private readonly TextBox _search = new() { PlaceholderText="Search", Width=200 };
+    private DevExpress.XtraGrid.Columns.GridColumn _deleteColumn = null!;
+    private MethodRow Item(Guid id) => _methods.Single(x => x.Id == id);
+    private async Task<MethodResult> Send(ManageMethods request)
+    {
+        using var scope = _scopeFactory!.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<IMediator>().Send(request);
+    }
+    private async Task Committed(Guid? id)
+    {
+        using var scope = _scopeFactory!.CreateScope();
+        await LoadRowsAsync(scope.ServiceProvider.GetRequiredService<IMediator>(), id);
+    }
+
     private bool _canCreate;
     private bool _canEdit;
     private bool _canActivate;
@@ -56,6 +73,36 @@ public sealed partial class PaymentMethodsView : XtraUserControl
 
         AppearanceManager.Apply(this, "Restaurant", nameof(PaymentMethodsView));
         await RunAsync(ReloadAsync, "load payment methods");
+        if (IsDisposed) return;
+        SizeColumns(_methodView);
+        SizeColumns(_historyView);
+        _methodGrid.Resize += (_,_) => FillNameColumn();
+        FillNameColumn();
+    }
+
+    private static void SizeColumns(GridView view)
+    {
+        var font = view.Appearance.Row.Font;
+        foreach (DevExpress.XtraGrid.Columns.GridColumn col in view.Columns)
+        {
+            var example = col.FieldName switch
+            {
+                "CreatedAt" or "RecordedAt" => BusinessDateTimeFormatter.Format(DateTimeOffset.UtcNow),
+                "PaymentId" => Guid.Empty.ToString(),
+                _ => col.Caption
+            };
+            var width = Math.Max(TextRenderer.MeasureText(col.Caption,font).Width, TextRenderer.MeasureText(example,font).Width);
+            col.MinWidth = Math.Max(col.MinWidth, width + font.Height);
+            col.Width = col.MinWidth;
+        }
+    }
+
+    private void FillNameColumn()
+    {
+        var reserved = _methodView.VisibleColumns.Cast<DevExpress.XtraGrid.Columns.GridColumn>()
+            .Where(c => c != _nameColumn).Sum(c => c.Width);
+        _nameColumn.Width = Math.Max(_nameColumn.MinWidth,
+            _methodGrid.ClientSize.Width - reserved - _methodView.IndicatorWidth - SystemInformation.VerticalScrollBarWidth - 8);
     }
 
     private async Task RunAsync(Func<IServiceProvider, Task> operation, string description)
@@ -94,6 +141,10 @@ public sealed partial class PaymentMethodsView : XtraUserControl
     private async Task LoadRowsAsync(IMediator mediator, Guid? selection)
     {
         var results = await mediator.Send(new ListPaymentMethodManagementQuery());
+        _methods = results.Select(x => new MethodRow(x.Method.PaymentMethodId, x.Method.Name,
+            x.Method.Status == "Active", x.Method.CreatedAtUtc, x.TransactionCount ?? 0,
+            PaymentMethod.RequiredCoreNames.Contains(x.Method.Name,StringComparer.OrdinalIgnoreCase) ||
+            !Clovent.Restaurant.Application.Customers.Commands.CustomerCollectionTender.IsReceivable(x.Method.Name))).ToList();
         if (IsDisposed || Disposing)
             return;
 
@@ -101,8 +152,9 @@ public sealed partial class PaymentMethodsView : XtraUserControl
         try
         {
             _rows.Clear();
-            foreach (var result in results)
-                _rows.Add(new PaymentMethodRow(result.Method, result.TransactionCount));
+            foreach (var item in _methods)
+                _rows.Add(new PaymentMethodRow(new PaymentMethodDto(item.Id, item.Name, item.Active ? "Active" : "Inactive", item.Created),
+                    _canViewTransactions ? item.Transactions : null));
         }
         finally
         {
@@ -121,16 +173,23 @@ public sealed partial class PaymentMethodsView : XtraUserControl
         if (_busy || _draft is not null || (isNew ? !_canCreate : !_canEdit))
             return;
 
+        _notice.Text = "";
+        if (!isNew && Item(row.Id).Required && row.Active)
+        {
+            _notice.Text = "This system tender is required for payments. Keep its name and active status.";
+            return;
+        }
         _original = row.Method;
         _draft = row;
         if (isNew)
         {
+            _search.Clear();
             _methodView.ActiveFilter.Clear();
             _rows.Add(row);
             _methodView.FocusedRowHandle = _methodView.GetRowHandle(_rows.Count - 1);
             _methodView.MakeRowVisible(_methodView.FocusedRowHandle);
         }
-        _methodView.FocusedColumn = _nameColumn;
+        _methodView.FocusedColumn = row.IsProtected ? _activeColumn : _nameColumn;
         _methodGrid.Focus();
         _methodView.ShowEditor();
         UpdateActions();
@@ -138,6 +197,17 @@ public sealed partial class PaymentMethodsView : XtraUserControl
 
     private void MethodShowingEditor(object? sender, CancelEventArgs e)
     {
+        if (_methodView.FocusedRowHandle == DevExpress.XtraGrid.GridControl.AutoFilterRowHandle)
+        {
+            e.Cancel = _busy || _draft is not null;
+            return;
+        }
+
+        if (_methodView.FocusedColumn == _deleteColumn)
+        {
+            e.Cancel = _busy || _draft != null || !_canEdit || !_canDeactivate || !_canViewTransactions || FocusedRow == null;
+            return;
+        }
         if (_methodView.FocusedColumn == _editColumn || _methodView.FocusedColumn == _historyColumn)
         {
             e.Cancel = _busy || _draft is not null || FocusedRow is null ||
@@ -145,13 +215,35 @@ public sealed partial class PaymentMethodsView : XtraUserControl
             return;
         }
 
-        e.Cancel = _busy || _draft is null || !ReferenceEquals(_draft, FocusedRow) || _draft.IsProtected ||
-            (_methodView.FocusedColumn == _activeColumn &&
-                (_original?.Status == "Inactive" ? !_canActivate : !_canDeactivate));
+        if (!_busy && _draft == null && _canEdit && FocusedRow is { } selected &&
+            (_methodView.FocusedColumn == _activeColumn || _methodView.FocusedColumn == _nameColumn))
+        {
+            if (selected.IsProtected && selected.Active)
+            {
+                _notice.Text = "This system tender is required for checkout and cannot be renamed or deactivated.";
+                e.Cancel = true;
+                return;
+            }
+            _original = selected.Method;
+            _draft = selected;
+            _notice.Text = "";
+            UpdateActions();
+        }
+        if (_busy || _draft is not { } draft || !ReferenceEquals(draft, FocusedRow))
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        var wasInactive = _original?.Status == "Inactive";
+        e.Cancel = _methodView.FocusedColumn == _activeColumn
+            ? wasInactive ? !_canActivate : draft.IsProtected || !_canDeactivate
+            : draft.IsProtected;
     }
 
     private void CancelEdit()
     {
+        _notice.Text = "";
         _methodView.HideEditor();
         if (_draft is { } row)
         {
@@ -172,27 +264,33 @@ public sealed partial class PaymentMethodsView : XtraUserControl
             return;
 
         var mediator = services.GetRequiredService<IMediator>();
-        var saved = await mediator.Send(new SavePaymentMethodCommand(_original, row.Name, row.Active));
-        var created = _original is null;
+        PaymentMethodDto saved;
+        try
+        {
+            if (_original != null && (_original.Name != (row.Name ?? "").Trim() || (_original.Status == "Active" && !row.Active)))
+                CheckDefault(Item(row.Id));
+            saved = await mediator.Send(new SavePaymentMethodCommand(_original, row.Name ?? "", row.Active));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            if (_original != null) CancelEdit();
+            _notice.Text = ex.Message;
+            return;
+        }
         row.Restore(saved);
         _draft = null;
         _original = null;
-        try
-        {
-            await mediator.Send(new RecordActivityCommand("Setup Changes",
-                $"{(created ? "Added" : "Updated")} payment method \"{saved.Name}\" ({saved.Status}).",
-                _session?.DisplayName ?? "Unknown", Environment.MachineName));
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            _logger.LogError(ex, "Unable to record activity for a saved payment method");
-        }
+        _notice.Text = "";
+        _search.Clear();
+        _methodView.ActiveFilter.Clear();
         await LoadRowsAsync(mediator, saved.PaymentMethodId);
     }
 
     private async Task OpenHistoryAsync(IServiceProvider services, Guid methodId, int page)
     {
-        var rows = await services.GetRequiredService<IMediator>().Send(new ListPaymentMethodTransactionsQuery(methodId, page));
+        var result = await services.GetRequiredService<IMediator>().Send(new ManageMethods(History:new(methodId,"",null,null,"",page)));
+        var rows = result.Rows!.Select(t => new PaymentMethodTransaction(t.SourceId,t.Reference,t.Amount,t.Status=="Voided",t.Posted)).ToList();
+        _hasMore = result.Count > (page+1)*ListPaymentMethodTransactionsQuery.PageSize;
         if (IsDisposed || Disposing)
             return;
 
@@ -207,7 +305,7 @@ public sealed partial class PaymentMethodsView : XtraUserControl
             RecordedAt = BusinessDateTimeFormatter.Format(payment.RecordedAtUtc),
             payment.PaymentId
         }).ToList();
-        _pageLabel.Text = $"Page {page + 1}";
+        _pageLabel.Text = $"Page {page + 1}   •   {result.Count} transactions   •   Rs. {result.Total:N2}";
         _historyPanel.Visible = true;
         _methodGrid.Visible = false;
     }
@@ -222,7 +320,11 @@ public sealed partial class PaymentMethodsView : XtraUserControl
         _refreshButton.Enabled = !_busy && listing && !editing;
         _backButton.Enabled = !_busy && !listing;
         _previousButton.Enabled = !_busy && !listing && _page > 0;
-        _nextButton.Enabled = !_busy && !listing && _paymentPage.Count > ListPaymentMethodTransactionsQuery.PageSize;
+        _nextButton.Enabled = !_busy && !listing && _hasMore;
+        _idsButton.Visible = _canViewTransactions;
+        _idsButton.Enabled = !_busy && listing && !editing;
+        _search.Enabled = !_busy && !editing && listing;
+        _deleteColumn.Visible = _canEdit && _canDeactivate && _canViewTransactions;
         _editColumn.Visible = _canEdit;
         _historyColumn.Visible = _canViewTransactions;
     }

@@ -280,23 +280,19 @@ public sealed class CommissioningStateService(
                 return null;
             }
 
-            if (!string.IsNullOrWhiteSpace(marker.IntegritySignature))
+            if (string.IsNullOrWhiteSpace(marker.IntegritySignature))
             {
-                var expected = ComputeIntegritySignature(
-                    marker.CommissionedAtUtc,
-                    marker.MachineId,
-                    marker.ProductVersion,
-                    marker.DatabaseName,
-                    marker.OrganizationName);
-
-                if (!string.Equals(marker.IntegritySignature, expected, StringComparison.Ordinal))
-                {
-                    // Tampered marker detected
-                    return null;
-                }
+                return null;
             }
 
-            return marker;
+            var expected = ComputeIntegritySignature(
+                marker.CommissionedAtUtc,
+                marker.MachineId,
+                marker.ProductVersion,
+                marker.DatabaseName,
+                marker.OrganizationName);
+
+            return string.Equals(marker.IntegritySignature, expected, StringComparison.Ordinal) ? marker : null;
         }
         catch
         {
@@ -327,12 +323,9 @@ public sealed class CommissioningStateService(
 
         try
         {
-            if (!Directory.Exists(ProgramDataAclManager.ConfigDirectory))
-            {
-                Directory.CreateDirectory(ProgramDataAclManager.ConfigDirectory);
-            }
-
-            File.WriteAllText(MarkerFilePath, json);
+            var path = MarkerFilePath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, json);
             return;
         }
         catch

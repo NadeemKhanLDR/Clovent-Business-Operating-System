@@ -1,3 +1,8 @@
+using Clovent.Identity.Companies;
+using Clovent.Identity.Branches.ValueObjects;
+using Clovent.MasterData.Shared.ValueObjects;
+using Clovent.MasterData.Warehouses.ValueObjects;
+using Clovent.Platform.Execution;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -48,8 +53,10 @@ public sealed class RefundOutboxConcurrencyIntegrationTests : IAsyncLifetime
     private readonly ServiceProvider _serviceProvider;
     private readonly DeterministicOutboxSyncInterceptor _interceptor;
 
-    private readonly BranchId _branchId = new(Guid.NewGuid());
-    private readonly WarehouseId _warehouseId = new(Guid.NewGuid());
+    private readonly BranchId _branchId;
+    private readonly ExecutionContextAccessor _context = new();
+    private readonly CompanyId _companyId = new(Guid.NewGuid());
+    private readonly WarehouseId _warehouseId;
     private readonly TerminalId _terminalId = new(Guid.NewGuid());
     private readonly UserId _cashierId = new(Guid.NewGuid());
     private readonly ProductVariantId _variantId = new(Guid.NewGuid());
@@ -73,7 +80,14 @@ public sealed class RefundOutboxConcurrencyIntegrationTests : IAsyncLifetime
 
         _interceptor = new DeterministicOutboxSyncInterceptor();
 
+        var branch = Branch.Create(_companyId,BranchName.Create("Refund test branch"));
+        var warehouse = Warehouse.Create(branch.Id,WarehouseName.Create("Refund test"),EntityCode.Create("RF01"));
+        _branchId=branch.Id;
+        _warehouseId=warehouse.Id;
         var services = new ServiceCollection();
+        services.AddSingleton<IExecutionContextAccessor>(_context);
+        services.AddSingleton<IBranchRepository>(new Branches(branch));
+        services.AddSingleton<IWarehouseRepository>(new Warehouses(warehouse));
         services.AddSingleton<IConfiguration>(configuration);
         services.AddLogging(builder => builder.AddConsole().SetMinimumLevel(LogLevel.Warning));
         services.AddSingleton<Clovent.Platform.CircuitBreakers.ICircuitBreakerRegistry, Clovent.Platform.CircuitBreakers.CircuitBreakerRegistry>();
@@ -179,6 +193,7 @@ public sealed class RefundOutboxConcurrencyIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task Refund_WhenBackgroundWorkerUpdatesOutboxConcurrently_MustSucceedAndPreserveQueryAndRetry()
     {
+        using var execution = _context.BeginScope(new PlatformExecutionContext{OrganizationId=Guid.NewGuid(),CompanyId=_companyId.Value,BranchId=_branchId.Value});
         // Arrange: Coordinate execution so worker processes outbox message between refund commit and post-commit update
         var workerExecuted = false;
         _interceptor.OnRefundSavedAsync = async () =>
@@ -239,14 +254,12 @@ public sealed class RefundOutboxConcurrencyIntegrationTests : IAsyncLifetime
         Assert.Equal(OutboxMessageStatus.Completed, outboxMessages[0].Status);
     }
 
-    private sealed class DeterministicOutboxSyncInterceptor : SaveChangesInterceptor
+    private sealed class DeterministicOutboxSyncInterceptor : DbTransactionInterceptor
     {
         public Func<Task>? OnRefundSavedAsync { get; set; }
         private int _refundSavedCount;
 
-        public override async ValueTask<int> SavedChangesAsync(
-            SaveChangesCompletedEventData eventData,
-            int result,
+        public override async Task TransactionCommittedAsync(System.Data.Common.DbTransaction transaction, TransactionEndEventData eventData,
             CancellationToken cancellationToken = default)
         {
             if (eventData.Context is RestaurantDbContext dbContext)
@@ -261,7 +274,23 @@ public sealed class RefundOutboxConcurrencyIntegrationTests : IAsyncLifetime
                 }
             }
 
-            return await base.SavedChangesAsync(eventData, result, cancellationToken);
+            await base.TransactionCommittedAsync(transaction, eventData, cancellationToken);
         }
     }
 }
+
+file sealed class Branches(Branch b) : IBranchRepository
+{
+    public Task<Branch?> GetByIdAsync(BranchId id, CancellationToken cancellationToken = default) => Task.FromResult(id == b.Id ? b : null);
+    public Task<IReadOnlyCollection<Branch>> GetByCompanyIdAsync(CompanyId id, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyCollection<Branch>>(id == b.CompanyId ? [b] : []);
+    public Task AddAsync(Branch branch, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+}
+file sealed class Warehouses(Warehouse w) : IWarehouseRepository
+{
+    public Task<Warehouse?> GetByIdAsync(WarehouseId id, CancellationToken cancellationToken = default) => Task.FromResult(id == w.Id ? w : null);
+    public Task<IReadOnlyCollection<Warehouse>> GetByBranchIdAsync(BranchId id, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyCollection<Warehouse>>(id == w.BranchId ? [w] : []);
+    public Task<IReadOnlyCollection<Warehouse>> GetAllAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyCollection<Warehouse>>([w]);
+    public Task AddAsync(Warehouse warehouse, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+}
+
+

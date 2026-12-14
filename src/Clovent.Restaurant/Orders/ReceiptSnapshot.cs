@@ -52,7 +52,8 @@ public sealed record ReceiptSnapshot(
     decimal TotalInclusiveTax = 0m,
     Guid? OrganizationId = null,
     Guid? BranchId = null,
-    Guid? TerminalId = null);
+    Guid? TerminalId = null,
+    decimal DeliveryFee = 0m);
 
 /// <summary>
 /// Structural validation extensions for <see cref="ReceiptSnapshot"/>.

@@ -57,6 +57,16 @@ public sealed partial class QuickOrderTemplatesView : XtraUserControl
         _currentSession = currentSession;
 
         InitializeComponent();
+        _gridView.OptionsBehavior.AutoPopulateColumns = false;
+        _gridView.OptionsView.ColumnAutoWidth = true;
+        var left=DevExpress.Utils.HorzAlignment.Near;
+        var right=DevExpress.Utils.HorzAlignment.Far;
+        AddColumn("Name","Template Name",230,125,left);
+        AddColumn("Description","Description",260,105,left);
+        AddColumn("DisplayOrder","Order",70,54,right);
+        AddColumn("ItemCount","Items",70,54,right);
+        AddColumn("TotalDisplay","Total",105,80,right);
+        AddColumn("StatusText","Status",100,72,left);
         ScaleLayoutAtRuntime();
     }
 
@@ -72,6 +82,16 @@ public sealed partial class QuickOrderTemplatesView : XtraUserControl
         _currentSession = null!;
 
         InitializeComponent();
+        _gridView.OptionsBehavior.AutoPopulateColumns = false;
+        _gridView.OptionsView.ColumnAutoWidth = true;
+        var left=DevExpress.Utils.HorzAlignment.Near;
+        var right=DevExpress.Utils.HorzAlignment.Far;
+        AddColumn("Name","Template Name",230,125,left);
+        AddColumn("Description","Description",260,105,left);
+        AddColumn("DisplayOrder","Order",70,54,right);
+        AddColumn("ItemCount","Items",70,54,right);
+        AddColumn("TotalDisplay","Total",105,80,right);
+        AddColumn("StatusText","Status",100,72,left);
         ScaleLayoutAtRuntime();
     }
 

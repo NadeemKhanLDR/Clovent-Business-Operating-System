@@ -203,6 +203,7 @@ public class GlobalTypographyTests
         Assert.Empty(dashboard.Controls.Find("btnRefresh", true));
         Assert.Empty(dashboard.Controls.Find("btnViewNotifications", true));
         var drawer = GetField<LabelControl>(dashboard, "lblDrawerSummary");
+        Assert.NotNull(drawer);
         Assert.Equal("Segoe UI", drawer.Appearance.Font.Name);
         Assert.True(drawer.Appearance.Font.SizeInPoints >= 9F);
     }

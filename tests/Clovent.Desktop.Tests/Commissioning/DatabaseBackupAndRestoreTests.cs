@@ -22,6 +22,8 @@ public sealed class DatabaseBackupAndRestoreTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 
         await service.StartAsync(CancellationToken.None);
+        // StartAsync can return before the worker has entered its first timer wait.
+        await service.InitialDelayStarted.WaitAsync(timeout.Token);
         var execution = Assert.IsAssignableFrom<Task>(service.ExecuteTask);
         Assert.False(execution.IsCompleted);
 

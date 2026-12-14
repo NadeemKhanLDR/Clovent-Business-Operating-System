@@ -118,10 +118,31 @@ public sealed class RestaurantDbContext(DbContextOptions<RestaurantDbContext> op
                 CashMovement movement when e.State == EntityState.Added => movement.ShiftId,
                 _ => (ShiftId?)null
             }).Where(id => id.HasValue).Select(id => id!.Value.Value).Where(id => !opening.Contains(id)).Distinct().Order().ToArray();
-        if (drawers.Length == 0) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        var payments = ChangeTracker.Entries<Payment>().Where(e => e.State == EntityState.Added)
+            .Select(e => e.Entity.PaymentMethodId).Distinct().ToArray();
+        var collections = ChangeTracker.Entries<CustomerLedgerEntry>().Where(e => e.State == EntityState.Added &&
+            e.Entity.Credit > 0 && e.Entity.PaymentMethod != null &&
+            Clovent.Restaurant.Application.Customers.Commands.CustomerCollectionTender.IsReceivable(e.Entity.PaymentMethod))
+            .Select(e => e.Entity.PaymentMethod!).Distinct().ToArray();
+        if (drawers.Length == 0 && payments.Length == 0 && collections.Length == 0)
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         await using var tx = Database.CurrentTransaction == null ? await Database.BeginTransactionAsync(cancellationToken) : null;
         try
         {
+            // Hold shared locks until commit, even when the caller uses read committed.
+            if (payments.Length != 0 || collections.Length != 0)
+            {
+                var active = await PaymentMethods.FromSqlRaw("SELECT * FROM Restaurant.PaymentMethods WITH (HOLDLOCK)")
+                    .AsNoTracking().Where(m => m.Status == Clovent.Restaurant.Shared.RestaurantStatus.Active)
+                    .ToListAsync(cancellationToken);
+                // A new method can be posted together with its first payment, just like a newly opened drawer.
+                active.AddRange(ChangeTracker.Entries<PaymentMethod>()
+                    .Where(e => e.State == EntityState.Added && e.Entity.Status == Clovent.Restaurant.Shared.RestaurantStatus.Active)
+                    .Select(e => e.Entity));
+                if (payments.Any(id => !active.Any(m => m.Id == id)) ||
+                    collections.Any(name => !active.Any(m => string.Equals(m.Name.Value, name, StringComparison.OrdinalIgnoreCase))))
+                    throw new InvalidOperationException("Payment method unavailable. Refresh and select an active method.");
+            }
             foreach (var id in drawers)
                 await LockOpenDrawerAsync(id, cancellationToken);
             var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);

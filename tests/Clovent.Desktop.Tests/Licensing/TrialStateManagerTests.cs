@@ -11,6 +11,7 @@ namespace Clovent.Desktop.Tests.Licensing;
 /// Comprehensive verification suite for 30-Day Evaluation / Trial Mode lifecycle,
 /// persistence, anti-tamper, and commercial superseding per Part A1 requirements.
 /// </summary>
+[Collection("Workstation state overrides")]
 public sealed class TrialStateManagerTests : IDisposable
 {
     private readonly string _testDir;
@@ -266,6 +267,20 @@ public sealed class TrialStateManagerTests : IDisposable
     }
 
     // 13. LicenseService integration in Trial Mode
+    [Fact]
+    public void LicenseService_DeniesUnlicensedAndUncommissionedWorkstation()
+    {
+        TrialStateManager.SetTestingOverrides(_testDir, () => _baseTime, _testMachineId, () => null);
+        LicenseService.SetLicenseFilePathForTesting(null);
+
+        var firstStartup = LicenseService.ValidateCurrentLicense();
+        var restart = LicenseService.Refresh();
+
+        Assert.False(firstStartup.IsAuthorized);
+        Assert.False(restart.IsAuthorized);
+        Assert.Equal(firstStartup.Status, restart.Status);
+    }
+
     [Fact]
     public void LicenseService_ValidateCurrentLicense_ReturnsValidEvaluationWhenInTrial()
     {

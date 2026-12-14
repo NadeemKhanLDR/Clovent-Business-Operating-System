@@ -348,7 +348,10 @@ public sealed partial class RefundOrderDialog : XtraForm
             var lines = await _mediator.Send(new ListOrderLinesByOrderQuery(_orderId));
             var existingRefunds = await _mediator.Send(new ListRefundsByOrderQuery(_orderId));
             var variants = await _mediator.Send(new ListProductVariantsQuery());
-            var variantNames = variants.ToDictionary(v => v.ProductVariantId, v => v.Name);
+            var variantNames = variants.ToDictionary(v => v.ProductVariantId, v =>
+                string.IsNullOrWhiteSpace(v.ProductName) || v.Name.StartsWith(v.ProductName, StringComparison.OrdinalIgnoreCase)
+                    ? v.Name
+                    : $"{v.ProductName} - {v.Name}");
 
             var refundedQtyByLineId = existingRefunds
                 .SelectMany(r => r.Lines)

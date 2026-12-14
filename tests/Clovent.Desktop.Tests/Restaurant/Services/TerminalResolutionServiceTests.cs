@@ -23,6 +23,7 @@ using Xunit;
 
 namespace Clovent.Desktop.Tests.Restaurant.Services;
 
+[Collection("Workstation state overrides")]
 public class TerminalResolutionServiceTests : IDisposable
 {
     private readonly Branch _branch;

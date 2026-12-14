@@ -5,6 +5,7 @@ using Xunit;
 
 namespace Clovent.Desktop.Tests.Licensing;
 
+[Collection("Workstation state overrides")]
 public sealed class LicenseServiceTests : IDisposable
 {
     private readonly string _testDir;

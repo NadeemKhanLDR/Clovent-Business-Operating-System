@@ -1,10 +1,13 @@
 using System.Text.Json;
 using Clovent.Desktop.Commissioning.Services;
+using Clovent.Desktop.Configuration;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Clovent.Desktop.Tests.Commissioning;
 
+[Collection("Workstation state overrides")]
 public sealed class CommissioningStateServiceTests : IDisposable
 {
     private readonly string _testDir;
@@ -18,11 +21,14 @@ public sealed class CommissioningStateServiceTests : IDisposable
         var machineMarker = Path.Combine(_testDir, "machine_commissioning.json");
         var userMarker = Path.Combine(_testDir, "user_commissioning.json");
         CommissioningStateService.SetTestingOverrides(machineMarker, userMarker);
+        DatabaseSecretStore.SetTestingOverrides(Path.Combine(_testDir, "user-database.json"),
+            Path.Combine(_testDir, "machine-database.json"));
     }
 
     public void Dispose()
     {
         CommissioningStateService.ResetTestingOverrides();
+        DatabaseSecretStore.ResetTestingOverrides();
 
         try
         {
@@ -60,13 +66,18 @@ public sealed class CommissioningStateServiceTests : IDisposable
     public async Task CheckCommissioningStateAsync_ReturnsNotCommissioned_WhenNoDbConfigured()
     {
         // Arrange
-        var services = new ServiceCollection().BuildServiceProvider();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Default"] = "Server=127.0.0.1,1;Database=CBOS_CommissioningUnavailable;Integrated Security=True;Connect Timeout=1"
+        }).Build();
+        using var services = new ServiceCollection().AddSingleton<IConfiguration>(configuration).BuildServiceProvider();
 
         // Act
         var result = await _sut.CheckCommissioningStateAsync(services);
 
         // Assert
         Assert.False(result.IsCommissioned);
+        Assert.False(result.Signal1DatabaseConnected);
         Assert.NotNull(result.MissingDetailsMessage);
     }
 
@@ -97,6 +108,28 @@ public sealed class CommissioningStateServiceTests : IDisposable
         Assert.Equal("Test Corp", record.OrganizationName);
         Assert.Equal("Clovent_UnitTestingDb", record.DatabaseName);
         Assert.NotEmpty(record.IntegritySignature);
+    }
+
+    [Fact]
+    public async Task LoadMarker_RejectsMissingIntegritySignature()
+    {
+        Assert.False(CommissioningStateService.MarkerExists());
+        Assert.Null(CommissioningStateService.LoadMarker());
+
+        var marker = new CommissioningMarker
+        {
+            CommissionedAtUtc = DateTimeOffset.UtcNow,
+            MachineId = "MARKER-TEST",
+            ProductVersion = "2.0",
+            DatabaseName = "CBOS_MarkerTest",
+            OrganizationName = "Marker Test"
+        };
+        CommissioningStateService.SaveMarker(marker);
+        Assert.NotNull(CommissioningStateService.LoadMarker());
+
+        marker.IntegritySignature = string.Empty;
+        await File.WriteAllTextAsync(CommissioningStateService.MarkerFilePath, JsonSerializer.Serialize(marker));
+        Assert.Null(CommissioningStateService.LoadMarker());
     }
 
     [Fact]

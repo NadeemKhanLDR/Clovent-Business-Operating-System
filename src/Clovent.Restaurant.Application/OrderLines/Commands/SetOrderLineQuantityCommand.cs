@@ -11,7 +11,7 @@ public sealed record SetOrderLineQuantityCommand(Guid OrderLineId, decimal Quant
 /// <summary>Handles <see cref="SetOrderLineQuantityCommand"/>.</summary>
 public sealed class SetOrderLineQuantityCommandHandler(
     IOrderLineRepository repository,
-    IOrderRepository? orderRepository = null) : IRequestHandler<SetOrderLineQuantityCommand, OrderLineDto>
+    IOrderRepository? orderRepository = null, IMenuQuote? menu = null) : IRequestHandler<SetOrderLineQuantityCommand, OrderLineDto>
 {
     /// <inheritdoc/>
     public async Task<OrderLineDto> Handle(SetOrderLineQuantityCommand request, CancellationToken cancellationToken)
@@ -26,6 +26,7 @@ public sealed class SetOrderLineQuantityCommandHandler(
                 throw RestaurantDomainException.OrderNotOpen(order.Id, order.Status);
         }
 
+        if(request.Quantity>line.Quantity)menu?.ValidateIncrease(line.ProductVariantId.Value,line.UnitPrice);
         line.SetQuantity(request.Quantity);
         return OrderLineDto.FromDomain(line);
     }
