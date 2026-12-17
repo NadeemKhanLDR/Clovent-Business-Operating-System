@@ -23,6 +23,7 @@ namespace Clovent.Restaurant.Application.Tests.Customers;
 
 public sealed class CustomerReceivablesLifecycleIntegrationTests
 {
+    private static readonly Guid _fixtureDrawer = Guid.NewGuid();
     [Fact]
     public async Task CustomerReceivables_FullLifecycle_MaintainsFIFOAllocationsAndLedgerBalances()
     {
@@ -88,12 +89,12 @@ public sealed class CustomerReceivablesLifecycleIntegrationTests
 
         // Pay 500 Cash
         await recordPaymentHandler.Handle(
-            new RecordPaymentCommand(order1.Id.Value, cashMethod.Id.Value, 500m),
+            new RecordPaymentCommand(order1.Id.Value, cashMethod.Id.Value, 500m, ShiftId: _fixtureDrawer),
             CancellationToken.None);
 
         // Pay 1,500 On Account
         await recordPaymentHandler.Handle(
-            new RecordPaymentCommand(order1.Id.Value, onAccountMethod.Id.Value, 1500m),
+            new RecordPaymentCommand(order1.Id.Value, onAccountMethod.Id.Value, 1500m, ShiftId: _fixtureDrawer),
             CancellationToken.None);
 
         // Verify Customer Outstanding Balance after Order 1
@@ -133,7 +134,7 @@ public sealed class CustomerReceivablesLifecycleIntegrationTests
 
         // Pay 1,200 On Account
         await recordPaymentHandler.Handle(
-            new RecordPaymentCommand(order2.Id.Value, onAccountMethod.Id.Value, 1200m),
+            new RecordPaymentCommand(order2.Id.Value, onAccountMethod.Id.Value, 1200m, ShiftId: _fixtureDrawer),
             CancellationToken.None);
 
         // Verify Customer Outstanding Balance: 900 + 1,200 = 2,100
@@ -250,7 +251,7 @@ public sealed class CustomerReceivablesLifecycleIntegrationTests
         // Attempting to pay On Account for Walk-in Customer MUST fail
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             handler.Handle(
-                new RecordPaymentCommand(order.Id.Value, onAccountMethod.Id.Value, 500m),
+                new RecordPaymentCommand(order.Id.Value, onAccountMethod.Id.Value, 500m, ShiftId: _fixtureDrawer),
                 CancellationToken.None));
     }
 
@@ -303,12 +304,12 @@ public sealed class CustomerReceivablesLifecycleIntegrationTests
         // Attempting to pay 1,500 with a 1,000 credit limit without override MUST fail
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             handler.Handle(
-                new RecordPaymentCommand(order.Id.Value, onAccountMethod.Id.Value, 1500m, ExceedCreditLimitApproved: false),
+                new RecordPaymentCommand(order.Id.Value, onAccountMethod.Id.Value, 1500m, ExceedCreditLimitApproved: false, ShiftId: _fixtureDrawer),
                 CancellationToken.None));
 
         // With override allowed, it must succeed
         var payment = await handler.Handle(
-            new RecordPaymentCommand(order.Id.Value, onAccountMethod.Id.Value, 1500m, ExceedCreditLimitApproved: true),
+            new RecordPaymentCommand(order.Id.Value, onAccountMethod.Id.Value, 1500m, ExceedCreditLimitApproved: true, ShiftId: _fixtureDrawer),
             CancellationToken.None);
 
         Assert.NotNull(payment);

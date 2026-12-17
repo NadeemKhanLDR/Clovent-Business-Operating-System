@@ -554,7 +554,7 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
     private async Task SignOutAsync()
     {
         var outgoingUserDisplayName = _currentSession.DisplayName ?? "Unknown";
-
+        var outgoingUserId = _currentSession.UserId;
         var outgoingSessionId = _currentSession.SessionId;
 
         using (var logScope = _scopeFactory.CreateScope())
@@ -575,7 +575,22 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
                 // identical reasoning; a logging hiccup shouldn't block
                 // signing out.
             }
+
+            if (outgoingUserId is { } prevUserId)
+            {
+                var cache = logScope.ServiceProvider.GetService<Clovent.Identity.Application.Authorization.IPermissionCache>();
+                if (cache is not null)
+                {
+                    await cache.InvalidateAsync(prevUserId);
+                }
+            }
         }
+
+        foreach (var doc in _tabbedView.Documents.ToArray())
+        {
+            _tabbedView.Controller.Close(doc);
+        }
+        _openDocumentsByKey.Clear();
 
         _currentSession.SignOut();
         Hide();
@@ -609,7 +624,16 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
         {
             Text = $"Clovent Business Operating System [Evaluation Mode - {lic.DaysRemaining} days remaining]";
         }
-        _navigationService.NavigateTo("dashboard", "Dashboard");
+
+        if (_currentSession.UserId is { } newUserId)
+        {
+            var navBuilder = scope.ServiceProvider.GetRequiredService<NavigationMenuBuilder>();
+            var visibleKeys = await navBuilder.GetVisibleMenuKeysAsync(newUserId);
+            if (visibleKeys.Contains("dashboard", StringComparer.OrdinalIgnoreCase))
+            {
+                _navigationService.NavigateTo("dashboard", "Dashboard");
+            }
+        }
         Show();
     }
 

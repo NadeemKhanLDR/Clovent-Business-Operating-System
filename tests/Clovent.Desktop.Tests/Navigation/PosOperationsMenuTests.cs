@@ -108,6 +108,9 @@ public class PosOperationsMenuTests
         Assert.False(form.CloseShiftMenuItem.Enabled);
         Assert.False(form.CashMovementMenuItem.Enabled);
         Assert.False(form.PrintLastReceiptMenuItem.Enabled);
+        Assert.False(form.EndOfDayMenuItem.Enabled);
+        typeof(RestaurantPosForm).GetField("_canEndOfDay", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(form, true);
+        form.BuildOperationsMenu();
         Assert.True(form.EndOfDayMenuItem.Enabled);
     }
 
@@ -139,8 +142,15 @@ public class PosOperationsMenuTests
         Assert.False(form.OpenShiftMenuItem.Enabled);
         Assert.True(form.CurrentShiftMenuItem.Enabled);
         Assert.True(form.CloseShiftMenuItem.Enabled);
+        Assert.False(form.CashMovementMenuItem.Enabled);
+        // An open shift alone confers no authority. Verify the authorized state separately.
+        typeof(RestaurantPosForm).GetField("_canMoveCash", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(form, true);
+        form.SetActiveShift(shift);
         Assert.True(form.CashMovementMenuItem.Enabled);
         Assert.True(form.PrintLastReceiptMenuItem.Enabled);
+        Assert.False(form.EndOfDayMenuItem.Enabled);
+        typeof(RestaurantPosForm).GetField("_canEndOfDay", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(form, true);
+        form.BuildOperationsMenu();
         Assert.True(form.EndOfDayMenuItem.Enabled);
     }
 

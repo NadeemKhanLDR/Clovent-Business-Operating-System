@@ -474,6 +474,16 @@ public sealed partial class LoginForm : XtraForm
                 return;
             }
 
+            if (_currentSession.UserId is { } signedInUserId)
+            {
+                using var cacheScope = _scopeFactory.CreateScope();
+                var permissionCache = cacheScope.ServiceProvider.GetService<Clovent.Identity.Application.Authorization.IPermissionCache>();
+                if (permissionCache is not null)
+                {
+                    await permissionCache.InvalidateAsync(signedInUserId);
+                }
+            }
+
             var canUseModule = await CanUseModuleAsync(moduleKey);
             if (_closeAfterAuthentication || IsDisposed || Disposing) return;
 

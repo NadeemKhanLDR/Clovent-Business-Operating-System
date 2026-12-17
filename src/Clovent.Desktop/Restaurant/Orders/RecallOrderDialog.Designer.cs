@@ -262,8 +262,9 @@ partial class RecallOrderDialog
             ScaleColumn("InvoiceDisplay", 100, 90, factor);
             ScaleColumn("TypeDisplay", 90, 85, factor);
             ScaleColumn("TableDisplay", 75, 70, factor);
+            ScaleColumn("CustomerCode", 118, 110, factor);
             ScaleColumn("CustomerName", 150, 140, factor);
-            ScaleColumn("Phone", 95, 85, factor);
+            ScaleColumn("Phone", 120, 112, factor);
             ScaleColumn("ItemCount", 65, 60, factor);
             ScaleColumn("TotalDisplay", 100, 95, factor);
             ScaleColumn("PaymentDisplay", 85, 80, factor);
@@ -617,9 +618,9 @@ partial class RecallOrderDialog
         AddColumn("InvoiceDisplay", "Invoice #", 100, 90);
         AddColumn("TypeDisplay", "Type", 90, 85);
         AddColumn("TableDisplay", "Table", 75, 70, HorzAlignment.Center);
-        AddColumn("CustomerCode", "Customer Code", 110, 90);
+        AddColumn("CustomerCode", "Customer Code", 118, 110);
         AddColumn("CustomerName", "Customer", 150, 140);
-        AddColumn("Phone", "Phone", 95, 85);
+        AddColumn("Phone", "Phone", 120, 112);
         AddColumn("ItemCount", "Items", 65, 60, HorzAlignment.Center);
         AddColumn("TotalDisplay", "Total", 100, 95, HorzAlignment.Far, bold: true);
         AddColumn("PaymentDisplay", "Payment", 85, 80, HorzAlignment.Center);

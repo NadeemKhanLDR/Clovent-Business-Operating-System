@@ -122,7 +122,7 @@ public sealed partial class RunningOrdersView : XtraUserControl
         var tables = await _mediator.Send(new ListAllTablesQuery(), cancellationToken);
         _tableCodesById = tables.ToDictionary(t => t.TableId, t => t.Code);
 
-        var orders = await _mediator.Send(new ListOpenOrdersQuery(), cancellationToken);
+        var orders = await _mediator.Send(new ListOpenOrdersQuery { IncludePendingPaidDeliveries = true }, cancellationToken);
 
         var filter = _comboOrderTypeFilter.SelectedItem?.ToString();
         if (!string.IsNullOrWhiteSpace(filter) && filter != "All Orders")
@@ -144,6 +144,7 @@ public sealed partial class RunningOrdersView : XtraUserControl
             order.OrderId,
             order.OrderNumber,
             order.OrderType,
+            order.Status,
             tableDisplay,
             order.OrderLineIds.Count,
             order.Notes ?? string.Empty,
@@ -157,21 +158,7 @@ public sealed partial class RunningOrdersView : XtraUserControl
 
     private async Task UpdateDeliveryStatusAsync(OrderRow row, DeliveryStatus newStatus, string? riderNameOverride = null)
     {
-        var order = await _mediator.Send(new GetOrderByIdQuery(row.OrderId));
-        var source = Enum.TryParse<OrderSource>(order.OrderSource, out var s) ? s : OrderSource.Phone;
-        var riderName = riderNameOverride ?? order.RiderName;
-
-        await _mediator.Send(new UpdateDeliveryDetailsCommand(
-            row.OrderId,
-            source,
-            order.DeliveryCustomerName,
-            order.DeliveryPhone,
-            order.DeliveryAddress,
-            order.DeliveryNotes,
-            order.DeliveryFee,
-            riderName,
-            order.RiderPhone,
-            DeliveryStatus: newStatus));
+        await _mediator.Send(new AdvanceDeliveryCommand(row.OrderId, newStatus, riderNameOverride));
         await _listView.RefreshAsync();
     }
 
@@ -259,6 +246,7 @@ public sealed partial class RunningOrdersView : XtraUserControl
         Guid OrderId,
         string OrderNumber,
         string OrderType,
+        string SaleStatus,
         string TableCode,
         int LineCount,
         string Notes,

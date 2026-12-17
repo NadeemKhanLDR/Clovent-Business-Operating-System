@@ -166,7 +166,7 @@ public sealed class EndOfDayCloseDialog : XtraForm
 
         _lblTotalShifts = CreateMetricCard("Total Shifts", "-", Color.FromArgb(30, 41, 59), tlpMetrics, 0, 0);
         _lblOpenShifts = CreateMetricCard("Open Shifts", "-", Color.FromArgb(220, 38, 38), tlpMetrics, 1, 0);
-        _lblTotalSales = CreateMetricCard("Total Net Sales", "-", Color.FromArgb(13, 148, 136), tlpMetrics, 2, 0);
+        _lblTotalSales = CreateMetricCard("Sales before refunds", "-", Color.FromArgb(13, 148, 136), tlpMetrics, 2, 0);
         _lblCashSales = CreateMetricCard("Cash Sales", "-", Color.FromArgb(30, 41, 59), tlpMetrics, 0, 1);
         _lblCardSales = CreateMetricCard("Card/Other Sales", "-", Color.FromArgb(30, 41, 59), tlpMetrics, 1, 1);
         _lblVariance = CreateMetricCard("Shift Cash Variance", "-", Color.FromArgb(30, 41, 59), tlpMetrics, 2, 1);
@@ -400,7 +400,8 @@ public sealed class EndOfDayCloseDialog : XtraForm
             this,
             $"Are you sure you want to close Business Day {DateTimeDisplay.FormatDate(_businessDate)} for {_branchName}?\n\n" +
             $"Total Shifts: {_summary.TotalShifts}\n" +
-            $"Total Net Sales: {CurrencyDisplay.Format(_summary.TotalSales)}\n" +
+            $"Sales before refunds: {CurrencyDisplay.Format(_summary.TotalSales)}\n" +
+            $"Sales after refunds: {CurrencyDisplay.Format(_summary.TotalSales - _summary.Refunds)}\n" +
             $"Cash Refunds (-): {CurrencyDisplay.Format(_summary.CashRefunds)}\n" +
             $"Account Credit Refunds: {CurrencyDisplay.Format(_summary.CustomerAccountCreditRefunds)}\n" +
             $"Shift Cash Variance: {CurrencyDisplay.Format(_summary.TotalShiftVariance)}\n\n" +

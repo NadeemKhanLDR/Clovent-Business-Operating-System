@@ -82,7 +82,10 @@ public sealed class OutboxRepository(RestaurantDbContext dbContext) : IOutboxRep
             }
             catch (DbUpdateConcurrencyException)
             {
-                // If another worker claimed any overlapping message concurrently, return those that were tracked
+                // SaveChanges rolled back the batch. Only the winning worker may dispatch it.
+                foreach (var candidate in claimed)
+                    dbContext.Entry(candidate).State = EntityState.Detached;
+                return Array.Empty<OutboxMessage>();
             }
         }
 

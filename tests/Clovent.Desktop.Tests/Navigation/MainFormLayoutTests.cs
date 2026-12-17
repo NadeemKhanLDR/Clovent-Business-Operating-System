@@ -45,6 +45,10 @@ public sealed class MainFormLayoutTests
             var item = Assert.Single(form.Ribbon.Items.Cast<BarItem>(), item => item.Caption == caption);
             Assert.True(item.ImageOptions.HasSvgImage, caption);
         });
+        var themeEdit = Assert.IsType<BarEditItem>(Assert.Single(form.Ribbon.Items.Cast<BarItem>(), item => item.Name == "_themeEditItem"));
+        var languageEdit = Assert.IsType<BarEditItem>(Assert.Single(form.Ribbon.Items.Cast<BarItem>(), item => item.Name == "_languageEditItem"));
+        Assert.True(themeEdit.EditWidth >= 150, $"Theme EditWidth ({themeEdit.EditWidth}) is too narrow for skin names.");
+        Assert.True(languageEdit.EditWidth >= 170, $"Language EditWidth ({languageEdit.EditWidth}) is too narrow for 'English (United States)'.");
 
         var navigationButtons = (
             from page in pages

@@ -36,7 +36,8 @@ public sealed class RecordPaymentCommandHandler(
     IDiscountRepository discountRepository,
     IServiceChargeRepository serviceChargeRepository,
     ICustomerPaymentAllocationRepository? allocationRepository = null,
-    IFinancialCompanyScope? companyScope = null)
+    IFinancialCompanyScope? companyScope = null,
+    IShiftRepository? shiftRepository = null)
     : IRequestHandler<RecordPaymentCommand, PaymentDto>
 {
     /// <summary>
@@ -49,15 +50,19 @@ public sealed class RecordPaymentCommandHandler(
     /// <inheritdoc/>
     public async Task<PaymentDto> Handle(RecordPaymentCommand request, CancellationToken cancellationToken)
     {
+        if (request.ShiftId is not { } drawer || drawer == Guid.Empty)
+            throw new InvalidOperationException("An open cashier shift is required to record a payment.");
         if (companyScope is not null)
-            await companyScope.AuthorizeOrderAsync(request.OrderId, null, cancellationToken, request.ShiftId);
+            await companyScope.AuthorizeOrderAsync(request.OrderId, null, cancellationToken, drawer);
 
         if (!string.IsNullOrWhiteSpace(request.IdempotencyKey))
         {
             var existingPayment = await paymentRepository.GetByIdempotencyKeyAsync(request.IdempotencyKey, cancellationToken);
             if (existingPayment is not null)
             {
-                if (existingPayment.OrderId.Value != request.OrderId || Math.Abs(existingPayment.Amount - request.Amount) > BalanceEpsilon)
+                if (existingPayment.OrderId.Value != request.OrderId ||
+                    existingPayment.PaymentMethodId.Value != request.PaymentMethodId ||
+                    existingPayment.ShiftId?.Value != drawer || Math.Abs(existingPayment.Amount - request.Amount) > BalanceEpsilon)
                 {
                     throw new InvalidOperationException(
                         $"Idempotency key '{request.IdempotencyKey}' was already used for a different payment (Order: {existingPayment.OrderId.Value}, Amount: {existingPayment.Amount:N2}). Reusing idempotency keys with differing payloads is prohibited.");
@@ -70,6 +75,13 @@ public sealed class RecordPaymentCommandHandler(
         var orderId = new OrderId(request.OrderId);
         var order = await orderRepository.GetByIdAsync(orderId, cancellationToken)
             ?? throw new NotFoundException(nameof(Order), request.OrderId);
+
+        if (companyScope is not null)
+            await companyScope.RequireOpenDrawerAsync(drawer, order.WarehouseId.Value, cancellationToken);
+
+        if (companyScope is null && shiftRepository is not null &&
+            (await shiftRepository.GetByIdAsync(new ShiftId(drawer), cancellationToken))?.Status != ShiftStatus.Open)
+            throw new InvalidOperationException("The cashier shift is closed or unavailable.");
 
         var paymentMethodId = new PaymentMethodId(request.PaymentMethodId);
         var paymentMethod = await paymentMethodRepository.GetByIdAsync(paymentMethodId, cancellationToken)

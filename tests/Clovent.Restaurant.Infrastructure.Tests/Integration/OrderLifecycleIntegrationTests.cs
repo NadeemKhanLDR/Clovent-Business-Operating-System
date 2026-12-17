@@ -58,6 +58,7 @@ namespace Clovent.Restaurant.Infrastructure.Tests.Integration;
 /// </summary>
 public sealed class OrderLifecycleIntegrationTests : IDisposable
 {
+    private static readonly Guid _fixtureDrawer = Guid.NewGuid();
     private readonly SqliteConnection _connection;
     private readonly RestaurantDbContext _restaurantDb;
     private readonly CatalogDbContext _catalogDb;
@@ -141,7 +142,7 @@ public sealed class OrderLifecycleIntegrationTests : IDisposable
         Assert.Equal(9.99m, line.UnitPrice);
 
         var totals = await _mediator.Send(new GetOrderSummaryQuery(order.OrderId));
-        await _mediator.Send(new RecordPaymentCommand(order.OrderId, paymentMethodId, totals.GrandTotal));
+        await _mediator.Send(new RecordPaymentCommand(order.OrderId, paymentMethodId, totals.GrandTotal, ShiftId: _fixtureDrawer));
 
         var completed = await _mediator.Send(new CompleteOrderCommand(order.OrderId));
 
@@ -174,12 +175,12 @@ public sealed class OrderLifecycleIntegrationTests : IDisposable
         var first = Math.Round(totals.GrandTotal / 2, 2);
         var second = totals.GrandTotal - first;
 
-        await _mediator.Send(new RecordPaymentCommand(order.OrderId, paymentMethodId, first));
+        await _mediator.Send(new RecordPaymentCommand(order.OrderId, paymentMethodId, first, ShiftId: _fixtureDrawer));
         var afterFirst = await _mediator.Send(new GetOrderSummaryQuery(order.OrderId));
         Assert.Equal(first, afterFirst.PaidTotal);
         Assert.Equal(second, afterFirst.Balance);
 
-        await _mediator.Send(new RecordPaymentCommand(order.OrderId, paymentMethodId, second));
+        await _mediator.Send(new RecordPaymentCommand(order.OrderId, paymentMethodId, second, ShiftId: _fixtureDrawer));
         var afterSecond = await _mediator.Send(new GetOrderSummaryQuery(order.OrderId));
 
         Assert.Equal(totals.GrandTotal, afterSecond.PaidTotal);
@@ -207,7 +208,7 @@ public sealed class OrderLifecycleIntegrationTests : IDisposable
         var totals = await _mediator.Send(new GetOrderSummaryQuery(order.OrderId));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            _mediator.Send(new RecordPaymentCommand(order.OrderId, paymentMethodId, totals.GrandTotal + 100m)));
+            _mediator.Send(new RecordPaymentCommand(order.OrderId, paymentMethodId, totals.GrandTotal + 100m, ShiftId: _fixtureDrawer)));
 
         Assert.Empty(await _restaurantDb.Payments.Where(p => p.OrderId == new OrderId(order.OrderId)).ToListAsync());
 
@@ -231,10 +232,10 @@ public sealed class OrderLifecycleIntegrationTests : IDisposable
         await _mediator.Send(new AddOrderLineCommand(order.OrderId, variantId, Quantity: 4));
 
         var totals = await _mediator.Send(new GetOrderSummaryQuery(order.OrderId));
-        await _mediator.Send(new RecordPaymentCommand(order.OrderId, paymentMethodId, totals.GrandTotal));
+        await _mediator.Send(new RecordPaymentCommand(order.OrderId, paymentMethodId, totals.GrandTotal, ShiftId: _fixtureDrawer));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            _mediator.Send(new RecordPaymentCommand(order.OrderId, paymentMethodId, totals.GrandTotal)));
+            _mediator.Send(new RecordPaymentCommand(order.OrderId, paymentMethodId, totals.GrandTotal, ShiftId: _fixtureDrawer)));
 
         var rows = await _restaurantDb.Payments.Where(p => p.OrderId == new OrderId(order.OrderId)).ToListAsync();
         Assert.Equal(totals.GrandTotal, Assert.Single(rows).Amount);
@@ -278,7 +279,7 @@ public sealed class OrderLifecycleIntegrationTests : IDisposable
         await _mediator.Send(new AddOrderLineCommand(order.OrderId, variantId, Quantity: 2));
 
         var totals = await _mediator.Send(new GetOrderSummaryQuery(order.OrderId));
-        await _mediator.Send(new RecordPaymentCommand(order.OrderId, paymentMethodId, totals.GrandTotal));
+        await _mediator.Send(new RecordPaymentCommand(order.OrderId, paymentMethodId, totals.GrandTotal, ShiftId: _fixtureDrawer));
         await _mediator.Send(new CompleteOrderCommand(order.OrderId));
 
         var table = await _restaurantDb.Tables.SingleAsync(t => t.Id == new TableId(tableId));

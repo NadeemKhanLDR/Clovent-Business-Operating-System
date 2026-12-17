@@ -140,6 +140,7 @@ public class CartNavigationGuardTests
         using var form = new RestaurantPosForm();
         var fakeNavigator = new FakeModeNavigator();
         form.SetApplicationModeNavigator(fakeNavigator);
+        form.CanAccessBackOffice = true;
 
         // Cart is empty
         typeof(RestaurantPosForm).GetField("_currentOrder", Flags)!.SetValue(form, null);

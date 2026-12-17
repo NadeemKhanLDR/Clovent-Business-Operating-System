@@ -34,13 +34,23 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
     private readonly IMediator? _mediator;
     private readonly IFeatureAuthorizationPolicy? _featurePolicy;
     private readonly ICurrentSession? _currentSession;
+    private readonly CancellationTokenSource _disposeCts = new();
 
     private bool _isLoading;
+    private bool _disposed;
+    private bool _loaded;
+    private readonly bool _collectionsOnly;
     private RecordCustomerPaymentCommand? _pendingCollection;
+
+    private bool IsUnavailable => _disposed || IsDisposed || Disposing || _disposeCts.IsCancellationRequested;
 
     /// <summary>Builds the report view and starts its DI scope.</summary>
     public CustomerReceivablesReportView(IServiceScopeFactory scopeFactory, ICurrentSession currentSession)
+        : this(scopeFactory, currentSession, false) { }
+
+    internal CustomerReceivablesReportView(IServiceScopeFactory scopeFactory, ICurrentSession currentSession, bool collectionsOnly)
     {
+        _collectionsOnly = collectionsOnly;
         _scope = scopeFactory.CreateScope();
         _mediator = new SerializedMediator(_scope.ServiceProvider.GetRequiredService<IMediator>(), _gate);
         _featurePolicy = new SerializedFeatureAuthorizationPolicy(_scope.ServiceProvider.GetRequiredService<IFeatureAuthorizationPolicy>(), _gate);
@@ -59,15 +69,27 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
         InitializeComponent();
     }
 
-    private void AppearanceManager_Changed(object? sender, EventArgs e) =>
+    private void AppearanceManager_Changed(object? sender, EventArgs e)
+    {
+        if (IsUnavailable) return;
         AppearanceManager.Apply(this, "Restaurant", nameof(CustomerReceivablesReportView));
+    }
 
     private async void CustomerReceivablesReportView_Load(object? sender, EventArgs e)
     {
-        if (DesignModeHelper.IsInDesignMode || _mediator == null) return;
+        if (DesignModeHelper.IsInDesignMode || _mediator == null || IsUnavailable || _loaded) return;
+        _loaded = true;
+        if (_collectionsOnly)
+        {
+            _totalReceivablesLabel.Visible = _totalAdvancesLabel.Visible = false;
+            _totalOverLimitLabel.Visible = _accountsWithBalanceLabel.Visible = false;
+        }
 
         ScaleLayoutAtRuntime();
-        DpiChangedAfterParent += (_, _) => ScaleLayoutAtRuntime();
+        DpiChangedAfterParent += (_, _) =>
+        {
+            if (!IsUnavailable) ScaleLayoutAtRuntime();
+        };
 
         AppearanceManager.Apply(this, "Restaurant", nameof(CustomerReceivablesReportView));
 
@@ -76,7 +98,55 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
         _btnLedger.Click += async (_, _) => await ViewLedgerSelectedAsync();
         _btnStatement.Click += async (_, _) => await PrintStatementSelectedAsync();
 
+        await ApplyPermissionsAsync();
+        if (IsUnavailable) return;
         await RefreshReportAsync();
+    }
+
+    private async Task ApplyPermissionsAsync()
+    {
+        if (_featurePolicy == null || _currentSession?.UserId is not { } userId)
+        {
+            _btnReceivePayment.Enabled = false;
+            _btnBulkReceive.Enabled = false;
+            _btnBulkReceive.Visible = false;
+            _btnLedger.Enabled = false;
+            _btnStatement.Enabled = false;
+            _previewButton.Enabled = false;
+            _printButton.Enabled = false;
+            _exportPdfButton.Enabled = false;
+            _exportExcelButton.Enabled = false;
+            return;
+        }
+
+        try
+        {
+            var ct = _disposeCts.Token;
+            var canViewReceivables = !_collectionsOnly && await _featurePolicy.CanUseFeatureAsync(userId, "customerreceivables.view", ct);
+            var canCollect = await _featurePolicy.CanUseFeatureAsync(userId, "pos.collect", ct) || canViewReceivables;
+            var canExport = !_collectionsOnly && await _featurePolicy.CanUseFeatureAsync(userId, "customerreceivables.export", ct);
+            var canViewLedger = !_collectionsOnly && await _featurePolicy.CanUseFeatureAsync(userId, "customers.viewledger", ct) || canViewReceivables;
+            if (IsUnavailable) return;
+
+            _btnReceivePayment.Enabled = canCollect;
+            _btnReceivePayment.Visible = canCollect;
+            _btnBulkReceive.Enabled = canViewReceivables && canExport;
+            _btnBulkReceive.Visible = canViewReceivables && canExport;
+            _btnLedger.Enabled = canViewLedger;
+            _btnLedger.Visible = canViewLedger;
+            _btnStatement.Enabled = canViewLedger;
+            _btnStatement.Visible = canViewLedger;
+            _previewButton.Enabled = canExport;
+            _previewButton.Visible = canExport;
+            _printButton.Enabled = canExport;
+            _printButton.Visible = canExport;
+            _exportPdfButton.Enabled = canExport;
+            _exportPdfButton.Visible = canExport;
+            _exportExcelButton.Enabled = canExport;
+            _exportExcelButton.Visible = canExport;
+        }
+        catch (OperationCanceledException) when (IsUnavailable) { }
+        catch (ObjectDisposedException) when (IsUnavailable) { }
     }
 
     /// <inheritdoc/>
@@ -93,7 +163,7 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
 
     private async Task RefreshReportAsync()
     {
-        if (_mediator == null || _isLoading) return;
+        if (_mediator == null || _isLoading || IsUnavailable) return;
 
         _isLoading = true;
         _refreshButton.Enabled = false;
@@ -101,7 +171,9 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
 
         try
         {
+            var ct = _disposeCts.Token;
             await CurrencyDisplayLoader.ConfigureAsync(_mediator);
+            if (IsUnavailable) return;
 
             var asOfDate = _asOfDateEdit.EditValue is DateTime dt
                 ? (DateTimeOffset)new DateTimeOffset(DateTime.SpecifyKind(dt.Date.AddDays(1).AddTicks(-1), DateTimeKind.Local))
@@ -118,7 +190,8 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
             var searchText = string.IsNullOrWhiteSpace(_searchEdit.Text) ? null : _searchEdit.Text.Trim();
 
             var query = new GetCustomerReceivablesReportQuery(asOfDate, filter, searchText);
-            var report = await _mediator.Send(query);
+            var report = await _mediator.Send(query, ct);
+            if (report is null || IsUnavailable) return;
 
             _totalReceivablesLabel.Text = CurrencyDisplay.Format(report.TotalReceivables);
             _totalAdvancesLabel.Text = CurrencyDisplay.Format(report.TotalAdvances);
@@ -127,15 +200,23 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
 
             _grid.DataSource = report.Rows;
         }
+        catch (OperationCanceledException) when (IsUnavailable) { }
+        catch (ObjectDisposedException) when (IsUnavailable) { }
         catch (Exception ex)
         {
-            XtraMessageBox.Show(this, $"Failed to load receivables report: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (!IsUnavailable)
+            {
+                XtraMessageBox.Show(this, $"Failed to load receivables report: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
         finally
         {
             _isLoading = false;
-            _refreshButton.Enabled = true;
-            Cursor = Cursors.Default;
+            if (!IsUnavailable)
+            {
+                _refreshButton.Enabled = true;
+                Cursor = Cursors.Default;
+            }
         }
     }
 
@@ -144,7 +225,16 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
 
     private async Task ReceivePaymentSelectedAsync()
     {
-        if (_mediator == null) return;
+        if (_mediator == null || IsUnavailable) return;
+        if (_featurePolicy == null || _currentSession?.UserId is not { } userId ||
+            (!await _featurePolicy.CanUseFeatureAsync(userId, "pos.collect", _disposeCts.Token) &&
+             !await _featurePolicy.CanUseFeatureAsync(userId, "customerreceivables.view", _disposeCts.Token)))
+        {
+            if (!IsUnavailable)
+                XtraMessageBox.Show(this, "You do not have permission to record customer payments.", "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        if (IsUnavailable) return;
         var row = GetFocusedRow();
         if (_pendingCollection is not null)
         {
@@ -195,34 +285,53 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
 
     private async Task SubmitPendingCollectionAsync()
     {
-        if (_pendingCollection is not { } request || _scope is null || !_btnReceivePayment.Enabled)
+        if (_pendingCollection is not { } request || _scope is null || !_btnReceivePayment.Enabled || IsUnavailable)
             return;
 
         _btnReceivePayment.Enabled = false;
         try
         {
             await using var attemptScope = _scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
-            var result = await attemptScope.ServiceProvider.GetRequiredService<IMediator>().Send(request);
+            var result = await attemptScope.ServiceProvider.GetRequiredService<IMediator>().Send(request, _disposeCts.Token);
             _pendingCollection = null;
+            if (IsUnavailable) return;
             XtraMessageBox.Show(this,
                 $"Received {CurrencyDisplay.FormatPlain(result.PaymentReceived)}. Outstanding: {CurrencyDisplay.FormatPlain(result.OutstandingAfter)}.",
                 "Payment Recorded", MessageBoxButtons.OK, MessageBoxIcon.Information);
             await RefreshReportAsync();
         }
+        catch (OperationCanceledException) when (IsUnavailable) { }
+        catch (ObjectDisposedException) when (IsUnavailable) { }
         catch (Exception ex)
         {
-            XtraMessageBox.Show(this, $"Collection could not be confirmed. Select Receive Payment to retry the same collection.\n\n{ex.Message}",
-                "Collection Pending", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (!IsUnavailable)
+            {
+                XtraMessageBox.Show(this, $"Collection could not be confirmed. Select Receive Payment to retry the same collection.\n\n{ex.Message}",
+                    "Collection Pending", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
         finally
         {
-            _btnReceivePayment.Enabled = true;
+            if (!IsUnavailable)
+            {
+                _btnReceivePayment.Enabled = true;
+            }
         }
     }
 
     private async Task OpenBulkReceiveDialogAsync()
     {
-        if (_mediator == null) return;
+        if (_collectionsOnly || IsUnavailable) return;
+        if (_mediator == null || IsUnavailable) return;
+        if (_featurePolicy == null || _currentSession?.UserId is not { } userId ||
+            !await _featurePolicy.CanUseFeatureAsync(userId, "customerreceivables.view", _disposeCts.Token) ||
+            !await _featurePolicy.CanUseFeatureAsync(userId, "customerreceivables.export", _disposeCts.Token))
+        {
+            if (!IsUnavailable)
+                XtraMessageBox.Show(this, "You do not have permission to perform bulk customer collections.", "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        if (IsUnavailable) return;
         var focusedRow = GetFocusedRow();
         using var bulkDialog = new BulkCustomerPaymentForm(_mediator, focusedRow?.CustomerId, _currentSession?.UserId,
             _scope?.ServiceProvider.GetRequiredService<IServiceScopeFactory>());
@@ -234,7 +343,8 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
 
     private async Task ViewLedgerSelectedAsync()
     {
-        if (_mediator == null) return;
+        if (_collectionsOnly || IsUnavailable) return;
+        if (_mediator == null || IsUnavailable) return;
         var row = GetFocusedRow();
         if (row == null)
         {
@@ -242,18 +352,22 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
             return;
         }
 
-        var customer = await _mediator.Send(new GetCustomerByIdQuery(row.CustomerId));
-        if (customer != null)
+        try
         {
+            var customer = await _mediator.Send(new GetCustomerByIdQuery(row.CustomerId), _disposeCts.Token);
+            if (IsUnavailable || customer == null) return;
             using var ledgerDialog = new CustomerLedgerDialog(_mediator, customer);
             ledgerDialog.ShowDialog(this);
-            await RefreshReportAsync();
+            if (!IsUnavailable) await RefreshReportAsync();
         }
+        catch (OperationCanceledException) when (IsUnavailable) { }
+        catch (ObjectDisposedException) when (IsUnavailable) { }
     }
 
     private async Task PrintStatementSelectedAsync()
     {
-        if (_mediator == null) return;
+        if (_collectionsOnly || IsUnavailable) return;
+        if (_mediator == null || IsUnavailable) return;
         var row = GetFocusedRow();
         if (row == null)
         {
@@ -261,13 +375,16 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
             return;
         }
 
-        var customer = await _mediator.Send(new GetCustomerByIdQuery(row.CustomerId));
-        if (customer != null)
+        try
         {
+            var customer = await _mediator.Send(new GetCustomerByIdQuery(row.CustomerId), _disposeCts.Token);
+            if (IsUnavailable || customer == null) return;
             using var ledgerDialog = new CustomerLedgerDialog(_mediator, customer);
             ledgerDialog.ShowDialog(this);
-            await RefreshReportAsync();
+            if (!IsUnavailable) await RefreshReportAsync();
         }
+        catch (OperationCanceledException) when (IsUnavailable) { }
+        catch (ObjectDisposedException) when (IsUnavailable) { }
     }
 
     private async void GridView_DoubleClick(object? sender, EventArgs e)
@@ -375,12 +492,15 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
+        if (disposing && !_disposed)
         {
-            components?.Dispose();
+            _disposed = true;
+            try { _disposeCts.Cancel(); } catch (ObjectDisposedException) { }
             AppearanceManager.Changed -= AppearanceManager_Changed;
+            components?.Dispose();
             _scope?.Dispose();
             _gate.Dispose();
+            _disposeCts.Dispose();
         }
 
         base.Dispose(disposing);

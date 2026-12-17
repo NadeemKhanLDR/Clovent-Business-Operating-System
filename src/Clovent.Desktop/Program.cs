@@ -459,8 +459,37 @@ internal static class Program
                     }
                 }, null);
 
-                Application.Run(navigator.ApplicationContext);
-                StopAndDisposeHost(host, logger);
+                try
+                {
+                    Application.Run(navigator.ApplicationContext);
+                }
+                finally
+                {
+                    // Closing the last window bypasses the explicit sign-out button.
+                    // At this point the UI message loop can no longer run continuations.
+                    try
+                    {
+                        if (host.Services.GetRequiredService<Clovent.Desktop.Sessions.ICurrentSession>().SessionId is Guid id)
+                        {
+                            Task.Run(async () =>
+                            {
+                                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                                using var scope = host.Services.CreateScope();
+                                await scope.ServiceProvider.GetRequiredService<MediatR.IMediator>().Send(
+                                    new Clovent.Authentication.Application.Sessions.Commands.LogOutSessionCommand(id),
+                                    timeout.Token).ConfigureAwait(false);
+                            }).GetAwaiter().GetResult();
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        logger.LogWarning(ex, "Could not end the desktop session during shutdown.");
+                    }
+                    finally
+                    {
+                        StopAndDisposeHost(host, logger);
+                    }
+                }
             }
         }
         catch (Exception ex)

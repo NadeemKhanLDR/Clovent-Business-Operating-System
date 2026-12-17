@@ -168,6 +168,23 @@ public class HoldAndRecallTests
         Assert.Equal("Open", result.Status);
     }
 
+    [Fact]
+    public async Task PosRecallResumesExactlyOnceBeforeAnotherDealCanBeAdded()
+    {
+        var repo = new InMemoryOrderRepository();
+        var order = Order.Create(OrderType.TakeAway, WarehouseId.New());
+        order.AddOrderLine(OrderLineId.New());
+        order.Hold();
+        await repo.AddAsync(order);
+        var handler = new ResumeOrderCommandHandler(repo);
+        var resumed = await Clovent.Desktop.Restaurant.Orders.RestaurantPosForm.ResumeForRecallAsync(
+            OrderDto.FromDomain(order), command => handler.Handle(command, default));
+        Assert.Equal("Open", resumed.Status);
+        Assert.Equal(order.Id.Value, resumed.OrderId);
+        Assert.Same(resumed, await Clovent.Desktop.Restaurant.Orders.RestaurantPosForm.ResumeForRecallAsync(
+            resumed, _ => throw new InvalidOperationException("Already open")));
+    }
+
     // 5. Recalled order retains same Order ID
     [Fact]
     public async Task Scenario05_RecalledOrder_RetainsSameOrderId()

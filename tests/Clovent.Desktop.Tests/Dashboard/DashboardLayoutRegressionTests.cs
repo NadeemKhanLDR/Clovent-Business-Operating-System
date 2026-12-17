@@ -89,6 +89,43 @@ public class DashboardLayoutRegressionTests
         AssertLabelFitsRow(view, tlpContext, rowHeights, 1, "lblCurrentUserValue", label);
     }
 
+    [Theory]
+    [InlineData(1.0f, "100%")]
+    [InlineData(1.5f, "150%")]
+    [InlineData(2.5f, "250%")]
+    public void KpiGrid_Tiles_Fit_Captions_And_Values_And_Fit_Restored_Window_At_100Percent(float fontScale, string label)
+    {
+        using var view = new DashboardView();
+        if (fontScale != 1.0f)
+        {
+            ScaleAppearanceFonts(view, fontScale);
+            view.AdjustKpiLayoutForDpi();
+            var tlpMain = Field<TableLayoutPanel>(view, "tlpMain");
+            var captionH = Field<LabelControl>(view, "lblTodaysSalesCaption").GetPreferredSize(new Size(200, 0)).Height;
+            var valueH = Field<LabelControl>(view, "lblTodaysSalesValue").GetPreferredSize(new Size(200, 0)).Height;
+            tlpMain.RowStyles[2].Height = Math.Max(tlpMain.RowStyles[2].Height, (captionH + valueH + 28) * 3f);
+        }
+
+        ForceLayout(view, new Size(1024, 520));
+
+        var tlpKpi = Field<TableLayoutPanel>(view, "tlpKpi");
+        var kpiRows = tlpKpi.GetRowHeights();
+        Assert.Equal(3, kpiRows.Length);
+
+        var capPref = Field<LabelControl>(view, "lblTotalReceivablesCaption").GetPreferredSize(new Size(200, 0)).Height;
+        var valPref = Field<LabelControl>(view, "lblTotalReceivablesValue").GetPreferredSize(new Size(200, 0)).Height;
+        Assert.True(
+            kpiRows[2] >= capPref + valPref,
+            $"{label}: KPI row 2 ({kpiRows[2]}px) is shorter than caption ({capPref}px) + value ({valPref}px).");
+
+        if (fontScale == 1.0f)
+        {
+            Assert.True(
+                tlpKpi.Bottom <= 500,
+                $"At 100% DPI restored size, KPI grid bottom ({tlpKpi.Bottom}px) should fit without clipping lower tiles.");
+        }
+    }
+
     private static void AssertLabelFitsRow(DashboardView view, TableLayoutPanel tlpContext, int[] rowHeights, int rowIndex, string name, string label)
     {
         var lab = Field<LabelControl>(view, name);

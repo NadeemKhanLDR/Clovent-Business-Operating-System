@@ -25,6 +25,26 @@ public sealed class RecallOrderDialogTests
     private static RecallOrderDialog CreateDialog() =>
         new(new MediatR.Mediator(EmptyServiceProvider.Instance), NullLogger.Instance);
 
+    [Fact]
+    public void HeldDeliveryShowsRecipientInsteadOfWalkInAndDineIn()
+    {
+        using var dialog = CreateDialog();
+        var now = DateTimeOffset.UtcNow;
+        var order = new Clovent.Restaurant.Application.Orders.Dtos.OrderDto(
+            Guid.NewGuid(), "QA-72", null, "Delivery", "Held", null, Guid.NewGuid(),
+            null, null, [], [], [], [], now, now, null, DeliveryCustomerName: "QA Test Delivery",
+            DeliveryPhone: "00000000000", DeliveryFee: 100m);
+        var totals = new Clovent.Restaurant.Application.Orders.OrderTotals(1200, 0, 0, 0, 1300, 0, 1300);
+        var row = typeof(RecallOrderDialog).GetMethod("ToRow", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(dialog, [order, totals, new Dictionary<Guid, string>(),
+                new Dictionary<Guid, Clovent.Restaurant.Application.Customers.Dtos.CustomerDto>(),
+                Array.Empty<Clovent.Restaurant.Application.ActivityLogs.Dtos.ActivityLogEntryDto>()])!;
+        string? Read(string field) => row.GetType().GetProperty(field)!.GetValue(row) as string;
+        Assert.Equal("Delivery", Read("TypeDisplay"));
+        Assert.Equal(order.DeliveryCustomerName, Read("CustomerName"));
+        Assert.Equal(order.DeliveryPhone, Read("Phone"));
+    }
+
     private static object? Field(object instance, string name) =>
         instance.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(instance);
 

@@ -129,6 +129,9 @@ public sealed partial class RestaurantPosForm : XtraForm
     private ToolStripMenuItem _backOfficeMenuItem = null!;
     private bool _canAccessBackOffice;
     private bool _canOpenCustomerCollections;
+    private bool _canMoveCash;
+    private bool _closeAfterPayment;
+    private bool _canEndOfDay;
     private bool _canPerformRefund;
     private IContinuityCoordinator? _continuityCoordinator;
     private IActiveOrderCheckpointStore? _checkpointStore;
@@ -1406,6 +1409,12 @@ public sealed partial class RestaurantPosForm : XtraForm
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         base.OnFormClosing(e);
+        if (_isRecordingPayment && e.CloseReason == CloseReason.UserClosing)
+        {
+            e.Cancel = true;
+            _closeAfterPayment = true;
+            return;
+        }
 
         if (Clovent.Desktop.Forms.Base.DesignModeHelper.IsInDesignMode)
             return;
@@ -1901,11 +1910,11 @@ public sealed partial class RestaurantPosForm : XtraForm
         await EnsureOrderResumedIfHeldAsync();
         _hasUnsavedEdits = true;
 
+        // A prior deal override is not a current menu quote. Increasing it would
+        // revalidate the deal price against the regular price and reject the sale.
         var existingLineDb = _currentOrderLines.FirstOrDefault(l =>
-            !l.IsVoided &&
-            l.ProductVariantId == variantId &&
-            l.UnitPrice==(expectedUnitPrice??_sellingPricesByVariantId.GetValueOrDefault(variantId,l.UnitPrice)) &&
-            string.IsNullOrEmpty(l.Notes));
+            PosLineMerge.CanIncrease(l, variantId,
+                expectedUnitPrice ?? _sellingPricesByVariantId.GetValueOrDefault(variantId, l.UnitPrice)));
 
         OrderLineDto lineDtoDb;
         if (existingLineDb is not null)
@@ -2500,6 +2509,15 @@ public sealed partial class RestaurantPosForm : XtraForm
         layout.SetRowSpan(lblIcon, 2);
         layout.Controls.Add(lblName, 1, 0);
         layout.Controls.Add(lblCount, 1, 1);
+        lblName.Margin = lblCount.Margin = Padding.Empty;
+
+        // A monitor change can shrink existing cards below their original
+        // dimensions while the two caption fonts retain their point sizes.
+        card.SizeChanged += (_, _) =>
+        {
+            if (card.Width < 140 || card.Height < 44)
+                card.Size = new Size(Math.Max(140, card.Width), Math.Max(44, card.Height));
+        };
 
         card.Controls.Add(layout);
 
@@ -3323,7 +3341,7 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task ReloadTablesAsync()
     {
-        var selectedTableId = _currentOrder?.TableId ?? _tablePicker.SelectedId;
+        var selectedTableId = _currentOrder?.TableId;
 
         if (_continuityCoordinator?.IsContinuityModeActive == true)
         {
@@ -3692,6 +3710,9 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
     }
 
+    internal static Task<OrderDto> ResumeForRecallAsync(OrderDto order, Func<ResumeOrderCommand, Task<OrderDto>> send) =>
+        order.Status == "Held" ? send(new ResumeOrderCommand(order.OrderId)) : Task.FromResult(order);
+
     private async Task RecallOrderAsync()
     {
         using var dialog = new RecallOrderDialog(_mediator, _logger);
@@ -3746,7 +3767,7 @@ public sealed partial class RestaurantPosForm : XtraForm
 
         try
         {
-            _currentOrder = freshTarget;
+            _currentOrder = await ResumeForRecallAsync(freshTarget, command => _mediator.Send(command));
             _hasUnsavedEdits = false;
             await LogActivityAsync("Recall Order", $"{freshTarget.OrderNumber}");
 
@@ -4796,6 +4817,8 @@ public sealed partial class RestaurantPosForm : XtraForm
     private async Task UpdatePermissionsAsync()
     {
         _canOpenCustomerCollections = false;
+        _canMoveCash = false;
+        _canEndOfDay = false;
         if (_currentSession.UserId is not { } userId)
         {
             _permissions = [];
@@ -4828,8 +4851,10 @@ public sealed partial class RestaurantPosForm : XtraForm
                 }
 
                 _canAccessBackOffice = codeSet.Any(c => c.StartsWith("menu.", StringComparison.OrdinalIgnoreCase) && !c.Equals("menu.pos", StringComparison.OrdinalIgnoreCase));
-                _canOpenCustomerCollections = codeSet.Contains("menu.customerreceivables")
-                    && codeSet.Contains("feature.customerreceivables.view");
+                _canOpenCustomerCollections = codeSet.Contains("feature.pos.collect")
+                    || (codeSet.Contains("menu.customerreceivables") && codeSet.Contains("feature.customerreceivables.view"));
+                _canMoveCash = codeSet.Contains("feature.shifts.cashmovement");
+                _canEndOfDay = codeSet.Contains("feature.endofday.view") || codeSet.Contains("feature.endofday.close");
             }
             else
             {
@@ -4837,13 +4862,21 @@ public sealed partial class RestaurantPosForm : XtraForm
                 {
                     _permissions[operation] = await _featurePolicy.CanUseFeatureAsync(userId, $"{FeatureCode}.{operation}");
                 }
-                _canAccessBackOffice = true;
+                _canAccessBackOffice = false;
+                _canOpenCustomerCollections = await _featurePolicy.CanUseFeatureAsync(userId, "pos.collect")
+                    || await _featurePolicy.CanUseFeatureAsync(userId, "customerreceivables.view");
+                _canMoveCash = await _featurePolicy.CanUseFeatureAsync(userId, "shifts.cashmovement");
+                _canEndOfDay = await _featurePolicy.CanUseFeatureAsync(userId, "endofday.view")
+                    || await _featurePolicy.CanUseFeatureAsync(userId, "endofday.close");
             }
         }
         catch (Exception ex)
         {
             _logger?.LogWarning(ex, "Failed to evaluate permissions for user {UserId}", userId);
             _canAccessBackOffice = false;
+            _canOpenCustomerCollections = false;
+            _canMoveCash = false;
+            _canEndOfDay = false;
         }
 
         // Refund / Return is available to authenticated POS operators; execution enforces action-bound manager approval and backend pos.refund authorization.
@@ -4954,9 +4987,11 @@ public sealed partial class RestaurantPosForm : XtraForm
         _openShiftMenuItem.Enabled = !hasShift;
         _currentShiftMenuItem.Enabled = hasShift;
         _closeShiftMenuItem.Enabled = hasShift;
-        _cashMovementMenuItem.Enabled = hasShift;
+        _cashMovementMenuItem.Enabled = hasShift && _canMoveCash;
+        _cashMovementMenuItem.Visible = _canMoveCash;
         _printLastReceiptMenuItem.Enabled = hasShift;
-        _endOfDayMenuItem.Enabled = true;
+        _endOfDayMenuItem.Enabled = _canEndOfDay;
+        _endOfDayMenuItem.Visible = _canEndOfDay;
         _backOfficeMenuItem.Enabled = _canAccessBackOffice;
         _backOfficeMenuItem.Visible = _canAccessBackOffice;
     }
@@ -4970,7 +5005,8 @@ public sealed partial class RestaurantPosForm : XtraForm
     private async Task OpenCustomerCollectionsAsync()
     {
         if (!_canOpenCustomerCollections || _currentSession.UserId is not { } userId
-            || !await _featurePolicy.CanUseFeatureAsync(userId, "customerreceivables.view"))
+            || (!await _featurePolicy.CanUseFeatureAsync(userId, "pos.collect")
+                && !await _featurePolicy.CanUseFeatureAsync(userId, "customerreceivables.view")))
             return;
 
         if (_continuityCoordinator?.IsContinuityModeActive == true)
@@ -4982,7 +5018,7 @@ public sealed partial class RestaurantPosForm : XtraForm
 
         var factory = _scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>();
         using var dialog = new XtraForm { Text = "Customer Collections" };
-        var view = new CustomerReceivablesReportView(factory, _currentSession) { Dock = DockStyle.Fill };
+        var view = new CustomerReceivablesReportView(factory, _currentSession, collectionsOnly: true) { Dock = DockStyle.Fill };
         dialog.Controls.Add(view);
         DesktopDialogSizing.Apply(dialog, 1040, 700, 560, 400, this, resizable: true);
         dialog.ShowDialog(this);
@@ -5144,6 +5180,13 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task HandleCashMovementAsync()
     {
+        if (!_canMoveCash || _currentSession.UserId is not { } userId ||
+            !await _featurePolicy.CanUseFeatureAsync(userId, "shifts.cashmovement"))
+        {
+            XtraMessageBox.Show(this, "You do not have permission to record cash movements or withdrawals.", "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
         if (_activeShift == null)
         {
             XtraMessageBox.Show(this, "No active shift is currently open.", "Cash Movement", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -5279,6 +5322,14 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task HandleEndOfDayAsync()
     {
+        if (!_canEndOfDay || _currentSession.UserId is not { } userId ||
+            (!await _featurePolicy.CanUseFeatureAsync(userId, "endofday.view") &&
+             !await _featurePolicy.CanUseFeatureAsync(userId, "endofday.close")))
+        {
+            XtraMessageBox.Show(this, "You do not have permission to access End of Day.", "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
         var branchId = _activeShift?.BranchId ?? _lastKnownBranchId;
         var branchName = "Branch";
         var businessDate = _activeShift != null
@@ -5347,6 +5398,12 @@ public sealed partial class RestaurantPosForm : XtraForm
     /// </summary>
     public async Task RequestNavigateToBackOfficeAsync()
     {
+        if (!_canAccessBackOffice)
+        {
+            XtraMessageBox.Show(this, "You do not have permission to access Back Office.", "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
         if (HasInProgressOrder())
         {
             using var guardDialog = new PosNavigationGuardDialog();
@@ -5551,6 +5608,7 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private void UpdateButtonStates()
     {
+        if (IsDisposed || Disposing || _managedResourcesReleased) return;
         var status = _currentOrder?.Status;
         var isOpen = status == "Open";
         var isHeld = status == "Held";
@@ -6161,8 +6219,21 @@ public sealed partial class RestaurantPosForm : XtraForm
         finally
         {
             _isRecordingPayment = false;
-            UpdateButtonStates();
+            if (!IsDisposed && !Disposing && !_managedResourcesReleased)
+            {
+                UpdateButtonStates();
+                if (_closeAfterPayment && IsHandleCreated)
+                {
+                    _closeAfterPayment = false;
+                    BeginInvoke(new Action(CloseAfterPayment));
+                }
+            }
         }
+    }
+
+    private void CloseAfterPayment()
+    {
+        if (!IsDisposed && !Disposing && !_managedResourcesReleased) Close();
     }
 
     private void AmountEdit_EditValueChanged(object? sender, EventArgs e) => UpdateChangeDisplay();
@@ -6517,6 +6588,12 @@ public sealed partial class RestaurantPosForm : XtraForm
         var cacheVersion = _continuityCoordinator?.ActiveCache?.Metadata.CacheVersion.ToString() ?? "1";
         var localReceiptNo = _continuityCoordinator?.GetNextLocalReceiptNumber() ?? LocalReceiptNumber.Generate("T01", nextSeq);
 
+        var drawer = _activeShift;
+        if (drawer is null || drawer.ShiftId == Guid.Empty || drawer.Status != "Open" ||
+            drawer.CashierId != _currentSession.UserId || drawer.WarehouseId != warehouseId ||
+            drawer.BranchId == Guid.Empty)
+            throw new InvalidOperationException("An open shift at this location is required for offline payments.");
+
         var orderSnapshot = new EmergencyOrderSnapshot(
             _currentOrderType.ToString(),
             selectedTableId,
@@ -6531,13 +6608,13 @@ public sealed partial class RestaurantPosForm : XtraForm
             null,
             0m,
             "PKR",
-            cacheVersion);
+            cacheVersion, drawer.ShiftId);
 
         var txId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
         var cashierName = _currentSession.DisplayName ?? "Cashier";
         var terminalId = Environment.MachineName;
-        var branchId = Guid.Empty;
+        var branchId = drawer.BranchId;
         var change = Math.Max(0, tendered - grandTotal);
 
         var lastHash = await journalStore.GetLastTransactionHashAsync().ConfigureAwait(true);
@@ -6562,7 +6639,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             warehouseId,
             cashierName,
             grandTotal,
-            "Cash");
+            "Cash", drawer.ShiftId);
 
         var emergencyTx = new EmergencyTransaction
         {
@@ -7706,7 +7783,7 @@ public sealed partial class RestaurantPosForm : XtraForm
                     return;
                 }
 
-                await HandleQuickOrderAddAsync(captured, preview.StartMode, preview.SelectedTableId);
+                await TryRunAsync(() => HandleQuickOrderAddAsync(captured, preview.StartMode, preview.SelectedTableId), "add the deal");
             };
             _quickOrdersFlowPanel.Controls.Add(button);
         }
@@ -7727,6 +7804,13 @@ public sealed partial class RestaurantPosForm : XtraForm
         if (template.WarehouseId is { } scopeWarehouse && scopeWarehouse != (_currentOrder?.WarehouseId ?? _warehousePicker.SelectedId))
         {
             XtraMessageBox.Show(this, "This deal belongs to a different location. Refresh Quick Orders.", "Location changed");
+            return;
+        }
+        if (template.Items.Count == 0 || template.Items.Any(item =>
+                !_variantsById.TryGetValue(item.VariantId, out var available) ||
+                !ProductSaleAvailability.CanSell(available.Status, available.ProductStatus, available.IsAvailable)))
+        {
+            XtraMessageBox.Show(this, "This deal contains a missing or unavailable item. Review the deal before selling it.", "Unavailable deal");
             return;
         }
         if (_isApplyingQuickOrder) return;
@@ -7798,8 +7882,6 @@ public sealed partial class RestaurantPosForm : XtraForm
                         return;
                     }
 
-                    void SelectTable() => _tablePicker.SelectId(tableId);
-                    if (InvokeRequired) Invoke(SelectTable); else SelectTable();
                     var order = await _mediator.Send(new CreateOrderCommand(OrderType.DineIn, effectiveWarehouseId, tableId));
                     if (_defaultCustomerId is { } defaultCustId)
                     {
@@ -7809,6 +7891,8 @@ public sealed partial class RestaurantPosForm : XtraForm
                     _currentOrderLines = [];
                     newlyCreatedOrderId = order.OrderId;
                     _hasUnsavedEdits = true;
+                    void SelectTable() => _tablePicker.SelectId(tableId);
+                    if (InvokeRequired) Invoke(SelectTable); else SelectTable();
                     await LogActivityAsync("New Order", $"{_currentOrder.OrderNumber} (Dine-In)");
                 }
                 else
@@ -7855,7 +7939,7 @@ public sealed partial class RestaurantPosForm : XtraForm
                         _logger.LogError(rbEx, "Failed to cancel order {OrderId} during rollback.", rollbackId);
                     }
                     _currentOrder = null;
-                    void ResetTablePicker() => _tablePicker.SelectId(null);
+                    void ResetTablePicker() { if (!IsDisposed && !Disposing && !_tablePicker.IsDisposed) _tablePicker.SelectId(null); }
                     if (InvokeRequired) Invoke(ResetTablePicker); else ResetTablePicker();
                     await ReloadTablesAsync();
                     await RefreshOrderAsync();

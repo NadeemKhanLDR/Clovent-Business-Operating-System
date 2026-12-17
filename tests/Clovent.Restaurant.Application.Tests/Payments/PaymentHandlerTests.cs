@@ -15,6 +15,7 @@ namespace Clovent.Restaurant.Application.Tests.Payments;
 
 public class PaymentHandlerTests
 {
+    private static readonly Guid _fixtureDrawer = Guid.NewGuid();
     /// <summary>
     /// Builds a <see cref="RecordPaymentCommandHandler"/> and gives <paramref name="order"/> a
     /// single line worth <paramref name="billTotal"/>, so the handler's server-side
@@ -63,7 +64,7 @@ public class PaymentHandlerTests
         orderRepository.Add(order);
 
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 25m);
-        var result = await handler.Handle(new RecordPaymentCommand(order.Id.Value, paymentMethod.Id.Value, 25m), CancellationToken.None);
+        var result = await handler.Handle(new RecordPaymentCommand(order.Id.Value, paymentMethod.Id.Value, 25m, ShiftId: _fixtureDrawer), CancellationToken.None);
 
         Assert.Contains(new PaymentId(result.PaymentId), order.PaymentIds);
         Assert.Equal(25m, result.Amount);
@@ -138,7 +139,7 @@ public class PaymentHandlerTests
         orderRepository.Add(order);
 
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 250m);
-        var result = await handler.Handle(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 250m), CancellationToken.None);
+        var result = await handler.Handle(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 250m, ShiftId: _fixtureDrawer), CancellationToken.None);
 
         Assert.Equal(250m, customer.OutstandingBalance);
 
@@ -169,7 +170,7 @@ public class PaymentHandlerTests
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 50m);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            handler.Handle(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 50m), CancellationToken.None));
+            handler.Handle(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 50m, ShiftId: _fixtureDrawer), CancellationToken.None));
 
         Assert.Equal("A customer must be selected for Credit / Pay Later sales.", ex.Message);
     }
@@ -205,7 +206,7 @@ public class PaymentHandlerTests
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 50m);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            handler.Handle(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 50m), CancellationToken.None));
+            handler.Handle(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 50m, ShiftId: _fixtureDrawer), CancellationToken.None));
 
         Assert.Equal($"The customer '{customer.Name}' is inactive.", ex.Message);
     }
@@ -241,7 +242,7 @@ public class PaymentHandlerTests
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 150m);
 
         // Adding 150 credit payment brings outstanding to 550, which exceeds 500 limit.
-        var cmd = new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 150m, ExceedCreditLimitApproved: false);
+        var cmd = new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 150m, ExceedCreditLimitApproved: false, ShiftId: _fixtureDrawer);
         
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             handler.Handle(cmd, CancellationToken.None));
@@ -287,7 +288,7 @@ public class PaymentHandlerTests
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 150m);
 
         // Adding 150 credit payment brings outstanding to 550, but we pass ExceedCreditLimitApproved = true
-        var cmd = new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 150m, ExceedCreditLimitApproved: true);
+        var cmd = new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 150m, ExceedCreditLimitApproved: true, ShiftId: _fixtureDrawer);
         
         var result = await handler.Handle(cmd, CancellationToken.None);
 
@@ -335,7 +336,7 @@ public class PaymentHandlerTests
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 100m);
 
         // Adding 100 credit payment brings outstanding to 500 (exactly limit).
-        var cmd = new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 100m, ExceedCreditLimitApproved: false);
+        var cmd = new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 100m, ExceedCreditLimitApproved: false, ShiftId: _fixtureDrawer);
         
         var result = await handler.Handle(cmd, CancellationToken.None);
 
@@ -372,7 +373,7 @@ public class PaymentHandlerTests
 
         // Record a credit sale payment of 150m first
         var recordHandler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 150m);
-        var recordResult = await recordHandler.Handle(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 150m), CancellationToken.None);
+        var recordResult = await recordHandler.Handle(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 150m, ShiftId: _fixtureDrawer), CancellationToken.None);
         
         Assert.Equal(150m, customer.OutstandingBalance);
 
@@ -431,7 +432,7 @@ public class PaymentHandlerTests
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 150m);
 
         // ExceedCreditLimitApproved = false simulates user who does NOT have pos.exceedcreditlimit
-        var cmd = new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 150m, ExceedCreditLimitApproved: false);
+        var cmd = new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 150m, ExceedCreditLimitApproved: false, ShiftId: _fixtureDrawer);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             handler.Handle(cmd, CancellationToken.None));
@@ -487,7 +488,7 @@ public class PaymentHandlerTests
 
         // 2. Record payment with ExceedCreditLimitApproved = true
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 150m);
-        var cmd = new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 150m, ExceedCreditLimitApproved: true);
+        var cmd = new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 150m, ExceedCreditLimitApproved: true, ShiftId: _fixtureDrawer);
 
         var result = await handler.Handle(cmd, CancellationToken.None);
 
@@ -541,7 +542,7 @@ public class PaymentHandlerTests
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 150m);
 
         // ExceedCreditLimitApproved = false simulates manager override is denied/cancelled
-        var cmd = new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 150m, ExceedCreditLimitApproved: false);
+        var cmd = new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 150m, ExceedCreditLimitApproved: false, ShiftId: _fixtureDrawer);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             handler.Handle(cmd, CancellationToken.None));
@@ -582,8 +583,8 @@ public class PaymentHandlerTests
 
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 500m);
 
-        var first = await handler.Handle(new RecordPaymentCommand(order.Id.Value, cash.Id.Value, 200m), CancellationToken.None);
-        var second = await handler.Handle(new RecordPaymentCommand(order.Id.Value, cash.Id.Value, 300m), CancellationToken.None);
+        var first = await handler.Handle(new RecordPaymentCommand(order.Id.Value, cash.Id.Value, 200m, ShiftId: _fixtureDrawer), CancellationToken.None);
+        var second = await handler.Handle(new RecordPaymentCommand(order.Id.Value, cash.Id.Value, 300m, ShiftId: _fixtureDrawer), CancellationToken.None);
 
         Assert.Equal(200m, first.Amount);
         Assert.Equal(300m, second.Amount);
@@ -615,10 +616,10 @@ public class PaymentHandlerTests
 
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 500m);
 
-        await handler.Handle(new RecordPaymentCommand(order.Id.Value, cash.Id.Value, 500m), CancellationToken.None);
+        await handler.Handle(new RecordPaymentCommand(order.Id.Value, cash.Id.Value, 500m, ShiftId: _fixtureDrawer), CancellationToken.None);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            handler.Handle(new RecordPaymentCommand(order.Id.Value, cash.Id.Value, 500m), CancellationToken.None));
+            handler.Handle(new RecordPaymentCommand(order.Id.Value, cash.Id.Value, 500m, ShiftId: _fixtureDrawer), CancellationToken.None));
 
         Assert.Contains("more than the 0.00 still outstanding", ex.Message);
 
@@ -645,15 +646,15 @@ public class PaymentHandlerTests
 
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 500m);
 
-        await handler.Handle(new RecordPaymentCommand(order.Id.Value, cash.Id.Value, 400m), CancellationToken.None);
+        await handler.Handle(new RecordPaymentCommand(order.Id.Value, cash.Id.Value, 400m, ShiftId: _fixtureDrawer), CancellationToken.None);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            handler.Handle(new RecordPaymentCommand(order.Id.Value, cash.Id.Value, 200m), CancellationToken.None));
+            handler.Handle(new RecordPaymentCommand(order.Id.Value, cash.Id.Value, 200m, ShiftId: _fixtureDrawer), CancellationToken.None));
 
         Assert.Contains("more than the 100.00 still outstanding", ex.Message);
 
         // Settling the actual remaining 100 must still be accepted.
-        var final = await handler.Handle(new RecordPaymentCommand(order.Id.Value, cash.Id.Value, 100m), CancellationToken.None);
+        var final = await handler.Handle(new RecordPaymentCommand(order.Id.Value, cash.Id.Value, 100m, ShiftId: _fixtureDrawer), CancellationToken.None);
         Assert.Equal(100m, final.Amount);
     }
 
@@ -807,7 +808,7 @@ public class PaymentHandlerTests
         orderRepository.Add(order);
 
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 630.00m);
-        var result = await handler.Handle(new RecordPaymentCommand(order.Id.Value, cashMethod.Id.Value, 630.00m), CancellationToken.None);
+        var result = await handler.Handle(new RecordPaymentCommand(order.Id.Value, cashMethod.Id.Value, 630.00m, ShiftId: _fixtureDrawer), CancellationToken.None);
 
         Assert.NotNull(result);
         Assert.Equal(630.00m, result.Amount);
@@ -855,7 +856,7 @@ public class PaymentHandlerTests
         orderRepository.Add(order);
 
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 630.00m);
-        var result = await handler.Handle(new RecordPaymentCommand(order.Id.Value, cashMethod.Id.Value, 300.00m), CancellationToken.None);
+        var result = await handler.Handle(new RecordPaymentCommand(order.Id.Value, cashMethod.Id.Value, 300.00m, ShiftId: _fixtureDrawer), CancellationToken.None);
 
         Assert.Equal(300.00m, result.Amount);
     }
@@ -878,7 +879,7 @@ public class PaymentHandlerTests
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 100.00m);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            handler.Handle(new RecordPaymentCommand(order.Id.Value, cashMethod.Id.Value, 150.00m), CancellationToken.None));
+            handler.Handle(new RecordPaymentCommand(order.Id.Value, cashMethod.Id.Value, 150.00m, ShiftId: _fixtureDrawer), CancellationToken.None));
     }
 
     [Fact]
@@ -900,8 +901,8 @@ public class PaymentHandlerTests
 
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 630.00m);
 
-        var pay1 = await handler.Handle(new RecordPaymentCommand(order.Id.Value, cashMethod.Id.Value, 300.00m), CancellationToken.None);
-        var pay2 = await handler.Handle(new RecordPaymentCommand(order.Id.Value, cardMethod.Id.Value, 330.00m), CancellationToken.None);
+        var pay1 = await handler.Handle(new RecordPaymentCommand(order.Id.Value, cashMethod.Id.Value, 300.00m, ShiftId: _fixtureDrawer), CancellationToken.None);
+        var pay2 = await handler.Handle(new RecordPaymentCommand(order.Id.Value, cardMethod.Id.Value, 330.00m, ShiftId: _fixtureDrawer), CancellationToken.None);
 
         Assert.Equal(300.00m, pay1.Amount);
         Assert.Equal(330.00m, pay2.Amount);
@@ -926,7 +927,7 @@ public class PaymentHandlerTests
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 100.00m);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            handler.Handle(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 100.00m), CancellationToken.None));
+            handler.Handle(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 100.00m, ShiftId: _fixtureDrawer), CancellationToken.None));
     }
 
     [Fact]
@@ -953,7 +954,7 @@ public class PaymentHandlerTests
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 600.00m);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            handler.Handle(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 600.00m, ExceedCreditLimitApproved: false), CancellationToken.None));
+            handler.Handle(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 600.00m, ExceedCreditLimitApproved: false, ShiftId: _fixtureDrawer), CancellationToken.None));
     }
 
     [Fact]
@@ -978,7 +979,7 @@ public class PaymentHandlerTests
         orderRepository.Add(order);
 
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 600.00m);
-        var result = await handler.Handle(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 600.00m, ExceedCreditLimitApproved: true), CancellationToken.None);
+        var result = await handler.Handle(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 600.00m, ExceedCreditLimitApproved: true, ShiftId: _fixtureDrawer), CancellationToken.None);
 
         Assert.Equal(600.00m, result.Amount);
         Assert.Equal(600.00m, customer.OutstandingBalance);
@@ -1001,7 +1002,7 @@ public class PaymentHandlerTests
             paymentMethodRepository, new FakeOrderLineRepository(), new FakeDiscountRepository(), new FakeServiceChargeRepository());
 
         await Assert.ThrowsAsync<NotFoundException>(() =>
-            handler.Handle(new RecordPaymentCommand(Guid.NewGuid(), cashMethod.Id.Value, 50.00m), CancellationToken.None));
+            handler.Handle(new RecordPaymentCommand(Guid.NewGuid(), cashMethod.Id.Value, 50.00m, ShiftId: _fixtureDrawer), CancellationToken.None));
     }
 
     [Fact]
@@ -1021,7 +1022,7 @@ public class PaymentHandlerTests
             paymentMethodRepository, new FakeOrderLineRepository(), new FakeDiscountRepository(), new FakeServiceChargeRepository());
 
         await Assert.ThrowsAsync<NotFoundException>(() =>
-            handler.Handle(new RecordPaymentCommand(order.Id.Value, Guid.NewGuid(), 50.00m), CancellationToken.None));
+            handler.Handle(new RecordPaymentCommand(order.Id.Value, Guid.NewGuid(), 50.00m, ShiftId: _fixtureDrawer), CancellationToken.None));
     }
 
     [Fact]
@@ -1049,7 +1050,7 @@ public class PaymentHandlerTests
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 100.00m);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            handler.Handle(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 100.00m), CancellationToken.None));
+            handler.Handle(new RecordPaymentCommand(order.Id.Value, creditMethod.Id.Value, 100.00m, ShiftId: _fixtureDrawer), CancellationToken.None));
     }
 
     [Fact]
@@ -1070,11 +1071,11 @@ public class PaymentHandlerTests
         var handler = CreateRecordHandler(orderRepository, paymentRepository, customerRepository, ledgerRepository, paymentMethodRepository, order, 100.00m);
 
         // First payment settles balance to 0
-        await handler.Handle(new RecordPaymentCommand(order.Id.Value, cashMethod.Id.Value, 100.00m), CancellationToken.None);
+        await handler.Handle(new RecordPaymentCommand(order.Id.Value, cashMethod.Id.Value, 100.00m, ShiftId: _fixtureDrawer), CancellationToken.None);
 
         // Attempting another payment must throw InvalidOperationException
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            handler.Handle(new RecordPaymentCommand(order.Id.Value, cashMethod.Id.Value, 10.00m), CancellationToken.None));
+            handler.Handle(new RecordPaymentCommand(order.Id.Value, cashMethod.Id.Value, 10.00m, ShiftId: _fixtureDrawer), CancellationToken.None));
     }
 
     #endregion

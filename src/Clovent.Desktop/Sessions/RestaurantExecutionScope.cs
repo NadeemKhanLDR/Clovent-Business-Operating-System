@@ -56,7 +56,10 @@ internal sealed class RestaurantExecutionScopeBehavior<TRequest, TResponse>(
 {
     public async Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken)
     {
-        if (typeof(TRequest).Assembly != typeof(CreateCustomerCommand).Assembly || contextAccessor.Current is not null)
+        var reqAssembly = typeof(TRequest).Assembly;
+        if ((reqAssembly != typeof(CreateCustomerCommand).Assembly &&
+             reqAssembly != typeof(Clovent.Identity.Application.Roles.Commands.CreateRoleCommand).Assembly) ||
+            contextAccessor.Current is not null)
             return await next().ConfigureAwait(false);
 
         var context = await scope.ResolveAsync(cancellationToken).ConfigureAwait(false);

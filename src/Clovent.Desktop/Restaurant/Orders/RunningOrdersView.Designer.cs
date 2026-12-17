@@ -73,6 +73,7 @@ partial class RunningOrdersView
         [
             new MasterDataColumn("OrderNumber", "Order #", 120),
             new MasterDataColumn("OrderType", "Type", 85),
+            new MasterDataColumn("SaleStatus", "Sale", 85),
             new MasterDataColumn("TableCode", "Table", 75),
             new MasterDataColumn("DeliveryStatus", "Delivery Status", 115),
             new MasterDataColumn("Packing", "Packing", 72),
@@ -83,15 +84,15 @@ partial class RunningOrdersView
             new MasterDataColumn("CreatedAtUtc", "Opened (UTC)", 135),
         ],
         [
-            new MasterDataListAction<OrderRow>("Hold", row => _mediator.Send(new HoldOrderCommand(row.OrderId)), FeatureOperation: "hold"),
-            new MasterDataListAction<OrderRow>("Send to Kitchen", row => _mediator.Send(new SendOrderToKitchenCommand(row.OrderId)), FeatureOperation: "sendtokitchen"),
-            new MasterDataListAction<OrderRow>("Edit Delivery", EditDeliveryAsync, row => row.OrderType == "Delivery", FeatureOperation: "edit"),
-            new MasterDataListAction<OrderRow>("Preparing", SetPreparingAsync, row => row.OrderType == "Delivery" && row.DeliveryStatus is "Received" or "None", FeatureOperation: "edit"),
-            new MasterDataListAction<OrderRow>("Ready", SetReadyAsync, row => row.OrderType == "Delivery" && row.DeliveryStatus is "Preparing", FeatureOperation: "edit"),
-            new MasterDataListAction<OrderRow>("Assign Rider", AssignRiderAsync, row => row.OrderType == "Delivery" && row.DeliveryStatus is "Ready" or "Preparing", FeatureOperation: "edit"),
-            new MasterDataListAction<OrderRow>("Delivered", SetDeliveredAsync, row => row.OrderType == "Delivery" && row.DeliveryStatus is "OutForDelivery", FeatureOperation: "edit"),
-            new MasterDataListAction<OrderRow>("Void", VoidAsync, FeatureOperation: "void"),
-            new MasterDataListAction<OrderRow>("Cancel", CancelAsync, FeatureOperation: "cancel"),
+            new MasterDataListAction<OrderRow>("Hold", row => _mediator.Send(new HoldOrderCommand(row.OrderId)), row => row.SaleStatus == "Open", FeatureOperation: "hold"),
+            new MasterDataListAction<OrderRow>("Send to Kitchen", row => _mediator.Send(new SendOrderToKitchenCommand(row.OrderId)), row => row.SaleStatus == "Open", FeatureOperation: "sendtokitchen"),
+            new MasterDataListAction<OrderRow>("Edit Delivery", EditDeliveryAsync, row => row.SaleStatus == "Open" && row.OrderType == "Delivery", FeatureOperation: "editline"),
+            new MasterDataListAction<OrderRow>("Preparing", SetPreparingAsync, row => row.OrderType == "Delivery" && row.DeliveryStatus is "Received" or "None", FeatureOperation: "complete"),
+            new MasterDataListAction<OrderRow>("Ready", SetReadyAsync, row => row.OrderType == "Delivery" && row.DeliveryStatus is "Preparing", FeatureOperation: "complete"),
+            new MasterDataListAction<OrderRow>("Assign Rider", AssignRiderAsync, row => row.OrderType == "Delivery" && row.DeliveryStatus is "Ready" or "Preparing", FeatureOperation: "complete"),
+            new MasterDataListAction<OrderRow>("Delivered", SetDeliveredAsync, row => row.OrderType == "Delivery" && row.DeliveryStatus is "OutForDelivery", FeatureOperation: "complete"),
+            new MasterDataListAction<OrderRow>("Void", VoidAsync, row => row.SaleStatus == "Open", FeatureOperation: "void"),
+            new MasterDataListAction<OrderRow>("Cancel", CancelAsync, row => row.SaleStatus == "Open", FeatureOperation: "cancel"),
         ])
         {
             LoadItemsAsync = LoadItemsAsync,

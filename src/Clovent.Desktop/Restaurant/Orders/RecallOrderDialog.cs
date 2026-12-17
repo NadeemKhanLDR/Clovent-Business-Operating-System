@@ -305,7 +305,12 @@ CloseButton Bounds: {_closeButton.Bounds}
         IReadOnlyDictionary<Guid, Clovent.Restaurant.Application.Customers.Dtos.CustomerDto> customersById,
         IReadOnlyCollection<Clovent.Restaurant.Application.ActivityLogs.Dtos.ActivityLogEntryDto> activity)
     {
-        var orderTypeDisplay = order.OrderType == "TakeAway" ? "Take Away" : "Dine In";
+        var orderTypeDisplay = order.OrderType switch
+        {
+            "TakeAway" => "Take Away",
+            "DineIn" => "Dine In",
+            _ => order.OrderType
+        };
 
         // Section 18: Table display must never duplicate prefixes (no T-T-01)
         var tableDisplay = "-";
@@ -323,6 +328,13 @@ CloseButton Bounds: {_closeButton.Bounds}
         var customerName = customer?.Name ?? "Walk-in Customer";
         var customerCode = customer is not null && !string.IsNullOrWhiteSpace(customer.Code) ? customer.Code : "-";
         var phone = customer?.MobileNumber is { Length: > 0 } mobile ? mobile : "-";
+        if (order.OrderType == "Delivery")
+        {
+            if (!string.IsNullOrWhiteSpace(order.DeliveryCustomerName))
+                customerName = order.DeliveryCustomerName;
+            if (!string.IsNullOrWhiteSpace(order.DeliveryPhone))
+                phone = order.DeliveryPhone;
+        }
         var invoiceDisplay = order.DailySalesNumber is { } n ? $"INV-{n:D6}" : "-";
 
         var paymentDisplay = summary.Balance <= 0.005m

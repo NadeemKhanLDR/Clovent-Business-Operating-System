@@ -18,6 +18,11 @@ public interface IOrderRepository
     /// <summary>Retrieves every order whose status is <see cref="OrderStatus.Open"/> - the Running Orders screen's data source.</summary>
     Task<IReadOnlyCollection<Order>> GetOpenAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Paid deliveries still awaiting fulfillment, separate from open sales.</summary>
+    async Task<IReadOnlyCollection<Order>> GetPendingPaidDeliveriesAsync(CancellationToken cancellationToken = default) =>
+        (await GetAllAsync(cancellationToken)).Where(o => o.Status == OrderStatus.Completed &&
+            o.OrderType == OrderType.Delivery && o.DeliveryStatus is not (DeliveryStatus.Delivered or DeliveryStatus.Cancelled)).ToArray();
+
     /// <summary>Retrieves every order whose status is <see cref="OrderStatus.Held"/> - the Hold Orders screen's data source.</summary>
     Task<IReadOnlyCollection<Order>> GetHeldAsync(CancellationToken cancellationToken = default);
 

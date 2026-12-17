@@ -5,6 +5,8 @@ using Clovent.Restaurant.Application.Shifts.Commands;
 using Clovent.Restaurant.Application.Attendance.Commands;
 using Clovent.Restaurant.Application.PaymentMethods.Commands;
 using System.Data;
+using Clovent.Restaurant.Application.Payments.Commands;
+using Clovent.Restaurant.Application.Customers.Commands;
 
 namespace Clovent.Restaurant.Infrastructure.Persistence;
 
@@ -36,13 +38,16 @@ public sealed class UnitOfWorkBehavior<TRequest, TResponse>(IUnitOfWork unitOfWo
         }
 
         if (db != null && db.Database.IsSqlServer() && db.Database.CurrentTransaction == null &&
-            request is CloseShiftCommand or CorrectOpeningCommand or RecordCashMovementCommand or OpenShiftCommand or PunchInCommand or PunchOutCommand)
+            request is RecordPaymentCommand or RecordCustomerPaymentCommand or RecordBulkCustomerPaymentsCommand or CloseShiftCommand or CorrectOpeningCommand or RecordCashMovementCommand or OpenShiftCommand or PunchInCommand or PunchOutCommand)
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             try
             {
                 var id = request switch
                 {
+                    RecordPaymentCommand sale => sale.ShiftId ?? Guid.Empty,
+                    RecordCustomerPaymentCommand receipt => receipt.ShiftId ?? Guid.Empty,
+                    RecordBulkCustomerPaymentsCommand batch => batch.ShiftId ?? Guid.Empty,
                     CloseShiftCommand close => close.ShiftId,
                     CorrectOpeningCommand correction => correction.ShiftId,
                     RecordCashMovementCommand movement => movement.ShiftId,
@@ -50,7 +55,13 @@ public sealed class UnitOfWorkBehavior<TRequest, TResponse>(IUnitOfWork unitOfWo
                 };
                 if (id != Guid.Empty)
                 {
-                    await db.LockOpenDrawerAsync(id, cancellationToken);
+                    // Serialize with close, but allow a verified idempotent replay to read its original
+                    // result after close. Handlers and SaveChanges check Open for every new posting.
+                    if (request is RecordPaymentCommand or RecordCustomerPaymentCommand or RecordBulkCustomerPaymentsCommand)
+                        await db.Database.ExecuteSqlInterpolatedAsync(
+                            $"IF NOT EXISTS (SELECT 1 FROM [Restaurant].[Shifts] WITH (UPDLOCK,HOLDLOCK) WHERE [Id]={id}) THROW 51000, 'Cashier shift not found.', 1;", cancellationToken);
+                    else
+                        await db.LockOpenDrawerAsync(id, cancellationToken);
                     // A long-lived POS scope may have loaded this aggregate before the lock.
                     foreach (var tracked in db.ChangeTracker.Entries<Clovent.Restaurant.Shifts.Shift>()
                         .Where(x => x.Entity.Id.Value == id && x.State == EntityState.Unchanged).ToArray())

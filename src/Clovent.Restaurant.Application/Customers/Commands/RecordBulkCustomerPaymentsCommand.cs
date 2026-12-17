@@ -8,6 +8,8 @@ using Clovent.Restaurant.Orders;
 using Clovent.Restaurant.PaymentMethods;
 using Clovent.Restaurant.Payments;
 using Clovent.Restaurant.Shifts;
+using Clovent.Identity.Application.Authorization;
+using Clovent.Platform.Execution;
 using Clovent.Restaurant.Application.Security;
 using MediatR;
 
@@ -46,7 +48,9 @@ public sealed class RecordBulkCustomerPaymentsCommandHandler(
     IPaymentMethodRepository paymentMethodRepository,
     ICustomerPaymentAllocationRepository allocationRepository,
     IShiftRepository? shiftRepository = null,
-    IFinancialCompanyScope? companyScope = null)
+    IFinancialCompanyScope? companyScope = null,
+    IExecutionContextAccessor? executionContext = null,
+    IAuthorizationService? authorizationService = null)
     : IRequestHandler<RecordBulkCustomerPaymentsCommand, BulkCustomerPaymentBatchResult>
 {
     /// <inheritdoc/>
@@ -57,11 +61,31 @@ public sealed class RecordBulkCustomerPaymentsCommandHandler(
             throw new ArgumentException("At least one payment row is required for bulk collection.", nameof(request.Payments));
         }
 
+        if (executionContext is not null && authorizationService is not null)
+        {
+            if (executionContext.Current?.UserId is not { } userId)
+                throw new UnauthorizedAccessException("An authenticated user session is required to record bulk customer payments.");
+
+            var canView = await authorizationService.HasPermissionAsync(userId, "feature.customerreceivables.view", cancellationToken);
+            var canExport = await authorizationService.HasPermissionAsync(userId, "feature.customerreceivables.export", cancellationToken);
+            if (!canView || !canExport)
+                throw new UnauthorizedAccessException("You do not have permission to perform bulk customer collections.");
+        }
+
         // Validate all rows before committing anything
         var hasCash = request.Payments.Any(p => string.Equals(p.PaymentMethodName, "Cash", StringComparison.OrdinalIgnoreCase));
         if (hasCash && !request.ShiftId.HasValue)
         {
             throw new InvalidOperationException("A cashier shift must be active to record cash collections.");
+        }
+
+        if (request.ShiftId is { } rawShiftId && shiftRepository is not null)
+        {
+            var shift = await shiftRepository.GetByIdAsync(new ShiftId(rawShiftId), cancellationToken);
+            if (shift is null || shift.Status != ShiftStatus.Open)
+            {
+                throw new InvalidOperationException("The cashier shift is no longer open.");
+            }
         }
 
         foreach (var item in request.Payments)

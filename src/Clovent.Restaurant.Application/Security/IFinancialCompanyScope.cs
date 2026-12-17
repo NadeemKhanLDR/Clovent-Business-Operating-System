@@ -15,6 +15,8 @@ public interface IFinancialCompanyScope
         Guid? shiftId = null, Guid? organizationId = null);
     /// <summary>Authorizes a customer and optional collection shift.</summary>
     Task AuthorizeCollectionAsync(Guid customerId, Guid? shiftId, CancellationToken cancellationToken);
+    /// <summary>Validates the current operator against the open drawer at posting time.</summary>
+    Task RequireOpenDrawerAsync(Guid shiftId, Guid? warehouseId, CancellationToken cancellationToken);
     /// <summary>Authorizes a report warehouse.</summary>
     Task AuthorizeWarehouseAsync(Guid warehouseId, CancellationToken cancellationToken);
 }
@@ -75,6 +77,19 @@ public sealed class FinancialCompanyScope(IExecutionContextAccessor context, IOr
     {
         RequiredCompany();
         return validator.ValidateWarehouseAccessAsync(warehouseId, ct);
+    }
+
+    /// <inheritdoc/>
+    public async Task RequireOpenDrawerAsync(Guid shiftId, Guid? warehouseId, CancellationToken cancellationToken)
+    {
+        RequiredCompany();
+        var shift = await shifts.ReadSummaryAsync(new ShiftId(shiftId), cancellationToken);
+        if (shift is null || shift.Status != ShiftStatus.Open)
+            throw new InvalidOperationException("The cashier shift is no longer open.");
+        if (context.Current?.UserId != shift.CashierId.Value ||
+            (context.Current.BranchId is Guid branch && branch != shift.BranchId.Value) ||
+            (warehouseId.HasValue && warehouseId != shift.WarehouseId.Value))
+            throw new UnauthorizedAccessException("This drawer does not belong to the current operator and location.");
     }
 
     private Guid RequiredCompany()

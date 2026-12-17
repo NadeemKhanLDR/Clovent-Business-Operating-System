@@ -30,6 +30,7 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
     private readonly IOutboxProcessor? _outboxProcessor;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ILogger<EmergencyJournalReplayer>? _logger;
+    private readonly Security.IFinancialCompanyScope? _financialScope;
     private readonly IContinuityReplayScopeValidator? _replayScope;
 
     /// <summary>Initializes a new instance of <see cref="EmergencyJournalReplayer"/>.</summary>
@@ -43,7 +44,8 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
         IOutboxRepository? outboxRepository = null,
         IOutboxProcessor? outboxProcessor = null,
         ILogger<EmergencyJournalReplayer>? logger = null,
-        IContinuityReplayScopeValidator? replayScope = null)
+        IContinuityReplayScopeValidator? replayScope = null,
+        Security.IFinancialCompanyScope? financialScope = null)
     {
         _journalStore = journalStore;
         _orderRepository = orderRepository;
@@ -55,6 +57,7 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
         _outboxProcessor = outboxProcessor;
         _logger = logger;
         _replayScope = replayScope;
+        _financialScope = financialScope;
     }
 
     /// <inheritdoc />
@@ -114,6 +117,14 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                     await _journalStore.UpdateAsync(tx, cancellationToken).ConfigureAwait(false);
                     duplicateCount++;
                     continue;
+                }
+
+                var drawerId = tx.OrderSnapshot.ShiftId;
+                if (_financialScope is not null || _replayScope is not null)
+                {
+                    if (_financialScope is null || drawerId is not Guid drawer || drawer == Guid.Empty)
+                        throw new InvalidOperationException("A verified signed shift is required for replay. Reconcile the original record.");
+                    await _financialScope.RequireOpenDrawerAsync(drawer, tx.WarehouseId, cancellationToken).ConfigureAwait(false);
                 }
 
                 // Step 3: Reconstruct Order and lines
@@ -184,7 +195,7 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                     order.Id,
                     cashMethod.Id,
                     tx.OrderSnapshot.GrandTotal,
-                    null,
+                    drawerId.HasValue ? new Clovent.Restaurant.Shifts.ShiftId(drawerId.Value) : null,
                     idempotencyKey);
 
                 await _paymentRepository.AddAsync(payment, cancellationToken).ConfigureAwait(false);

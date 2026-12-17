@@ -934,6 +934,7 @@ partial class MainForm
         _themeEditItem.Name = "_themeEditItem";
         _themeEditItem.ImageOptions.SvgImage = ((DevExpress.Utils.Svg.SvgImage)(resources.GetObject("RibbonIcon.properties")));
         _themeEditItem.Caption = "Theme";
+        _themeEditItem.EditWidth = 160;
         _themeEditItem.Id = 63;
         _themeEditItem.Edit = themeCombo;
         _themeEditItem.EditValue = "The Bezier";
@@ -941,6 +942,7 @@ partial class MainForm
         _languageEditItem.Name = "_languageEditItem";
         _languageEditItem.ImageOptions.SvgImage = ((DevExpress.Utils.Svg.SvgImage)(resources.GetObject("RibbonIcon.language")));
         _languageEditItem.Caption = "Language";
+        _languageEditItem.EditWidth = 175;
         _languageEditItem.Id = 64;
         _languageEditItem.Edit = _languageCombo;
         _languageEditItem.EditValue = "English (United States)";

@@ -1,4 +1,6 @@
 using Clovent.Desktop.Forms.Shell;
+using Clovent.Desktop.Sessions;
+using Clovent.Identity.Application.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -70,9 +72,62 @@ public sealed class NavigationService(IServiceProvider serviceProvider, ILogger<
             throw new KeyNotFoundException($"No view is registered under key '{key}'.");
         }
 
+        EnforceMenuAuthorization(key);
+
         serviceProvider.GetRequiredService<IWorkspaceHost>().ShowDocument(key, caption ?? key, factory);
         CurrentKey = key;
         logger.LogInformation("Navigated to '{Key}'.", key);
         Navigated?.Invoke(this, key);
+    }
+
+    private void EnforceMenuAuthorization(string key)
+    {
+        var session = serviceProvider.GetService<ICurrentSession>();
+        if (session is null)
+        {
+            return;
+        }
+
+        if (session.UserId is not { } userId)
+        {
+            throw new UnauthorizedAccessException($"Sign in before navigating to '{key}'.");
+        }
+
+        var item = NavigationRegistry.AllItems.FirstOrDefault(i =>
+            string.Equals(i.Key, key, StringComparison.OrdinalIgnoreCase));
+        if (item is null || string.IsNullOrWhiteSpace(item.Permission))
+        {
+            return;
+        }
+
+        var scopeFactory = serviceProvider.GetService<IServiceScopeFactory>();
+        if (scopeFactory is null)
+        {
+            throw new UnauthorizedAccessException($"Authorization scope is unavailable for '{key}'.");
+        }
+
+        var menuKey = item.Permission.StartsWith("menu.", StringComparison.OrdinalIgnoreCase)
+            ? item.Permission["menu.".Length..]
+            : item.Permission;
+
+        var allowed = Task.Run(async () =>
+        {
+            using var scope = scopeFactory.CreateScope();
+            var policy = scope.ServiceProvider.GetService<IMenuAuthorizationPolicy>();
+            if (policy is not null)
+            {
+                return await policy.CanViewMenuItemAsync(userId, menuKey).ConfigureAwait(false);
+            }
+
+            var authService = scope.ServiceProvider.GetService<IAuthorizationService>();
+            return authService is not null &&
+                   await authService.HasPermissionAsync(userId, item.Permission).ConfigureAwait(false);
+        }).GetAwaiter().GetResult();
+
+        if (!allowed)
+        {
+            logger.LogWarning("Denied navigation to '{Key}' for user {UserId}.", key, userId);
+            throw new UnauthorizedAccessException($"You do not have permission to access '{item.Caption}'.");
+        }
     }
 }

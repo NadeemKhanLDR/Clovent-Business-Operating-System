@@ -97,7 +97,7 @@ public static class SystemPermissionCatalog
         ("inventorytransactions", ["view"]),
         ("diningareas", ["create", "edit", "activate", "deactivate"]),
         ("tables", ["create", "edit", "activate", "deactivate", "occupy", "vacate", "reserve", "outofservice", "returntoservice"]),
-        ("pos", ["create", "hold", "resume", "void", "cancel", "reopen", "sendtokitchen", "complete", "pay", "refund",
+        ("pos", ["create", "hold", "resume", "void", "cancel", "reopen", "sendtokitchen", "complete", "pay", "collect", "refund",
                  "transfertable", "mergetables", "splitbill", "notes", "discount", "servicecharge", "additem", "editline",
                  "priceoverride", "creditsale", "exceedcreditlimit",
                  "smartinsights", "quickorders", "restaurantpulse", "rushmode", "printlastreceipt"]),
@@ -158,6 +158,7 @@ public static class SystemPermissionCatalog
 
         var managerFeatures = new[]
         {
+            "feature.pos.collect",
             "feature.pos.refund",
             "feature.pos.void",
             "feature.pos.priceoverride",
@@ -208,4 +209,62 @@ public static class SystemPermissionCatalog
 
         return set;
     }
+
+    /// <summary>Least-privilege register profile. Collection entry does not confer a report menu.</summary>
+    public static IReadOnlyList<string> CashierCodes { get; } = System.Array.AsReadOnly(new[]
+    {
+        "feature.attendance.punchself",
+        "feature.attendance.viewself",
+        "feature.pos.additem",
+        "feature.pos.complete",
+        "feature.pos.create",
+        "feature.pos.creditsale",
+        "feature.pos.editline",
+        "feature.pos.hold",
+        "feature.pos.notes",
+        "feature.pos.pay",
+        "feature.pos.printlastreceipt",
+        "feature.pos.quickorders",
+        "feature.pos.resume",
+        "feature.pos.sendtokitchen",
+        "feature.pos.splitbill",
+        "feature.shifts.close",
+        "feature.shifts.open",
+        "feature.shifts.viewdetails",
+        "menu.pos",
+        "feature.pos.collect"
+    });
+
+    /// <summary>Recognize only the exact previous all-POS preset. Never replace a customized role.</summary>
+    public static bool IsLegacyCashier(IEnumerable<string> codes) =>
+        new HashSet<string>(codes, System.StringComparer.OrdinalIgnoreCase).SetEquals(new[]
+        {
+            "feature.pos.additem",
+            "feature.pos.cancel",
+            "feature.pos.complete",
+            "feature.pos.create",
+            "feature.pos.creditsale",
+            "feature.pos.discount",
+            "feature.pos.editline",
+            "feature.pos.exceedcreditlimit",
+            "feature.pos.hold",
+            "feature.pos.mergetables",
+            "feature.pos.notes",
+            "feature.pos.pay",
+            "feature.pos.priceoverride",
+            "feature.pos.printlastreceipt",
+            "feature.pos.quickorders",
+            "feature.pos.refund",
+            "feature.pos.reopen",
+            "feature.pos.restaurantpulse",
+            "feature.pos.resume",
+            "feature.pos.rushmode",
+            "feature.pos.sendtokitchen",
+            "feature.pos.servicecharge",
+            "feature.pos.smartinsights",
+            "feature.pos.splitbill",
+            "feature.pos.transfertable",
+            "feature.pos.void",
+            "menu.pos"
+        });
 }

@@ -56,7 +56,9 @@ public sealed record EmergencyOrderSnapshot(
     string? CustomerNotes,
     decimal RoundingAmount = 0m,
     string? Currency = "PKR",
-    string? CacheVersion = null);
+    string? CacheVersion = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Guid? ShiftId = null);
 
 /// <summary>
 /// Immutable, tamper-evident emergency transaction recorded locally when the
@@ -157,10 +159,12 @@ public sealed class EmergencyTransaction
         Guid warehouseId,
         string cashierName,
         decimal grandTotal,
-        string paymentType)
+        string paymentType,
+        Guid? shiftId = null)
     {
         var prevHash = string.IsNullOrWhiteSpace(previousTransactionHash) ? GenesisHash : previousTransactionHash;
         var raw = $"{transactionId:N}:{sequenceNumber}:{prevHash}:{timestampUtc.ToUnixTimeMilliseconds()}:{terminalId}:{branchId:N}:{warehouseId:N}:{cashierName}:{grandTotal:F2}:{paymentType}";
+        if (shiftId.HasValue) raw += $":shift:{shiftId.Value:N}";
         var hash = HMACSHA256.HashData(MachineIntegrityKey, Encoding.UTF8.GetBytes(raw));
         return Convert.ToHexString(hash);
     }
@@ -196,7 +200,8 @@ public sealed class EmergencyTransaction
             WarehouseId,
             CashierName,
             OrderSnapshot.GrandTotal,
-            PaymentType);
+            PaymentType,
+            OrderSnapshot.ShiftId);
         return string.Equals(HmacSignature, expected, StringComparison.OrdinalIgnoreCase);
     }
 

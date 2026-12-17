@@ -13,6 +13,7 @@ namespace Clovent.Restaurant.Application.Tests.Payments;
 
 public sealed class PaymentIdempotencyTests
 {
+    private static readonly Guid _fixtureDrawer = Guid.NewGuid();
     [Fact]
     public async Task RecordPayment_WithSameIdempotencyKey_ReturnsExistingPaymentWithoutDuplicates()
     {
@@ -60,7 +61,7 @@ public sealed class PaymentIdempotencyTests
             order.Id.Value,
             method.Id.Value,
             100m,
-            IdempotencyKey: "req-key-abc-123");
+            IdempotencyKey: "req-key-abc-123", ShiftId: _fixtureDrawer);
 
         // Act 1: Initial payment
         var result1 = await handler.Handle(command, CancellationToken.None);
@@ -125,7 +126,7 @@ public sealed class PaymentIdempotencyTests
             order.Id.Value,
             method.Id.Value,
             100m,
-            IdempotencyKey: "unique-payment-key-999");
+            IdempotencyKey: "unique-payment-key-999", ShiftId: _fixtureDrawer);
 
         // Act 1: Initial payment succeeds
         await handler.Handle(command1, CancellationToken.None);
@@ -135,7 +136,7 @@ public sealed class PaymentIdempotencyTests
             order.Id.Value,
             method.Id.Value,
             150m,
-            IdempotencyKey: "unique-payment-key-999");
+            IdempotencyKey: "unique-payment-key-999", ShiftId: _fixtureDrawer);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => handler.Handle(command2, CancellationToken.None));
         Assert.Contains("differing payloads is prohibited", ex.Message);

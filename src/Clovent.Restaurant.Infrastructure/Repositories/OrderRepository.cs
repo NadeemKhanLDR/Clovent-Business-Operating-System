@@ -38,6 +38,12 @@ public sealed class OrderRepository(RestaurantDbContext dbContext) : IOrderRepos
             .ConfigureAwait(false);
 
     /// <inheritdoc/>
+    public async Task<IReadOnlyCollection<Order>> GetPendingPaidDeliveriesAsync(CancellationToken cancellationToken = default) =>
+        await dbContext.Orders.AsNoTracking().Where(o => o.Status == OrderStatus.Completed &&
+            o.OrderType == OrderType.Delivery && o.DeliveryStatus != DeliveryStatus.Delivered &&
+            o.DeliveryStatus != DeliveryStatus.Cancelled).ToListAsync(cancellationToken);
+
+    /// <inheritdoc/>
     public async Task<IReadOnlyCollection<Order>> GetHeldAsync(CancellationToken cancellationToken = default) =>
         await dbContext.Orders
             .Where(o => o.Status == OrderStatus.Held && dbContext.OrderLines.Any(l => l.OrderId == o.Id && !l.IsVoided && l.Quantity > 0))

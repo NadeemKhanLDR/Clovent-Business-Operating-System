@@ -35,6 +35,9 @@ public static class GuardedAction
         catch (OperationCanceledException) when (owner is Control { IsDisposed: true } or Control { Disposing: true })
         {
         }
+        catch (ObjectDisposedException) when (owner is Control { IsDisposed: true } or Control { Disposing: true })
+        {
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             logger.LogError(ex, "Action failed: {Action}", actionDescription);

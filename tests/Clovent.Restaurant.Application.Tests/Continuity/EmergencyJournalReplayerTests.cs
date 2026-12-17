@@ -28,7 +28,7 @@ public sealed class EmergencyJournalReplayerTests
             _paymentRepo,
             _methodRepo,
             _unitOfWork,
-            _outboxRepo, replayScope: replayScope);
+            _outboxRepo, replayScope: replayScope, financialScope: replayScope as ReplayScope);
     }
 
     private async Task SeedCashPaymentMethodAsync()
@@ -68,13 +68,14 @@ public sealed class EmergencyJournalReplayerTests
 
         var checksum = EmergencyTransaction.ComputeChecksum(
             txId, seq, now, terminalId, branchId, warehouseId, cashierName, grandTotal, paymentType);
+        var drawer = Guid.NewGuid();
         var hmac = EmergencyTransaction.ComputeHmacSignature(
-            txId, seq, EmergencyTransaction.GenesisHash, now, terminalId, branchId, warehouseId, cashierName, grandTotal, paymentType);
+            txId, seq, EmergencyTransaction.GenesisHash, now, terminalId, branchId, warehouseId, cashierName, grandTotal, paymentType, drawer);
 
         var snapshot = new EmergencyOrderSnapshot(
             "TakeAway", null, null,
             [new EmergencyTransactionLine(Guid.NewGuid(), "ITEM-01", "Test item", 1, 250m, 250m, null, ItemType: itemType)],
-            250m, 0m, 0m, 0m, grandTotal, "Customer note", null);
+            250m, 0m, 0m, 0m, grandTotal, "Customer note", null, ShiftId: drawer);
 
         var tx = new EmergencyTransaction
         {
@@ -97,7 +98,7 @@ public sealed class EmergencyJournalReplayerTests
         };
         await _journalStore.AppendAsync(tx);
 
-        var scope = new ReplayScope(warehouseId, branchId);
+        var scope = new ReplayScope(warehouseId, branchId) { ExpectedDrawer = drawer };
         var replayer = CreateReplayer(scope);
         var denied = await replayer.ReplayPendingAsync();
         Assert.Equal(1, denied.FailedCount);
@@ -430,8 +431,26 @@ public sealed class EmergencyJournalReplayerTests
         Assert.Equal(ReconciliationStatus.Conflict, updatedTx.ReconciliationStatus);
         Assert.Contains("Tamper check failed", updatedTx.ReconciliationDetails);
     }
-    private sealed class ReplayScope(Guid warehouseId, Guid branchId) : IContinuityReplayScopeValidator
+    private sealed class ReplayScope(Guid warehouseId, Guid branchId) : IContinuityReplayScopeValidator,
+        Clovent.Restaurant.Application.Security.IFinancialCompanyScope
     {
+        public Guid ExpectedDrawer { get; init; }
+
+        public Task RequireOpenDrawerAsync(Guid shiftId, Guid? location, CancellationToken cancellationToken)
+        {
+            Assert.True(Allowed);
+            Assert.Equal(ExpectedDrawer, shiftId);
+            Assert.Equal(warehouseId, location);
+            return Task.CompletedTask;
+        }
+
+        public Task<Guid> AuthorizeOrderAsync(Guid orderId, Guid? claimedBranch, CancellationToken cancellationToken,
+            Guid? shiftId = null, Guid? organizationId = null) => throw new NotSupportedException();
+        public Task AuthorizeCollectionAsync(Guid customerId, Guid? shiftId, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+        public Task AuthorizeWarehouseAsync(Guid warehouseId, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
         public bool Allowed { get; set; }
 
         public Task ValidateAsync(Guid targetWarehouseId, Guid targetBranchId, CancellationToken cancellationToken)

@@ -92,6 +92,7 @@ public sealed partial class DashboardView : BaseForm
 
         InitializeComponent();
         WireDrilldowns();
+        AdjustKpiLayoutForDpi();
     }
 
     /// <summary>
@@ -112,14 +113,27 @@ public sealed partial class DashboardView : BaseForm
 
         InitializeComponent();
         WireDrilldowns();
+        AdjustKpiLayoutForDpi();
     }
 
     private void WireDrilldowns()
     {
+        void TryNavigate(string key, string caption)
+        {
+            try
+            {
+                _navigationService?.NavigateTo(key, caption);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                DevExpress.XtraEditors.XtraMessageBox.Show(this, ex.Message, "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
         pnlTotalReceivables.Cursor = Cursors.Hand;
         lblTotalReceivablesValue.Cursor = Cursors.Hand;
         lblTotalReceivablesCaption.Cursor = Cursors.Hand;
-        void OpenReceivables(object? s, EventArgs e) => _navigationService?.NavigateTo("customerreceivables", "Customer Receivables");
+        void OpenReceivables(object? s, EventArgs e) => TryNavigate("customerreceivables", "Customer Receivables");
         pnlTotalReceivables.Click += OpenReceivables;
         lblTotalReceivablesValue.Click += OpenReceivables;
         lblTotalReceivablesCaption.Click += OpenReceivables;
@@ -127,14 +141,14 @@ public sealed partial class DashboardView : BaseForm
         pnlDeliveryOrders.Cursor = Cursors.Hand;
         lblDeliveryOrdersValue.Cursor = Cursors.Hand;
         lblDeliveryOrdersCaption.Cursor = Cursors.Hand;
-        void OpenRunningOrders(object? s, EventArgs e) => _navigationService?.NavigateTo("runningorders", "Running Orders");
+        void OpenRunningOrders(object? s, EventArgs e) => TryNavigate("runningorders", "Running Orders");
         pnlDeliveryOrders.Click += OpenRunningOrders;
         lblDeliveryOrdersValue.Click += OpenRunningOrders;
         lblDeliveryOrdersCaption.Click += OpenRunningOrders;
 
         lblBranchCaption.Cursor = Cursors.Hand;
         lblBranchValue.Cursor = Cursors.Hand;
-        void OpenBranchSync(object? s, EventArgs e) => _navigationService?.NavigateTo("branchsync", "Branch Sync");
+        void OpenBranchSync(object? s, EventArgs e) => TryNavigate("branchsync", "Branch Sync");
         lblBranchCaption.Click += OpenBranchSync;
         lblBranchValue.Click += OpenBranchSync;
     }
@@ -207,7 +221,7 @@ public sealed partial class DashboardView : BaseForm
             var activeSessions = await _sessionRepository.GetActiveByUserIdAsync(userId);
             var recentAttempts = await _loginAttemptRepository.GetRecentByUserIdAsync(userId, DateTimeOffset.UtcNow.AddDays(-7));
 
-            lblActiveSessionsValue.Text = activeSessions.Count.ToString();
+            lblActiveSessionsValue.Text = SessionDashboardCalculations.CountActive(activeSessions, DateTimeOffset.UtcNow).ToString();
             lblRecentLoginsValue.Text = recentAttempts.Count.ToString();
             lblNotificationsCountValue.Text = _notificationService.Notifications.Count.ToString();
 
@@ -413,6 +427,29 @@ public sealed partial class DashboardView : BaseForm
                 lblTodaysOnAccountValue.Text = lblTodaysCollectionsValue.Text = lblNetReceivablesValue.Text = "N/A";
             lblDrawerSummary.ToolTip = ex.Message;
         }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnDpiChangedAfterParent(EventArgs e)
+    {
+        base.OnDpiChangedAfterParent(e);
+        AdjustKpiLayoutForDpi();
+    }
+
+    internal void AdjustKpiLayoutForDpi()
+    {
+        if (tlpMain.RowStyles.Count < 3)
+            return;
+
+        var scale = DeviceDpi > 0 ? DeviceDpi / 96f : 1f;
+        var titleHeight = Math.Max(68f, (float)Math.Ceiling(68f * scale));
+        var captionHeight = lblTodaysSalesCaption.GetPreferredSize(new Size(200, 0)).Height;
+        var valueHeight = lblTodaysSalesValue.GetPreferredSize(new Size(200, 0)).Height;
+        var minCardHeight = captionHeight + valueHeight + (int)Math.Ceiling(24f * scale);
+        var kpiHeight = Math.Max((float)Math.Ceiling(300f * scale), minCardHeight * 3f);
+
+        tlpMain.RowStyles[0].Height = titleHeight;
+        tlpMain.RowStyles[2].Height = kpiHeight;
     }
 
     private static void PopulateList(ListBoxControl list, string[] items, string emptyText)

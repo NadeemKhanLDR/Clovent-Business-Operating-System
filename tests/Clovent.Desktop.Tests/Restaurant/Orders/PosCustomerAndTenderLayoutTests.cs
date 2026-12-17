@@ -77,6 +77,11 @@ public sealed class PosCustomerAndTenderLayoutTests
 
         var categories = Assert.IsType<FlowLayoutPanel>(Assert.Single(form.Controls.Find("_categoryButtonsPanel", true)));
         Assert.Empty(categories.Controls);
+        using var category = (Control)typeof(RestaurantPosForm)
+            .GetMethod("BuildCategoryCard", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(form, new object?[] { null, "All Menu", "", 12 })!;
+        category.Scale(new SizeF(0.6f, 0.6f));
+        Assert.True(category.Width >= 140 && category.Height >= 44);
         var cards = Assert.IsType<TableLayoutPanel>(Assert.Single(form.Controls.Find("_productTilesFlow", true)));
         Assert.Empty(cards.Controls);
         Assert.Null(Assert.IsType<DevExpress.XtraGrid.GridControl>(Assert.Single(form.Controls.Find("_lineGrid", true))).DataSource);

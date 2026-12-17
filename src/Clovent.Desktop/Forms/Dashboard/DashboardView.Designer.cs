@@ -219,9 +219,9 @@ partial class DashboardView
         tlpMain.Name = "tlpMain";
         tlpMain.Padding = new Padding(8);
         tlpMain.RowCount = 4;
-        tlpMain.RowStyles.Add(new RowStyle(SizeType.Absolute, 132F));
+        tlpMain.RowStyles.Add(new RowStyle(SizeType.Absolute, 68F));
         tlpMain.RowStyles.Add(new RowStyle());
-        tlpMain.RowStyles.Add(new RowStyle(SizeType.Absolute, 443F));
+        tlpMain.RowStyles.Add(new RowStyle(SizeType.Absolute, 300F));
         tlpMain.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         tlpMain.Size = new Size(2048, 1495);
         tlpMain.TabIndex = 0;

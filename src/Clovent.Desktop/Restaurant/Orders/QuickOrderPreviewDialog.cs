@@ -300,7 +300,7 @@ public sealed class QuickOrderPreviewDialog : XtraForm
 
         var caption = new LabelControl
         {
-            Text = "Deal Total:",
+            Text = "Deal subtotal (additional tax may apply)",
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.None
         };

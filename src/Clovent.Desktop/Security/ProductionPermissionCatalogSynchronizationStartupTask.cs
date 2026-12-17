@@ -52,6 +52,30 @@ public sealed class ProductionPermissionCatalogSynchronizationStartupTask(
             permissionsByCode[code] = permission;
         }
 
+        var cashier = await roleRepository.GetByNameAsync(RoleName.Create("Cashier"), cancellationToken).ConfigureAwait(false);
+        if (cashier == null)
+        {
+            cashier = Role.Create(RoleName.Create("Cashier"));
+            foreach (var code in SystemPermissionCatalog.CashierCodes)
+                cashier.AddPermission(permissionsByCode[code].Id);
+            await roleRepository.AddAsync(cashier, cancellationToken).ConfigureAwait(false);
+            changed = true;
+        }
+        else
+        {
+            var assigned = permissionsByCode.Where(p => cashier.PermissionIds.Contains(p.Value.Id)).ToArray();
+            if (assigned.Length == cashier.PermissionIds.Count &&
+                SystemPermissionCatalog.IsLegacyCashier(assigned.Select(p => p.Key)))
+            {
+                foreach (var pair in assigned.Where(p => !SystemPermissionCatalog.CashierCodes.Contains(p.Key)))
+                    cashier.RemovePermission(pair.Value.Id);
+                foreach (var code in SystemPermissionCatalog.CashierCodes)
+                    if (!cashier.PermissionIds.Contains(permissionsByCode[code].Id))
+                        cashier.AddPermission(permissionsByCode[code].Id);
+                changed = true;
+            }
+        }
+
         // Backfill existing Administrator-class roles with full catalog permissions
         foreach (var adminName in AdminRoleNames)
         {

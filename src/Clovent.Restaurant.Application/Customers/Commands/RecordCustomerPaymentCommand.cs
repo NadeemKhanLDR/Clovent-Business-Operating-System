@@ -1,3 +1,5 @@
+using Clovent.Identity.Application.Authorization;
+using Clovent.Platform.Execution;
 using Clovent.Restaurant.Application.Security;
 using Clovent.Restaurant.Customers;
 using Clovent.Restaurant.Orders;
@@ -38,13 +40,26 @@ public sealed class RecordCustomerPaymentCommandHandler(
     IPaymentMethodRepository? paymentMethodRepository = null,
     ICustomerPaymentAllocationRepository? allocationRepository = null,
     IShiftRepository? shiftRepository = null,
-    IFinancialCompanyScope? companyScope = null) : IRequestHandler<RecordCustomerPaymentCommand, CustomerPaymentResult>
+    IFinancialCompanyScope? companyScope = null,
+    IExecutionContextAccessor? executionContext = null,
+    IAuthorizationService? authorizationService = null) : IRequestHandler<RecordCustomerPaymentCommand, CustomerPaymentResult>
 {
     /// <inheritdoc/>
     public async Task<CustomerPaymentResult> Handle(RecordCustomerPaymentCommand request, CancellationToken cancellationToken)
     {
         if (request.AmountReceived <= 0)
             throw new ArgumentOutOfRangeException(nameof(request.AmountReceived), "Payment amount must be positive.");
+
+        if (executionContext is not null && authorizationService is not null)
+        {
+            if (executionContext.Current?.UserId is not { } userId)
+                throw new UnauthorizedAccessException("An authenticated user session is required to record customer payments.");
+
+            var canCollect = await authorizationService.HasPermissionAsync(userId, "feature.pos.collect", cancellationToken) ||
+                             await authorizationService.HasPermissionAsync(userId, "feature.customers.payment", cancellationToken);
+            if (!canCollect)
+                throw new UnauthorizedAccessException("You do not have permission to record customer payments.");
+        }
 
         if (companyScope is not null)
             await companyScope.AuthorizeCollectionAsync(request.CustomerId, request.ShiftId, cancellationToken);
@@ -73,13 +88,19 @@ public sealed class RecordCustomerPaymentCommandHandler(
                     0m, existing.Credit - previousApplied, Math.Max(0m, -previousBalance), Math.Max(0m, -existing.RunningBalance));
             }
 
-            if (!CustomerCollectionTender.IsReceivable(method))
-                throw new InvalidOperationException("Choose a tender that receives money from the customer.");
+        }
 
+        if (!CustomerCollectionTender.IsReceivable(method))
+            throw new InvalidOperationException("Choose a tender that receives money from the customer.");
+
+        if (shiftId is { } drawer && companyScope is not null)
+            await companyScope.RequireOpenDrawerAsync(drawer.Value, null, cancellationToken);
+        if (shiftRepository is not null)
+        {
             if (string.Equals(method, "Cash", StringComparison.OrdinalIgnoreCase) && shiftId is null)
                 throw new InvalidOperationException("Open your cashier shift before recording a cash collection.");
 
-            if (shiftId is { } id && shiftRepository is not null &&
+            if (shiftId is { } id &&
                 (await shiftRepository.GetByIdAsync(id, cancellationToken))?.Status != ShiftStatus.Open)
                 throw new InvalidOperationException("The cashier shift is no longer open.");
         }

@@ -573,6 +573,7 @@ public sealed class SqlServerTask17ValidationTests : IAsyncLifetime
         await Assert.ThrowsAsync<InvalidOperationException>(() => Invoke(collection with { CustomerId = Guid.NewGuid() }));
         await Invoke(new CloseShiftCommand(shift.Id.Value, 110m));
         Assert.Equal(first, await Invoke(collection));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Invoke(collection with { CollectionAttemptId = Guid.NewGuid() }));
 
         var date = provider.GetRequiredService<IBusinessDateProvider>().GetCurrentBusinessDate();
         var summary = await Invoke(new GetBusinessDaySummaryQuery(branchId.Value, date));
@@ -595,6 +596,12 @@ public sealed class SqlServerTask17ValidationTests : IAsyncLifetime
     {
         public Task<Guid> AuthorizeOrderAsync(Guid orderId, Guid? claimedBranch, CancellationToken cancellationToken,
             Guid? shiftId = null, Guid? organizationId = null) => Task.FromResult(Guid.Empty);
+
+        public Task RequireOpenDrawerAsync(Guid shiftId, Guid? warehouseId, CancellationToken cancellationToken)
+        {
+            Assert.NotEqual(Guid.Empty, shiftId);
+            return Task.CompletedTask;
+        }
 
         public Task AuthorizeCollectionAsync(Guid customerId, Guid? shiftId, CancellationToken cancellationToken)
             => Task.CompletedTask;

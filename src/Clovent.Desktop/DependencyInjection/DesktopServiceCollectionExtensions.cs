@@ -145,6 +145,8 @@ public static class DesktopServiceCollectionExtensions
         // The trusted scope must enclose both the handler and its unit-of-work commit.
         services.Insert(0, ServiceDescriptor.Scoped(typeof(MediatR.IPipelineBehavior<,>),
             typeof(RestaurantExecutionScopeBehavior<,>)));
+        services.Insert(1, ServiceDescriptor.Scoped(typeof(MediatR.IPipelineBehavior<,>),
+            typeof(CommandAuthorizationBehavior<,>)));
         services.TryAddScoped<IIdentityUserService, IdentityUserServiceAdapter>();
 
         // Milestone 9 ("Authentication Integration") replaces the

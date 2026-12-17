@@ -37,6 +37,10 @@ public sealed class TablePickerEdit : ComboBoxEdit
         Properties.Appearance.Options.UseFont = true;
         Properties.Appearance.Options.UseForeColor = true;
 
+        Properties.Items.Add("(No Table)");
+        EditValue = "(No Table)";
+        SelectedItem = "(No Table)";
+
         SelectedIndexChanged += OnSelectedIndexChanged;
 
         CustomDisplayText += (s, e) =>
@@ -113,6 +117,10 @@ public sealed class TablePickerEdit : ComboBoxEdit
         {
             if (id is null || id == Guid.Empty)
             {
+                if (!Properties.Items.Contains("(No Table)"))
+                {
+                    Properties.Items.Insert(0, "(No Table)");
+                }
                 SelectedId = null;
                 EditValue = "(No Table)";
                 SelectedItem = "(No Table)";

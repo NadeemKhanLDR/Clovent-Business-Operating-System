@@ -75,6 +75,13 @@ public sealed partial class RestaurantPosForm
 
     private void LayoutOrderToolbar(int? availableWidth = null)
     {
+        if (IsDisposed || Disposing || _managedResourcesReleased || _headerTable is null || _headerTable.IsDisposed ||
+            tlpMain is null || tlpMain.IsDisposed || _headerActions is null ||
+            _orderStatusLabel is null || _cancelOrderButton is null || headerBorder is null)
+        {
+            return;
+        }
+
         int width = availableWidth ?? _headerTable.ClientSize.Width;
         if (_logicalLayoutSizes.Count == 0 || width <= 0)
         {
@@ -86,7 +93,8 @@ public sealed partial class RestaurantPosForm
         int prefixWidth = 0;
         for (int column = 0; column < 4; column++)
         {
-            var control = _headerTable.GetControlFromPosition(column, 0)!;
+            var control = _headerTable.GetControlFromPosition(column, 0);
+            if (control is null || control.IsDisposed) continue;
             prefixWidth += control.GetPreferredSize(Size.Empty).Width + control.Margin.Horizontal;
         }
 
@@ -148,6 +156,12 @@ public sealed partial class RestaurantPosForm
 
     private void LayoutCartHeader()
     {
+        if (IsDisposed || Disposing || pnlCartHeaderCombined is null || pnlCartHeaderCombined.IsDisposed ||
+            _lblCartOrderNo is null || _tlpRightRows is null)
+        {
+            return;
+        }
+
         var table = pnlCartHeaderCombined;
         int availableWidth = table.DisplayRectangle.Width - _lblCartOrderNo.Margin.Horizontal;
         if (availableWidth <= 0)
