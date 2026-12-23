@@ -3,6 +3,11 @@ namespace Clovent.Desktop.Sessions;
 /// <summary>Default, in-memory <see cref="ICurrentSession"/> - a process-wide singleton, since a desktop app has exactly one signed-in user at a time.</summary>
 public sealed class CurrentSession : ICurrentSession
 {
+#if DEBUG && CBOS_QA_DEBUG
+    internal Guid? QaSessionId { get; set; }
+    internal bool IsQaSession => IsAuthenticated && QaSessionId != null && QaSessionId == SessionId;
+#endif
+
     /// <inheritdoc/>
     public bool IsAuthenticated { get; private set; }
 
@@ -41,6 +46,9 @@ public sealed class CurrentSession : ICurrentSession
     /// <inheritdoc/>
     public void SignOut()
     {
+#if DEBUG && CBOS_QA_DEBUG
+        QaSessionId = null;
+#endif
         UserId = null;
         SessionId = null;
         DisplayName = null;

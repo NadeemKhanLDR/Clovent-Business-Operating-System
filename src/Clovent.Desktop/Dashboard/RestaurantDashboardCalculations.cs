@@ -1,3 +1,4 @@
+using Clovent.Desktop.Forms.Base;
 using Clovent.Restaurant.Application.Customers.Queries;
 using Clovent.Restaurant.Application.OrderLines.Dtos;
 using Clovent.Restaurant.Application.Orders.Dtos;
@@ -19,7 +20,7 @@ public static class RestaurantDashboardCalculations
 
     /// <summary>Filters to orders completed on the given date - the "Today's Sales" widget's population.</summary>
     public static IReadOnlyList<OrderDto> FilterCompletedOn(IEnumerable<OrderDto> orders, DateOnly date) =>
-        [.. orders.Where(o => o.Status == "Completed" && DateOnly.FromDateTime(o.UpdatedAtUtc.UtcDateTime) == date)];
+        [.. orders.Where(o => o.Status == "Completed" && DateTimeDisplay.BusinessDate(o.UpdatedAtUtc) == date)];
 
     /// <summary>
     /// Ranks product variants by total quantity sold across the given active
@@ -36,7 +37,7 @@ public static class RestaurantDashboardCalculations
 
     /// <summary>Counts delivery orders placed on the given date.</summary>
     public static int CountDeliveryOrdersOn(IEnumerable<OrderDto> orders, DateOnly date) =>
-        orders.Count(o => o.OrderType == "Delivery" && DateOnly.FromDateTime(o.CreatedAtUtc.UtcDateTime) == date);
+        orders.Count(o => o.OrderType == "Delivery" && DateTimeDisplay.BusinessDate(o.CreatedAtUtc) == date);
 
     /// <summary>Counts customers with a positive receivable balance.</summary>
     public static int CountCustomersWithBalance(IEnumerable<CustomerReceivableRowDto> rows) =>

@@ -174,7 +174,7 @@ public sealed class RecommendationRuleEditForm : MasterDataEditFormBase
         editor.Properties.AllowNullInput = DevExpress.Utils.DefaultBoolean.True;
         editor.Properties.NullText = "(none)";
         editor.Properties.Mask.UseMaskAsDisplayFormat = true;
-        editor.EditValue = value is { } time ? (DateTime?)DateTime.Today.Add(time) : null;
+        editor.EditValue = value is { } time ? (DateTime?)BusinessDateTimeService.Instance.Today.ToDateTime(TimeOnly.MinValue).Add(time) : null;
         editor.Dock = System.Windows.Forms.DockStyle.Fill;
         editor.Font = new Font("Segoe UI", 9.5F);
     }

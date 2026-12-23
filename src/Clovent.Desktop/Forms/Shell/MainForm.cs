@@ -607,6 +607,7 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
             return;
         }
 
+        await DateTimeDisplayLoader.ConfigureAsync(scope.ServiceProvider.GetRequiredService<IMediator>(), scope.ServiceProvider);
         if (string.Equals(loginForm.SelectedModuleKey, "pos", StringComparison.OrdinalIgnoreCase))
         {
             var opened = await OpenRestaurantPosWithGateAsync();
@@ -714,6 +715,7 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
         content.Dock = DockStyle.Fill;
         DesktopIcons.ApplyMissingToTree(content);
         LocalizationHelper.LocalizeControl(content);
+        BusinessDateFormatter.ApplyDateEditors(content);
         var document = _tabbedView.AddDocument(content, PosStrings.Get(caption));
 
         if (!allowMultipleInstances)
@@ -876,6 +878,23 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
         }
     }
 
+    internal async Task RefreshBusinessClockAsync()
+    {
+        await RefreshAttendanceStatusAsync();
+        if (IsDisposed || Disposing) return;
+        // Refresh read-only views without disturbing unsaved edits in other documents.
+        foreach (var document in _tabbedView.Documents.ToArray())
+        {
+            if (document.Control is not { IsDisposed: false } view) continue;
+            BusinessDateFormatter.ApplyDateEditors(view);
+            view.Invalidate(true);
+            if (view is DashboardView dashboard)
+                await RunInitialRefreshAsync(dashboard);
+            else if (view is Clovent.Desktop.Restaurant.Customers.CustomerReceivablesReportView report)
+                await report.RefreshBusinessClockAsync();
+        }
+    }
+
     private async void DashboardRefreshItem_ItemClick(object? sender, ItemClickEventArgs e)
     {
         if (_tabbedView.ActiveDocument?.Control is DashboardView dashboard)
@@ -950,6 +969,14 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
             if (_scopeFactory is not null)
             {
                 using var scope = _scopeFactory.CreateScope();
+#if DEBUG && CBOS_QA_DEBUG
+                if (_applicationModeNavigator is ApplicationModeNavigator { QaLogin: { Available: true } })
+                {
+                    if (_currentSession.UserId is not Guid id) return false;
+                    var keys = await scope.ServiceProvider.GetRequiredService<NavigationMenuBuilder>().GetVisibleMenuKeysAsync(id);
+                    if (!keys.Contains("pos", StringComparer.OrdinalIgnoreCase)) return false;
+                }
+#endif
                 var gate = scope.ServiceProvider.GetService<Clovent.Desktop.Restaurant.Services.IPosEntryGateCoordinator>();
                 if (gate is not null)
                 {

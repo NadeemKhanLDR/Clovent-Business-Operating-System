@@ -235,6 +235,16 @@ public static class SystemPermissionCatalog
         "feature.pos.collect"
     });
 
+    /// <summary>Restaurant Owner preset for an unassigned new role. No system administration or integration rights.</summary>
+    public static IReadOnlyList<string> OwnerCodes { get; } = System.Array.AsReadOnly(CashierCodes.Concat(new[]
+    {
+        "menu.orderhistory", "menu.shifts", "menu.endofday", "feature.endofday.view",
+        "feature.pos.cancel", "feature.pos.void", "feature.pos.refund", "feature.pos.reopen",
+        "feature.pos.discount", "feature.pos.priceoverride", "feature.pos.servicecharge",
+        "feature.pos.exceedcreditlimit", "feature.pos.transfertable", "feature.pos.mergetables",
+        "feature.shifts.cashmovement", "feature.shifts.history", "feature.shifts.overridevariance"
+    }).ToArray());
+
     /// <summary>Recognize only the exact previous all-POS preset. Never replace a customized role.</summary>
     public static bool IsLegacyCashier(IEnumerable<string> codes) =>
         new HashSet<string>(codes, System.StringComparer.OrdinalIgnoreCase).SetEquals(new[]

@@ -183,10 +183,7 @@ public sealed partial class RefundOrderDialog : XtraForm
         _currentUserName = currentUserName;
         _authorizationPrompt = authorizationPrompt;
 
-        if (_managerAuthService != null || _authorizationPrompt != null)
-        {
-            _approverEdit.Properties.ReadOnly = true;
-        }
+        _approverEdit.Properties.ReadOnly = true;
 
         _headerLabel.Text = $"Process Refund - {orderNumber}";
         DesktopDialogSizing.Apply(this, 820, 520, 720, 440, null, true);
@@ -369,7 +366,8 @@ public sealed partial class RefundOrderDialog : XtraForm
                 .ToDictionary(g => g.Key, g => g.Sum(l => l.TaxReversed));
 
             _lineRows.Clear();
-            foreach (var line in lines)
+            // Voided lines were excluded from the sale and cannot be refunded.
+            foreach (var line in lines.Where(line => !line.IsVoided))
             {
                 var prevRefunded = refundedQtyByLineId.GetValueOrDefault(line.OrderLineId, 0m);
                 var prevDiscount = reversedDiscountByLineId.GetValueOrDefault(line.OrderLineId, 0m);
@@ -489,10 +487,19 @@ public sealed partial class RefundOrderDialog : XtraForm
 
         var idempotencyKey = GetOrUpdateAttemptIdempotencyKey(settlementMethod, reason, requests);
 
-        Guid? approvedByUserId = null;
-        string? approvingUserName = string.IsNullOrWhiteSpace(_approverEdit.Text) ? null : _approverEdit.Text.Trim();
+        _approverEdit.Text = string.Empty;
+        Guid approvedByUserId;
+        string? approvingUserName;
 
-        if (_authorizationPrompt != null || _managerAuthService != null)
+        if (_authorizationPrompt == null && _managerAuthService == null)
+        {
+            _logger?.LogError("Refund blocked for {OrderId}: manager authorization unavailable", _orderId);
+            if (!suppressInteractivePrompts)
+                XtraMessageBox.Show(this, "Manager authorization is unavailable. The refund was not submitted.",
+                    "Refund blocked", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+        else
         {
             var lineSummary = string.Join(", ", itemsToRefund.Select(i => $"{i.ItemName} x{i.RefundQuantity:0.##}"));
             var totalEst = itemsToRefund.Sum(i => i.EstimatedRefund);
@@ -516,12 +523,19 @@ public sealed partial class RefundOrderDialog : XtraForm
                     "pos.refund",
                     _currentUserName);
 
+                authDialog.Shown += (_, _) =>
+                {
+                    authDialog.BringToFront();
+                    authDialog.Activate();
+                    _logger?.LogInformation("Refund authorization dialog shown for {OrderId}, active: {Active}",
+                        _orderId, authDialog.ContainsFocus);
+                };
                 authResult = authDialog.ShowDialog(this) == DialogResult.OK
                     ? authDialog.AuthorizationResult
                     : null;
             }
 
-            if (authResult is not { Succeeded: true, ManagerUserId: { } managerId })
+            if (authResult is not { Succeeded: true, ManagerUserId: { } managerId } || managerId == Guid.Empty)
             {
                 return;
             }

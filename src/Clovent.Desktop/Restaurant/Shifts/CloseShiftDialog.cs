@@ -21,6 +21,7 @@ public sealed class CloseShiftDialog : XtraForm
     private readonly Guid _shiftId;
 
     private bool _reviewed;
+    private bool _choosingReason;
     private readonly SpinEdit _handover = new();
     private readonly LabelControl _collections = new();
     private readonly LabelControl _owner = new();
@@ -239,7 +240,6 @@ public sealed class CloseShiftDialog : XtraForm
                 TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.Standard,
                 Items =
                 {
-                    "Balanced / No Variance",
                     "Cash Shortage",
                     "Cash Overage",
                     "Incorrect Change Provided",
@@ -249,6 +249,18 @@ public sealed class CloseShiftDialog : XtraForm
             }
         };
 
+        _cboVarianceReason.QueryPopUp += (_, e) =>
+        {
+            e.Cancel = true;
+            if (_choosingReason || !_reviewed || !_cboVarianceReason.Enabled) return;
+            _choosingReason = true;
+            // Finish the editor's focus transition before showing the owned choices.
+            BeginInvoke(new Action(() =>
+            {
+                try { ChooseVarianceReason(); }
+                finally { _choosingReason = false; }
+            }));
+        };
         var lblNotes = new LabelControl { Text = "Notes:", Anchor = AnchorStyles.Top | AnchorStyles.Left };
         _txtNotes = new MemoEdit { Dock = DockStyle.Fill };
 
@@ -384,6 +396,38 @@ public sealed class CloseShiftDialog : XtraForm
         _lblVarianceVal.Appearance.ForeColor = variance == 0 ? Color.Green : variance < 0 ? Color.Firebrick : Color.DarkOrange;
         _btnCloseShift.Text = "Close Shift";
         _reviewed = true;
+    }
+
+    private void ChooseVarianceReason()
+    {
+        if (IsDisposed || Disposing || !Visible || !_cboVarianceReason.Enabled) return;
+        using var dialog = new XtraForm
+        {
+            Text = "Select variance reason", StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog, ShowInTaskbar = false,
+            MinimizeBox = false, MaximizeBox = false, AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink
+        };
+        var choices = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown, WrapContents = false,
+            Padding = new Padding(DesktopDpi.Scale(10, this)), AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink
+        };
+        dialog.Controls.Add(choices);
+        var size = new Size(DesktopDpi.Scale(300, this), DesktopDpi.Scale(36, this));
+        string? selected = null;
+        foreach (string reason in _cboVarianceReason.Properties.Items)
+        {
+            var choice = new SimpleButton { Text = reason, Size = size };
+            choice.Click += (_, _) => { selected = reason; dialog.DialogResult = DialogResult.OK; };
+            choices.Controls.Add(choice);
+        }
+        var cancel = new SimpleButton { Text = "Cancel", Size = size, DialogResult = DialogResult.Cancel };
+        choices.Controls.Add(cancel);
+        dialog.CancelButton = cancel;
+        if (dialog.ShowDialog(this) == DialogResult.OK && selected != null)
+            _cboVarianceReason.EditValue = selected;
     }
 
     private async void BtnCloseShift_Click(object? sender, EventArgs e)

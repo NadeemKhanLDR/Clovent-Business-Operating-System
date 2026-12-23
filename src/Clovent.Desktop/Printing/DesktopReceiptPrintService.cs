@@ -17,14 +17,31 @@ public sealed class DesktopReceiptPrintService : IReceiptPrintService
     private readonly PrinterManagementService _printerManagementService;
     private readonly ILogger<DesktopReceiptPrintService>? _logger;
     private volatile bool _isSimulatingOutage;
+#if DEBUG && CBOS_QA_DEBUG
+    private readonly Sessions.ICurrentSession? _session;
+    private static readonly DateTime StartedUtc = GetStartedUtc();
+
+    private static DateTime GetStartedUtc()
+    {
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        return process.StartTime.ToUniversalTime();
+    }
+#endif
 
     /// <summary>Initializes a new instance of <see cref="DesktopReceiptPrintService"/>.</summary>
     public DesktopReceiptPrintService(
         PrinterManagementService printerManagementService,
-        ILogger<DesktopReceiptPrintService>? logger = null)
+        ILogger<DesktopReceiptPrintService>? logger = null
+#if DEBUG && CBOS_QA_DEBUG
+        , Sessions.ICurrentSession? session = null
+#endif
+        )
     {
         _printerManagementService = printerManagementService ?? throw new ArgumentNullException(nameof(printerManagementService));
         _logger = logger;
+#if DEBUG && CBOS_QA_DEBUG
+        _session = session;
+#endif
     }
 
     /// <inheritdoc/>
@@ -75,6 +92,21 @@ public sealed class DesktopReceiptPrintService : IReceiptPrintService
             var effectiveTerminalId = snapshot.TerminalId ?? payload.TerminalId;
 
             var printableData = snapshot.ToPrintable();
+#if DEBUG && CBOS_QA_DEBUG
+            if (_session is Sessions.CurrentSession { IsQaSession: true } &&
+                Guid.TryParse(Environment.GetEnvironmentVariable("CBOS_QA_FILE_PRINTER_TERMINAL"), out var terminal) &&
+                terminal != Guid.Empty && effectiveTerminalId == terminal &&
+                snapshot.OrderId == payload.OrderId && snapshot.CompletedAtUtc >= StartedUtc)
+            {
+                var text = ReceiptSnapshotFormatter.Format(printableData,
+                    new ReceiptRenderOptions(HeaderText: "QA SIMULATION - NOT A FISCAL RECEIPT"), instant => Clovent.Desktop.Forms.Base.DateTimeDisplay.Format(instant)).FormattedText;
+                var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Clovent", "QA-Receipts", terminal.ToString("N"));
+                await QaFilePrinter.WriteAsync(folder, jobId, text, cancellationToken).ConfigureAwait(false);
+                _logger?.LogInformation("QA file printer saved simulated receipt {JobId}.", jobId);
+                return new ReceiptPrintResult(ReceiptPrintStatus.Printed, "QA file printer", null);
+            }
+#endif
             dispatchResult = await _printerManagementService.DispatchReceiptAsync(
                 printableData,
                 organizationId: effectiveOrgId,

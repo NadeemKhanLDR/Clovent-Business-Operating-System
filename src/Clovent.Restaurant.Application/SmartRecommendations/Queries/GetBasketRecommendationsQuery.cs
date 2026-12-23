@@ -32,7 +32,8 @@ public sealed class GetBasketRecommendationsQueryHandler(
     IRecommendationRuleRepository ruleRepository,
     IOrderRepository orderRepository,
     IOrderLineRepository orderLineRepository,
-    IMediator mediator) : IRequestHandler<GetBasketRecommendationsQuery, IReadOnlyCollection<BasketRecommendationDto>>
+    IMediator mediator,
+    Clovent.Restaurant.Application.Shifts.Services.IBusinessDateProvider? businessClock = null) : IRequestHandler<GetBasketRecommendationsQuery, IReadOnlyCollection<BasketRecommendationDto>>
 {
     /// <inheritdoc/>
     public async Task<IReadOnlyCollection<BasketRecommendationDto>> Handle(GetBasketRecommendationsQuery request, CancellationToken cancellationToken)
@@ -119,7 +120,7 @@ public sealed class GetBasketRecommendationsQueryHandler(
             var quantitiesByVariantId = new Dictionary<Guid, decimal>();
 
             var completedToday = (await orderRepository.GetAllAsync(cancellationToken))
-                .Where(o => o.Status == OrderStatus.Completed && DateOnly.FromDateTime(o.UpdatedAtUtc.UtcDateTime) == today);
+                .Where(o => o.Status == OrderStatus.Completed && (businessClock?.GetBusinessDateForUtc(o.UpdatedAtUtc) ?? DateOnly.FromDateTime(o.UpdatedAtUtc.UtcDateTime)) == today);
             foreach (var order in completedToday)
             {
                 var lines = await orderLineRepository.GetByOrderIdAsync(order.Id, cancellationToken);

@@ -12,6 +12,29 @@ public static class BusinessDateFormatter
     /// <summary>The active date format pattern (e.g. "dd-MMM-yyyy").</summary>
     public static string Pattern => BusinessDateTimeService.Instance.DateFormatPattern;
 
+    // In Windows date editors an unquoted slash expands to the workstation separator.
+    internal static string EditorPattern => Pattern.Replace("/", "'/'", StringComparison.Ordinal);
+
+    // Apply the company mask without assigning a new date to report filters.
+    internal static void ApplyDateEditors(Control root)
+    {
+        if (root is DevExpress.XtraEditors.DateEdit editor)
+        {
+            if (editor.Properties.CalendarTimeEditing == DevExpress.Utils.DefaultBoolean.True) return;
+            var pattern = EditorPattern;
+            editor.Properties.DisplayFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
+            editor.Properties.DisplayFormat.FormatString = pattern;
+            editor.Properties.EditFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
+            editor.Properties.EditFormat.FormatString = pattern;
+            editor.Properties.MaskSettings.Set("mask", pattern);
+            return;
+        }
+
+        if (!root.HasChildren) return;
+        foreach (Control child in root.Controls)
+            ApplyDateEditors(child);
+    }
+
     /// <summary>Formats a DateOnly value.</summary>
     public static string Format(DateOnly? date) => DateTimeDisplay.FormatDate(date);
 
@@ -78,7 +101,7 @@ public static class BusinessTimeFormatter
     public static string Format(DateTime? dateTime)
     {
         if (dateTime == null) return "-";
-        return DateTimeDisplay.FormatTime(new DateTimeOffset(dateTime.Value));
+        return BusinessDateTimeService.Instance.FormatTime(dateTime);
     }
 }
 

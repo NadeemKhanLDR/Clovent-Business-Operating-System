@@ -46,7 +46,8 @@ public sealed class GetEndOfDayReportQueryHandler(
     IOrderRepository orderRepository,
     IOrderLineRepository orderLineRepository,
     IPaymentRepository paymentRepository,
-    IPaymentMethodRepository paymentMethodRepository) : IRequestHandler<GetEndOfDayReportQuery, EndOfDayReportDto>
+    IPaymentMethodRepository paymentMethodRepository,
+    Clovent.Restaurant.Application.Shifts.Services.IBusinessDateProvider? businessClock = null) : IRequestHandler<GetEndOfDayReportQuery, EndOfDayReportDto>
 {
     private const string CashMethodName = "Cash";
     private const string CardMethodNameFragment = "card";
@@ -64,7 +65,7 @@ public sealed class GetEndOfDayReportQueryHandler(
                 return false;
             }
 
-            var orderDate = DateOnly.FromDateTime(order.UpdatedAtUtc.UtcDateTime);
+            var orderDate = (businessClock?.GetBusinessDateForUtc(order.UpdatedAtUtc) ?? DateOnly.FromDateTime(order.UpdatedAtUtc.UtcDateTime));
             return orderDate >= request.FromDate && orderDate <= request.ToDate;
         }
 

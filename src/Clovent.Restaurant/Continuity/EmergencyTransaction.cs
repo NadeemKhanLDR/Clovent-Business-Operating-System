@@ -26,6 +26,9 @@ public enum ReconciliationStatus
     RequiresManagerReview = 5
 }
 
+/// <summary>Audit facts captured when an offline price was changed.</summary>
+public sealed record EmergencyPriceOverride(decimal OriginalUnitPrice, string Reason, string PerformedBy, DateTimeOffset AtUtc);
+
 /// <summary>Line item snapshot in an emergency transaction.</summary>
 public sealed record EmergencyTransactionLine(
     Guid ProductVariantId,
@@ -39,7 +42,12 @@ public sealed record EmergencyTransactionLine(
     decimal TaxAmount = 0m,
     bool TaxIsInclusive = false,
     decimal DiscountAmount = 0m,
-    string? ItemType = "Prepared");
+    string? ItemType = "Prepared")
+{
+    /// <summary>Absent for unmodified lines and journals written before override tracking.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public EmergencyPriceOverride? PriceOverride { get; init; }
+}
 
 /// <summary>Order snapshot captured during continuity mode.</summary>
 public sealed record EmergencyOrderSnapshot(

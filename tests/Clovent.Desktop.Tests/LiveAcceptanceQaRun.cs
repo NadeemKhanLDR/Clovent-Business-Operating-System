@@ -231,7 +231,7 @@ public class LiveAcceptanceQaRun
             mediator.Send(new AddOrderLineCommand(deleteVoidOrder.OrderId, tempVariant.ProductVariantId, 1m)).GetAwaiter().GetResult();
             var linesWithTemp2 = mediator.Send(new ListOrderLinesByOrderQuery(deleteVoidOrder.OrderId)).GetAwaiter().GetResult();
             var tempLine2 = linesWithTemp2.First(l => l.ProductVariantId == tempVariant.ProductVariantId && !l.IsVoided);
-            mediator.Send(new VoidOrderLineCommand(tempLine2.OrderLineId)).GetAwaiter().GetResult();
+            mediator.Send(new VoidOrderLineCommand(tempLine2.OrderLineId, "QA incorrect item")).GetAwaiter().GetResult();
 
             var linesAfterVoid = mediator.Send(new ListOrderLinesByOrderQuery(deleteVoidOrder.OrderId)).GetAwaiter().GetResult();
             var voidedLine = linesAfterVoid.First(l => l.OrderLineId == tempLine2.OrderLineId);

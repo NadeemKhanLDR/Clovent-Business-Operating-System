@@ -23,6 +23,20 @@ public sealed class ApplicationModeNavigator : IApplicationModeNavigator
     private readonly IErrorDialogService _errorDialogService;
     private readonly ILogger<ApplicationModeNavigator> _logger;
 
+#if DEBUG && CBOS_QA_DEBUG
+    internal Login.QaAutoLogin? QaLogin { get; set; }
+    private bool _openingQaDrafts;
+
+    internal async Task<bool> OpenQaDraftsAsync(Form owner)
+    {
+        if (_isTransitioning || !ReferenceEquals(_currentForm, owner) || owner is not MainForm ||
+            QaLogin is not { Available: true }) return false;
+        _openingQaDrafts = true;
+        try { await OpenPosAsync(); }
+        finally { _openingQaDrafts = false; }
+        return _currentForm is RestaurantPosForm;
+    }
+#endif
     private Form? _currentForm;
     private IWorkspaceHost? _currentWorkspaceHost;
     private bool _isTransitioning;
@@ -186,6 +200,10 @@ public sealed class ApplicationModeNavigator : IApplicationModeNavigator
         try
         {
             freshPosForm = _serviceProvider.GetRequiredService<RestaurantPosForm>();
+#if DEBUG && CBOS_QA_DEBUG
+            if (_openingQaDrafts && activeShift == null)
+                freshPosForm.EnableQaDrafts();
+#endif
             if (activeShift is not null)
             {
                 freshPosForm.SetActiveShift(activeShift);
@@ -206,6 +224,9 @@ public sealed class ApplicationModeNavigator : IApplicationModeNavigator
 
         _appContext.SetActiveForm(freshPosForm);
 
+#if DEBUG && CBOS_QA_DEBUG
+        MarkQaWindow(freshPosForm);
+#endif
         freshPosForm.Show();
         freshPosForm.Activate();
 
@@ -281,6 +302,9 @@ public sealed class ApplicationModeNavigator : IApplicationModeNavigator
 
         _appContext.SetActiveForm(freshMainForm);
 
+#if DEBUG && CBOS_QA_DEBUG
+        MarkQaWindow(freshMainForm);
+#endif
         freshMainForm.Show();
         freshMainForm.Activate();
 
@@ -315,6 +339,31 @@ public sealed class ApplicationModeNavigator : IApplicationModeNavigator
         return OpenLoginCoreAsync();
     }
 
+#if DEBUG && CBOS_QA_DEBUG
+    private void MarkQaWindow(Form form)
+    {
+        if (_serviceProvider.GetService<ICurrentSession>() is not CurrentSession { IsQaSession: true } session) return;
+        const string prefix = Login.QaAutoLogin.Indicator + "  |  ";
+        void Update(object? sender, EventArgs e)
+        {
+            if (form.IsDisposed || form.Disposing) return;
+            if (form.InvokeRequired)
+            {
+                if (form.IsHandleCreated) form.BeginInvoke(() => Update(null, EventArgs.Empty));
+                return;
+            }
+            if (session.IsQaSession && !form.Text.StartsWith(prefix, StringComparison.Ordinal))
+                form.Text = prefix + form.Text;
+            else if (!session.IsQaSession && form.Text.StartsWith(prefix, StringComparison.Ordinal))
+                form.Text = form.Text[prefix.Length..];
+        }
+        form.TextChanged += Update;
+        session.Changed += Update;
+        form.Disposed += (_, _) => session.Changed -= Update;
+        Update(null, EventArgs.Empty);
+    }
+#endif
+
     private Task OpenLoginCoreAsync()
     {
         if (_isTransitioning)
@@ -338,6 +387,9 @@ public sealed class ApplicationModeNavigator : IApplicationModeNavigator
         try
         {
             freshLoginForm = _serviceProvider.GetRequiredService<LoginForm>();
+#if DEBUG && CBOS_QA_DEBUG
+            freshLoginForm.StartupLogin = QaLogin;
+#endif
         }
         catch (Exception ex)
         {

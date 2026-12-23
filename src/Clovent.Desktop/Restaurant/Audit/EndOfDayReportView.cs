@@ -190,7 +190,7 @@ public sealed partial class EndOfDayReportView : XtraUserControl
     {
         var from = _fromDateEdit.EditValue is DateTime f ? f : BusinessDateTimeService.Instance.Today.ToDateTime(TimeOnly.MinValue);
         var to = _toDateEdit.EditValue is DateTime t ? t : BusinessDateTimeService.Instance.Today.ToDateTime(TimeOnly.MinValue);
-        return $"Period: {from:dd-MMM-yyyy} to {to:dd-MMM-yyyy}";
+        return $"Period: {BusinessDateFormatter.Format(DateOnly.FromDateTime(from))} to {BusinessDateFormatter.Format(DateOnly.FromDateTime(to))}";
     }
 
     private string GetCurrentTabExportName() => _tabControl.SelectedTabPageIndex switch
@@ -577,7 +577,7 @@ public sealed partial class EndOfDayReportView : XtraUserControl
         _inventoryMovementGrid.DataSource = transactions
             .Where(t =>
             {
-                var occurredDate = DateOnly.FromDateTime(t.OccurredAtUtc.UtcDateTime);
+                var occurredDate = DateTimeDisplay.BusinessDate(t.OccurredAtUtc);
                 return occurredDate >= fromDate && occurredDate <= toDate;
             })
             .OrderByDescending(t => t.OccurredAtUtc)
@@ -698,7 +698,7 @@ public sealed partial class EndOfDayReportView : XtraUserControl
 
     private static string BuildSummaryText(EndOfDayReportDto report, ExpandedSalesSummaryDto? expanded, DateOnly fromDate, DateOnly toDate)
     {
-        var rangeText = fromDate == toDate ? $"{fromDate:yyyy-MM-dd}" : $"{fromDate:yyyy-MM-dd} to {toDate:yyyy-MM-dd}";
+        var rangeText = fromDate == toDate ? $"{BusinessDateFormatter.Format(fromDate)}" : $"{BusinessDateFormatter.Format(fromDate)} to {BusinessDateFormatter.Format(toDate)}";
 
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("Clovent Business Operating System");

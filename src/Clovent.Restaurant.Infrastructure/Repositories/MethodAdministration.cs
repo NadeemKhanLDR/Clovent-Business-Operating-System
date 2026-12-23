@@ -16,7 +16,8 @@ namespace Clovent.Restaurant.Infrastructure.Repositories;
 
 /// <summary>Enforces scoped payment history access and guarded payment method changes.</summary>
 public sealed class MethodAdministration(RestaurantDbContext db, IExecutionContextAccessor context,
-    IFeatureAuthorizationPolicy features, IMenuAuthorizationPolicy menu) : IMethodAdministration
+    IFeatureAuthorizationPolicy features, IMenuAuthorizationPolicy menu,
+    Clovent.Restaurant.Application.Shifts.Services.IBusinessDateProvider? businessClock = null) : IMethodAdministration
 {
     // Only these two payout types have an unambiguous tender in ProcessRefundCommand.
     private const string Facts = """
@@ -163,8 +164,17 @@ public sealed class MethodAdministration(RestaurantDbContext db, IExecutionConte
             [..Parameters(),new SqlParameter("@method",filter.Id)]);
         if (filter.Search.Length>0) query=query.Where(x=>x.Reference.Contains(filter.Search));
         if (filter.Kind.Length>0) query=query.Where(x=>x.Kind==filter.Kind);
-        if (filter.Start is DateTime from) query=query.Where(x=>x.Posted>=new DateTimeOffset(from.Date));
-        if (filter.End is DateTime end) query=query.Where(x=>x.Posted<new DateTimeOffset(end.Date.AddDays(1)));
+        var dates = businessClock ?? new Clovent.Restaurant.Application.Shifts.Services.BusinessDateProvider(TimeZoneInfo.Utc);
+        if (filter.Start is DateTime from)
+        {
+            var startUtc = dates.GetUtcRangeForBusinessDate(DateOnly.FromDateTime(from)).StartUtc;
+            query = query.Where(x => x.Posted >= startUtc);
+        }
+        if (filter.End is DateTime end)
+        {
+            var endUtc = dates.GetUtcRangeForBusinessDate(DateOnly.FromDateTime(end)).EndUtc;
+            query = query.Where(x => x.Posted <= endUtc);
+        }
         var totals=await query.GroupBy(x=>1).Select(g=>new {Count=g.Count(),Total=g.Sum(x=>x.Amount)}).SingleOrDefaultAsync(ct);
         var page=await query.OrderByDescending(x=>x.Posted).ThenBy(x=>x.SourceId).Skip(filter.Page*50).Take(50).ToListAsync(ct);
         return new(Rows:page,Count:totals?.Count??0,Total:totals?.Total??0);

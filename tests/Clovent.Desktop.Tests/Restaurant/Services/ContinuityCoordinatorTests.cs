@@ -7,6 +7,27 @@ namespace Clovent.Desktop.Tests.Restaurant.Services;
 
 public sealed class ContinuityCoordinatorTests
 {
+    [Fact]
+    public void DraftLabelsAreStableAndCannotBeMistakenForJournalReceipts()
+    {
+        var id = Guid.NewGuid();
+        var label = Clovent.Desktop.Restaurant.Orders.RestaurantPosForm.OfflineDraftLabel(id);
+        Assert.StartsWith("Offline draft ", label);
+        Assert.Equal(label, Clovent.Desktop.Restaurant.Orders.RestaurantPosForm.OfflineDraftLabel(id));
+        Assert.NotEqual(label, Clovent.Desktop.Restaurant.Orders.RestaurantPosForm.OfflineDraftLabel(Guid.NewGuid()));
+    }
+
+    [Theory]
+    [InlineData(25, 24, false)]
+    [InlineData(25, 25, true)]
+    [InlineData(25, 26, true)]
+    [InlineData(0, 1, false)]
+    public void OfflineSaleRequiresFullTender(int total, int tendered, bool accepted)
+    {
+        Assert.Equal(accepted, Clovent.Desktop.Restaurant.Orders.RestaurantPosForm.CanSettleOfflineCash(total, tendered));
+        Assert.False(Clovent.Desktop.Restaurant.Orders.RestaurantPosForm.CanSettleOfflineCash(25m, 25.001m));
+    }
+
     private sealed class FakeJournalStore : IContinuityJournalStore
     {
         public List<EmergencyTransaction> StoredTransactions { get; } = new();

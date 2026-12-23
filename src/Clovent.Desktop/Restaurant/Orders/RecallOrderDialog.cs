@@ -229,7 +229,7 @@ CloseButton Bounds: {_closeButton.Bounds}
             IReadOnlyCollection<OrderDto> orders = _status switch
             {
                 RecallStatusFilter.Held => await _mediator.Send(new ListHeldOrdersQuery()),
-                RecallStatusFilter.Open => await _mediator.Send(new ListOpenOrdersQuery()),
+                RecallStatusFilter.Open => await _mediator.Send(new ListOpenOrdersQuery { IncludeEmptyDrafts = true }),
                 _ => (await _mediator.Send(new ListAllOrdersQuery()))
                     .Where(o => _status == RecallStatusFilter.Closed
                         ? o.Status == "Completed"
@@ -259,7 +259,7 @@ CloseButton Bounds: {_closeButton.Bounds}
             }
 
             orders = orders
-                .Where(o => o.OrderLineIds.Count > 0)
+                .Where(o => _status == RecallStatusFilter.Open || o.OrderLineIds.Count > 0)
                 .OrderByDescending(o => o.UpdatedAtUtc)
                 .ToList();
 

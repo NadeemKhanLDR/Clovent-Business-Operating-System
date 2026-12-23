@@ -15,7 +15,7 @@ using Xunit;
 
 namespace Clovent.Desktop.Tests.Login;
 
-public class LoginServiceTests
+public partial class LoginServiceTests
 {
     private sealed class Fixture
     {

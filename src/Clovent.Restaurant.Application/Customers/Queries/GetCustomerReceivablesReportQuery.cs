@@ -74,7 +74,8 @@ public sealed class GetCustomerReceivablesReportQueryHandler(
     IPaymentRepository paymentRepository,
     IPaymentMethodRepository paymentMethodRepository,
     ICustomerPaymentAllocationRepository allocationRepository,
-    IExecutionContextAccessor? companyScope = null)
+    IExecutionContextAccessor? companyScope = null,
+    Clovent.Restaurant.Application.Shifts.Services.IBusinessDateProvider? businessClock = null)
     : IRequestHandler<GetCustomerReceivablesReportQuery, CustomerReceivablesReportDto>
 {
     /// <inheritdoc/>
@@ -87,7 +88,6 @@ public sealed class GetCustomerReceivablesReportQueryHandler(
 
         var customers = (await customerRepository.GetAllAsync(cancellationToken))
             .Where(customer => companyScope is null || customer.CompanyId == companyId);
-        var lastDates = await ledgerRepository.GetLastTransactionDatesAsync(cancellationToken);
         var allAllocations = await allocationRepository.GetAllAsync(cancellationToken);
         var allocationsUpToAsOf = allAllocations.Where(a => a.AllocatedAtUtc <= asOf).ToList();
         var allocationsByOrder = allocationsUpToAsOf.GroupBy(a => a.OrderId).ToDictionary(g => g.Key, g => g.Sum(a => a.Amount));
@@ -141,7 +141,7 @@ public sealed class GetCustomerReceivablesReportQueryHandler(
             // Any customer with receivable > CreditLimit is over limit.
             var isOverLimit = receivable > customer.CreditLimit;
             var availableCredit = customer.IsCreditAllowed ? Math.Max(0m, customer.CreditLimit - receivable) : 0m;
-            var lastDate = lastDates.GetValueOrDefault(customer.Id);
+            var lastDate = entriesUpToAsOf.LastOrDefault()?.Date;
 
             decimal current = 0m;
             decimal d1to7 = 0m;
@@ -181,7 +181,8 @@ public sealed class GetCustomerReceivablesReportQueryHandler(
                 foreach (var piece in unallocatedPieces)
                 {
                     var amount = piece.Amount * scale;
-                    var days = (asOf - piece.Date).TotalDays;
+                    var days = businessClock == null ? (asOf - piece.Date).TotalDays :
+                        businessClock.GetBusinessDateForUtc(asOf).DayNumber - businessClock.GetBusinessDateForUtc(piece.Date).DayNumber;
 
                     if (days < 1)
                         current += amount;

@@ -52,6 +52,16 @@ public sealed class ProductionPermissionCatalogSynchronizationStartupTask(
             permissionsByCode[code] = permission;
         }
 
+        var ownerName = RoleName.Create("Owner");
+        if (await roleRepository.GetByNameAsync(ownerName, cancellationToken).ConfigureAwait(false) is null)
+        {
+            var owner = Role.Create(ownerName);
+            foreach (var code in SystemPermissionCatalog.OwnerCodes)
+                owner.AddPermission(permissionsByCode[code].Id);
+            await roleRepository.AddAsync(owner, cancellationToken).ConfigureAwait(false);
+            changed = true;
+        }
+
         var cashier = await roleRepository.GetByNameAsync(RoleName.Create("Cashier"), cancellationToken).ConfigureAwait(false);
         if (cashier == null)
         {

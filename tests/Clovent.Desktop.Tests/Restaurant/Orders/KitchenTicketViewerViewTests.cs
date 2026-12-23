@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Clovent.Desktop.Restaurant.Orders;
 using Clovent.Restaurant.Application;
 using Clovent.Restaurant.Application.KitchenTickets.Dtos;
+using Clovent.Restaurant.Application.OrderLines.Dtos;
 using Clovent.Restaurant.Application.Orders.Dtos;
 using Clovent.Restaurant.Application.Orders.Queries;
 using MediatR;
@@ -59,5 +60,19 @@ public class KitchenTicketViewerViewTests
 
         var row = Assert.Single(rows);
         Assert.Equal("(order unavailable)", row.OrderNumber);
+    }
+
+    [Fact]
+    public void PartialVoid_ExcludesOnlyVoidedItemFromLiveCountAndKeepsOriginalTicket()
+    {
+        var active = Guid.NewGuid();
+        var removed = Guid.NewGuid();
+        var ticket = Ticket(Guid.NewGuid(), "InProgress") with { OrderLineIds = [active, removed] };
+        var line = new OrderLineDto(removed, ticket.OrderId, Guid.NewGuid(), 2, 10, 10,
+            false, null, null, null, 0, false, null, true, 20, DateTimeOffset.UtcNow);
+        var display = KitchenTicketViewerView.ExcludeVoidedLines(ticket, [line]);
+        Assert.Equal(active, Assert.Single(display.OrderLineIds));
+        Assert.Equal(2, ticket.OrderLineIds.Count);
+        Assert.Equal("InProgress", display.Status);
     }
 }

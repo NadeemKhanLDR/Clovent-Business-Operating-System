@@ -78,7 +78,7 @@ partial class PaymentHistoryDialog
         _paymentsGridView.Columns.AddVisible("MethodName", "Method");
         _paymentsGridView.Columns.AddVisible("Amount", "Amount");
         _paymentsGridView.Columns.AddVisible("Status", "Status");
-        _paymentsGridView.Columns.AddVisible("CreatedAtUtc", "Recorded (UTC)");
+        _paymentsGridView.Columns.AddVisible("CreatedAtUtc", "Recorded");
         _paymentsGridView.CustomColumnDisplayText += (_, e) =>
         {
             if (e.Column.FieldName == "Amount" && e.Value is decimal amount)

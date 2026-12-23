@@ -141,6 +141,13 @@ public sealed partial class LoginForm : XtraForm
         System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = initialCulture;
         Clovent.Desktop.Forms.Base.Localization.LocalizationHelper.LocalizeControl(this);
 
+#if DEBUG && CBOS_QA_DEBUG
+        if (RunOnLoad && StartupLogin != null)
+        {
+            _authenticationPending = true;
+            SetLoading(true);
+        }
+#endif
         ApplyContentDrivenMinimumSize();
         await PopulateLanguagesAsync();
         PopulateThemes();
@@ -156,6 +163,9 @@ public sealed partial class LoginForm : XtraForm
         txtPin.Properties.UseSystemPasswordChar = true;
 
         cmbLanguage.SelectedIndexChanged += CmbLanguage_SelectedIndexChanged;
+#if DEBUG && CBOS_QA_DEBUG
+        if (RunOnLoad && StartupLogin != null && !IsDisposed) BeginInvoke(() => RunStartupLogin());
+#endif
     }
 
     /// <summary>
@@ -337,6 +347,20 @@ public sealed partial class LoginForm : XtraForm
     {
         if (keyData == Keys.Enter)
         {
+#if DEBUG && CBOS_QA_DEBUG
+            if (txtUsername.ContainsFocus && StartupLogin is { Available: true } &&
+                QaAutoLogin.IsShortcut(txtUsername.Text.Trim()))
+            {
+                if (!_authenticationPending)
+                {
+                    var shortcut = txtUsername.Text.Trim();
+                    _authenticationPending = true;
+                    SetLoading(true);
+                    RunStartupLogin(shortcut);
+                }
+                return true;
+            }
+#endif
             if (btnTimeClock.Focused)
             {
                 BtnTimeClock_Click(btnTimeClock, EventArgs.Empty);
@@ -356,6 +380,55 @@ public sealed partial class LoginForm : XtraForm
 
     private readonly SignInTimeClock _timeClock;
     private bool _authenticationPending;
+
+#if DEBUG && CBOS_QA_DEBUG
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal QaAutoLogin? StartupLogin { get; set; }
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool RunOnLoad { get; set; }
+
+    internal void ShowStartupError(string error)
+    {
+        lblError.Text = error;
+        lblError.Visible = true;
+    }
+
+    private async void RunStartupLogin(string? shortcut = null)
+    {
+        try
+        {
+            var result = await StartupLogin!.TryAsync(_loginService, _currentSession, CanUseModuleAsync, CanContinueTimeClock, shortcut);
+            if (!CanContinueTimeClock()) return;
+            if (result.Module != null && _currentSession is CurrentSession current)
+            {
+                current.QaSessionId = current.SessionId;
+                SelectedModuleKey = result.Module;
+                LoginSucceeded?.Invoke(this, EventArgs.Empty);
+                DialogResult = DialogResult.OK;
+            }
+            else if (result.Error != null)
+            {
+                ShowStartupError(result.Error);
+            }
+        }
+        catch (Exception)
+        {
+            if (!CanContinueTimeClock()) return;
+            lblError.Text = "QA startup failed. Sign in manually.";
+            lblError.Visible = true;
+        }
+        finally
+        {
+            _authenticationPending = false;
+            if (!IsDisposed && !Disposing)
+            {
+                SetLoading(false);
+                if (_closeAfterAuthentication || SelectedModuleKey != null) Close();
+            }
+        }
+    }
+#endif
 
     private bool CanContinueTimeClock() => !IsDisposed && !Disposing && !_closeAfterAuthentication;
 
@@ -474,16 +547,6 @@ public sealed partial class LoginForm : XtraForm
                 return;
             }
 
-            if (_currentSession.UserId is { } signedInUserId)
-            {
-                using var cacheScope = _scopeFactory.CreateScope();
-                var permissionCache = cacheScope.ServiceProvider.GetService<Clovent.Identity.Application.Authorization.IPermissionCache>();
-                if (permissionCache is not null)
-                {
-                    await permissionCache.InvalidateAsync(signedInUserId);
-                }
-            }
-
             var canUseModule = await CanUseModuleAsync(moduleKey);
             if (_closeAfterAuthentication || IsDisposed || Disposing) return;
 
@@ -549,8 +612,18 @@ public sealed partial class LoginForm : XtraForm
     /// Ribbon with - see this class's remarks for why this can only run
     /// after authentication, not before.
     /// </summary>
-    private async Task<bool> CanUseModuleAsync(string moduleKey)
+    internal async Task<bool> CanUseModuleAsync(string moduleKey)
     {
+        if (_currentSession.UserId is { } signedInUserId)
+        {
+            using var cacheScope = _scopeFactory.CreateScope();
+            var permissionCache = cacheScope.ServiceProvider.GetService<Clovent.Identity.Application.Authorization.IPermissionCache>();
+            if (permissionCache is not null)
+            {
+                await permissionCache.InvalidateAsync(signedInUserId);
+            }
+        }
+
         if (_currentSession.UserId is not { } userId)
         {
             return false;

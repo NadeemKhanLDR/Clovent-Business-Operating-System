@@ -10,6 +10,7 @@ using Clovent.Restaurant.Application.Tests.TestSupport;
 using Clovent.Restaurant.KitchenTickets;
 using Clovent.Restaurant.OrderLines;
 using Clovent.Restaurant.Orders;
+using Clovent.Restaurant.Discounts;
 using Xunit;
 
 namespace Clovent.Restaurant.Application.Tests.OrderLines;
@@ -87,11 +88,26 @@ public class OrderLineHandlerTests
     public async Task VoidThenUnvoid_RoundTrips()
     {
         var repository = new FakeOrderLineRepository();
-        var line = OrderLine.Create(OrderId.New(), Clovent.Catalog.Variants.ProductVariantId.New(), 1, 5m, 0, false);
+        var orders = new FakeOrderRepository();
+        var order = Order.Create(OrderType.TakeAway, MasterData.Warehouses.WarehouseId.New());
+        var line = OrderLine.Create(order.Id, Clovent.Catalog.Variants.ProductVariantId.New(), 1, 5m, 0, false);
+        order.AddOrderLine(line.Id);
+        orders.Add(order);
         repository.Add(line);
-
-        var voided = await new VoidOrderLineCommandHandler(repository).Handle(new VoidOrderLineCommand(line.Id.Value), CancellationToken.None);
+        var audit = new FakeActivityLogEntryRepository();
+        var handler = new VoidOrderLineCommandHandler(repository, orders, new FakeKitchenTicketRepository(),
+            new FakePaymentRepository(), audit, new FakeDiscountRepository(), new Operator());
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            handler.Handle(new VoidOrderLineCommand(line.Id.Value, " "), CancellationToken.None));
+        Assert.False(line.IsVoided);
+        var voided = await handler.Handle(new VoidOrderLineCommand(line.Id.Value, "QA incorrect item"), default);
         Assert.True(voided.IsVoided);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            handler.Handle(new VoidOrderLineCommand(line.Id.Value, "QA repeat"), default));
+        var entry = Assert.Single(audit.GetAll());
+        Assert.Equal("QA operator", entry.PerformedBy);
+        Assert.Contains("QA incorrect item", entry.Details);
+        Assert.Contains("Amount 5", entry.Details);
 
         var unvoided = await new UnvoidOrderLineCommandHandler(repository).Handle(new UnvoidOrderLineCommand(line.Id.Value), CancellationToken.None);
         Assert.False(unvoided.IsVoided);
@@ -108,7 +124,7 @@ public class OrderLineHandlerTests
         orderRepository.Add(order);
         orderLineRepository.Add(line);
 
-        var result = await new RemoveOrderLineCommandHandler(orderRepository, orderLineRepository)
+        var result = await new RemoveOrderLineCommandHandler(orderRepository, orderLineRepository, new FakeKitchenTicketRepository(), new FakePaymentRepository(), new FakeActivityLogEntryRepository(), new FakeDiscountRepository(), new Operator())
             .Handle(new RemoveOrderLineCommand(order.Id.Value, line.Id.Value), CancellationToken.None);
 
         Assert.True(result.IsVoided);
@@ -154,8 +170,8 @@ public class OrderLineHandlerTests
                 .Handle(new OverrideOrderLinePriceCommand(line.Id.Value, 1m, "Tamper", "cashier"), CancellationToken.None));
 
         await Assert.ThrowsAsync<RestaurantDomainException>(() =>
-            new VoidOrderLineCommandHandler(orderLineRepository, orderRepository)
-                .Handle(new VoidOrderLineCommand(line.Id.Value), CancellationToken.None));
+            new VoidOrderLineCommandHandler(orderLineRepository, orderRepository, new FakeKitchenTicketRepository(), new FakePaymentRepository(), new FakeActivityLogEntryRepository(), new FakeDiscountRepository(), new Operator())
+                .Handle(new VoidOrderLineCommand(line.Id.Value, "QA incorrect item"), CancellationToken.None));
     }
 
     [Fact]
@@ -174,9 +190,52 @@ public class OrderLineHandlerTests
         var ticket = KitchenTicket.Create(order.Id, [line.Id]);
         ticketRepository.Add(ticket);
 
-        await new VoidOrderLineCommandHandler(orderLineRepository, orderRepository, ticketRepository)
-            .Handle(new VoidOrderLineCommand(line.Id.Value), CancellationToken.None);
+        await new VoidOrderLineCommandHandler(orderLineRepository, orderRepository, ticketRepository, new FakePaymentRepository(), new FakeActivityLogEntryRepository(), new FakeDiscountRepository(), new Operator())
+            .Handle(new VoidOrderLineCommand(line.Id.Value, "QA incorrect item"), CancellationToken.None);
 
         Assert.Equal(KitchenTicketStatus.Cancelled, ticket.Status);
+    }
+
+    private sealed class Operator : ILineChangeOperator
+    {
+        public Task<string> RequireVoidPermissionAsync(CancellationToken cancellationToken) =>
+            Task.FromResult("QA operator");
+    }
+
+    [Fact]
+    public async Task MissingOperatorPaymentAndKitchenSubmissionProtectLine()
+    {
+        var orders = new FakeOrderRepository();
+        var lines = new FakeOrderLineRepository();
+        var tickets = new FakeKitchenTicketRepository();
+        var payments = new FakePaymentRepository();
+        var audit = new FakeActivityLogEntryRepository();
+        var order = Order.Create(OrderType.TakeAway, MasterData.Warehouses.WarehouseId.New());
+        var line = OrderLine.Create(order.Id, Clovent.Catalog.Variants.ProductVariantId.New(), 2, 5m, 0, false);
+        order.AddOrderLine(line.Id);
+        orders.Add(order);
+        lines.Add(line);
+        var remove = new RemoveOrderLineCommand(order.Id.Value, line.Id.Value);
+        var cancel = new VoidOrderLineCommand(line.Id.Value, "QA");
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            new RemoveOrderLineCommandHandler(orders, lines, tickets, payments, audit, new FakeDiscountRepository()).Handle(remove, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            new VoidOrderLineCommandHandler(lines, orders, tickets, payments, audit, new FakeDiscountRepository()).Handle(cancel, default));
+        var discounts = new FakeDiscountRepository();
+        discounts.Add(Discount.Create(order.Id, DiscountType.FixedAmount, 2m, "QA fixed discount"));
+        await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+            new RemoveOrderLineCommandHandler(orders, lines, tickets, payments, audit, discounts, new Operator()).Handle(remove, default));
+        await Assert.ThrowsAsync<RestaurantDomainException>(() =>
+            new VoidOrderLineCommandHandler(lines, orders, tickets, payments, audit, discounts, new Operator()).Handle(cancel, default));
+        var handler = new RemoveOrderLineCommandHandler(orders, lines, tickets, payments, audit, new FakeDiscountRepository(), new Operator());
+        var ticket = KitchenTicket.Create(order.Id, [line.Id]);
+        tickets.Add(ticket);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => handler.Handle(remove, default));
+        payments.Add(Clovent.Restaurant.Payments.Payment.Create(order.Id, Clovent.Restaurant.PaymentMethods.PaymentMethodId.New(), 1m));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new VoidOrderLineCommandHandler(lines, orders, tickets, payments, audit, new FakeDiscountRepository(), new Operator()).Handle(cancel, default));
+        Assert.False(line.IsVoided);
+        Assert.Contains(line.Id, order.OrderLineIds);
+        Assert.Empty(audit.GetAll());
     }
 }

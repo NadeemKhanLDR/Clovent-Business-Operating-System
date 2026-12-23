@@ -460,7 +460,7 @@ public sealed class PrinterHardwareHealthControl : XtraUserControl
             }
 
             _tabQuarantine.Text = $"Quarantined Print Jobs Buffer ({quarantined.Count})";
-            _lblStatusMessage.Text = $"Updated at {DateTime.Now:HH:mm:ss}";
+            _lblStatusMessage.Text = $"Updated at {BusinessTimeFormatter.Format(DateTimeOffset.UtcNow)}";
         }
         catch (Exception ex)
         {

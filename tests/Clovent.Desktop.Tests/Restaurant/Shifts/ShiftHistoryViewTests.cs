@@ -121,6 +121,7 @@ public class ShiftHistoryViewTests
         preview.Show();
         Capture(preview, "Receipt");
         preview.Close();
+        Assert.Equal("Receipt Preview", preview.AuditAction);
     }
 
     private sealed class FakeServiceProvider : IServiceProvider

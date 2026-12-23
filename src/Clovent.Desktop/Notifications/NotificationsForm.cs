@@ -50,7 +50,7 @@ public sealed partial class NotificationsForm : XtraForm
         AcceptButton = _closeButton;
         CancelButton = _closeButton;
 
-        _notificationsList.Items.AddRange([.. notifications.Select(n => $"{n.TimestampUtc:g}  -  {n.Title}: {n.Message}")]);
+        _notificationsList.Items.AddRange([.. notifications.Select(n => $"{DateTimeDisplay.Format(n.TimestampUtc)}  -  {n.Title}: {n.Message}")]);
         if (notifications.Count == 0)
         {
             _notificationsList.Items.Add("No notifications.");

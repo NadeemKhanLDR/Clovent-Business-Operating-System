@@ -52,6 +52,7 @@ public static class ReceiptFormatter
         var sb = new StringBuilder();
         sb.AppendLine("Clovent Business Operating System");
         sb.AppendLine($"Order: {order.OrderNumber}");
+        sb.AppendLine($"Date: {DateTimeDisplay.Format(order.CreatedAtUtc)}");
         if (order.DailySalesNumber is { } dailySalesNumber)
         {
             sb.AppendLine($"Sale #: {dailySalesNumber}");
@@ -124,6 +125,7 @@ public static class ReceiptFormatter
         var sb = new StringBuilder();
         sb.AppendLine("Clovent Business Operating System");
         sb.AppendLine($"Order: {snapshot.OrderNumber}");
+        sb.AppendLine($"Date: {DateTimeDisplay.Format(snapshot.CompletedAtUtc)}");
         if (snapshot.DailySalesNumber is { } dailySalesNumber)
         {
             sb.AppendLine($"Sale #: {dailySalesNumber}");
@@ -195,7 +197,9 @@ public static class ReceiptFormatter
 
         foreach (var payment in snapshot.Payments)
         {
-            sb.AppendLine($"Payment ({payment.PaymentMethodName}): {CurrencyDisplay.Format(payment.Amount)}");
+            var label = string.IsNullOrWhiteSpace(payment.PaymentMethodName) || payment.PaymentMethodName == "Payment"
+                ? "Payment" : $"Payment ({payment.PaymentMethodName})";
+            sb.AppendLine($"{label}: {CurrencyDisplay.Format(payment.Amount)}");
         }
 
         sb.AppendLine($"Balance: {CurrencyDisplay.Format(snapshot.Balance)}");
@@ -260,7 +264,7 @@ public static class ReceiptFormatter
         sb.AppendLine("========================================");
         sb.AppendLine($"Credit Note #: {refundNumber}");
         sb.AppendLine($"Original Invoice: {originalOrderNumber}");
-        sb.AppendLine($"Date: {refundedAtUtc:yyyy-MM-dd HH:mm:ss} UTC");
+        sb.AppendLine($"Date: {DateTimeDisplay.Format(refundedAtUtc)}");
         sb.AppendLine($"Cashier: {cashierName}");
         if (!string.IsNullOrWhiteSpace(approvedByUserName))
         {

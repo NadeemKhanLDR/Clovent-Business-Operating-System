@@ -10,6 +10,11 @@ namespace Clovent.Restaurant.Infrastructure.Repositories;
 public sealed class OrderRepository(RestaurantDbContext dbContext) : IOrderRepository
 {
     /// <inheritdoc/>
+    public async Task<IReadOnlyCollection<Order>> GetOpenForRecallAsync(CancellationToken cancellationToken = default) =>
+        await dbContext.Orders.AsNoTracking().Where(o => o.Status == OrderStatus.Open)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc/>
     public async Task<Order?> GetByIdAsync(OrderId id, CancellationToken cancellationToken = default) =>
         await dbContext.Orders.FirstOrDefaultAsync(o => o.Id == id, cancellationToken).ConfigureAwait(false);
 

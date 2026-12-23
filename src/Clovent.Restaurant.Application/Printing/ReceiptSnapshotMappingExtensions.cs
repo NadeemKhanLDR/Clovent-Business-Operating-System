@@ -52,6 +52,7 @@ public static class ReceiptSnapshotMappingExtensions
             BranchName: branchName,
             OrganizationName: organizationName,
             TaxRegistrationNumber: taxRegistrationNumber,
-            CustomerNotes: snapshot.CustomerNotes);
+            CustomerNotes: snapshot.CustomerNotes,
+            DeliveryFee: snapshot.DeliveryFee);
     }
 }

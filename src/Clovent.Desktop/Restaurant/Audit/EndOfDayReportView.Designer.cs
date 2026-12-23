@@ -20,8 +20,8 @@ partial class EndOfDayReportView
     private readonly LabelControl _subtitleLabel = new() { Text = "Sales performance and comprehensive transaction overview" };
     private readonly EntityPicker _warehousePicker = new("Location:", comboWidth: 240, customPadding: Padding.Empty);
     private readonly ComboBoxEdit _periodCombo = new();
-    private readonly DateEdit _fromDateEdit = new() { EditValue = DateTime.Today };
-    private readonly DateEdit _toDateEdit = new() { EditValue = DateTime.Today };
+    private readonly DateEdit _fromDateEdit = new() { EditValue = BusinessDateTimeService.Instance.Today.ToDateTime(TimeOnly.MinValue) };
+    private readonly DateEdit _toDateEdit = new() { EditValue = BusinessDateTimeService.Instance.Today.ToDateTime(TimeOnly.MinValue) };
     private readonly SimpleButton _generateButton = new() { Text = "Generate" };
     private readonly SimpleButton _previewButton = new() { Text = "Preview" };
     private readonly SimpleButton _printButton = new() { Text = "Print" };
@@ -356,10 +356,10 @@ partial class EndOfDayReportView
         _fromDateEdit.Properties.Appearance.Options.UseFont = true;
         _fromDateEdit.Size = new Size(115, 30);
         _fromDateEdit.Properties.DisplayFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
-        _fromDateEdit.Properties.DisplayFormat.FormatString = "dd-MMM-yyyy";
+        _fromDateEdit.Properties.DisplayFormat.FormatString = Clovent.Desktop.Forms.Base.BusinessDateFormatter.EditorPattern;
         _fromDateEdit.Properties.EditFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
-        _fromDateEdit.Properties.EditFormat.FormatString = "dd-MMM-yyyy";
-        _fromDateEdit.Properties.Mask.EditMask = "dd-MMM-yyyy";
+        _fromDateEdit.Properties.EditFormat.FormatString = Clovent.Desktop.Forms.Base.BusinessDateFormatter.EditorPattern;
+        _fromDateEdit.Properties.Mask.EditMask = Clovent.Desktop.Forms.Base.BusinessDateFormatter.EditorPattern;
         _fromDateEdit.Margin = Padding.Empty;
         _fromDateEdit.Anchor = AnchorStyles.Left;
 
@@ -367,10 +367,10 @@ partial class EndOfDayReportView
         _toDateEdit.Properties.Appearance.Options.UseFont = true;
         _toDateEdit.Size = new Size(115, 30);
         _toDateEdit.Properties.DisplayFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
-        _toDateEdit.Properties.DisplayFormat.FormatString = "dd-MMM-yyyy";
+        _toDateEdit.Properties.DisplayFormat.FormatString = Clovent.Desktop.Forms.Base.BusinessDateFormatter.EditorPattern;
         _toDateEdit.Properties.EditFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
-        _toDateEdit.Properties.EditFormat.FormatString = "dd-MMM-yyyy";
-        _toDateEdit.Properties.Mask.EditMask = "dd-MMM-yyyy";
+        _toDateEdit.Properties.EditFormat.FormatString = Clovent.Desktop.Forms.Base.BusinessDateFormatter.EditorPattern;
+        _toDateEdit.Properties.Mask.EditMask = Clovent.Desktop.Forms.Base.BusinessDateFormatter.EditorPattern;
         _toDateEdit.Margin = Padding.Empty;
         _toDateEdit.Anchor = AnchorStyles.Left;
 

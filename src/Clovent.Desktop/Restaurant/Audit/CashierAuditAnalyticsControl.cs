@@ -219,10 +219,10 @@ public sealed class CashierAuditAnalyticsControl : XtraUserControl
         _cboPeriod.SelectedIndexChanged += (_, _) => OnPeriodChanged();
         toolbarFlow.Controls.Add(_cboPeriod);
 
-        _dtFrom.DateTime = DateTime.Today.AddDays(-7);
+        _dtFrom.DateTime = BusinessDateTimeService.Instance.Today.ToDateTime(TimeOnly.MinValue).AddDays(-7);
         toolbarFlow.Controls.Add(_dtFrom);
 
-        _dtTo.DateTime = DateTime.Today;
+        _dtTo.DateTime = BusinessDateTimeService.Instance.Today.ToDateTime(TimeOnly.MinValue);
         toolbarFlow.Controls.Add(_dtTo);
 
         _btnRefresh.Text = "Refresh";
@@ -502,6 +502,10 @@ public sealed class CashierAuditAnalyticsControl : XtraUserControl
         _viewAlerts.RowHeight = DesktopDpi.Scale(28, this);
         _viewAlerts.ColumnPanelRowHeight = DesktopDpi.Scale(32, this);
 
+        _viewAlerts.CustomColumnDisplayText += (_, e) =>
+        {
+            if (e.Value is DateTimeOffset instant) e.DisplayText = DateTimeDisplay.Format(instant);
+        };
         var colDate = _viewAlerts.Columns.AddVisible("DetectedAtUtc", "Detected At");
         colDate.DisplayFormat.FormatType = FormatType.DateTime;
         colDate.DisplayFormat.FormatString = "g";
@@ -638,6 +642,10 @@ public sealed class CashierAuditAnalyticsControl : XtraUserControl
         colHours.DisplayFormat.FormatString = "F1";
         colHours.Width = DesktopDpi.Scale(85, this);
 
+        _viewInventoryForecast.CustomColumnDisplayText += (_, e) =>
+        {
+            if (e.Value is DateTimeOffset instant) e.DisplayText = DateTimeDisplay.Format(instant);
+        };
         var colDepTime = _viewInventoryForecast.Columns.AddVisible("ProjectedDepletionUtc", "Projected Depletion");
         colDepTime.DisplayFormat.FormatType = FormatType.DateTime;
         colDepTime.DisplayFormat.FormatString = "g";
@@ -704,7 +712,7 @@ public sealed class CashierAuditAnalyticsControl : XtraUserControl
         sb.AppendLine($"STATUS:           {alert.Status}");
         if (!string.IsNullOrWhiteSpace(alert.ReviewedBy))
         {
-            sb.AppendLine($"REVIEWED BY:      {alert.ReviewedBy} (At {alert.ReviewedAtUtc:g})");
+            sb.AppendLine($"REVIEWED BY:      {alert.ReviewedBy} (At {DateTimeDisplay.Format(alert.ReviewedAtUtc)})");
             sb.AppendLine($"RESOLUTION NOTES: {alert.ResolutionNotes}");
         }
         sb.AppendLine();
@@ -746,7 +754,7 @@ public sealed class CashierAuditAnalyticsControl : XtraUserControl
 
     private void OnPeriodChanged()
     {
-        var now = DateTime.Today;
+        var now = BusinessDateTimeService.Instance.Today.ToDateTime(TimeOnly.MinValue);
         switch (_cboPeriod.SelectedIndex)
         {
             case 0: // Today
@@ -774,8 +782,8 @@ public sealed class CashierAuditAnalyticsControl : XtraUserControl
 
         try
         {
-            var from = new DateTimeOffset(_dtFrom.DateTime.Date, TimeSpan.Zero);
-            var to = new DateTimeOffset(_dtTo.DateTime.Date.AddDays(1).AddTicks(-1), TimeSpan.Zero);
+            var from = DateRange.Day(_dtFrom.DateTime).StartOfFromUtc;
+            var to = DateRange.Day(_dtTo.DateTime).EndOfToUtcInclusive;
 
             // 1. Load alerts
             var alerts = await _mediator.Send(new GetCashierAuditAlertsQuery(from, to));
@@ -820,8 +828,8 @@ public sealed class CashierAuditAnalyticsControl : XtraUserControl
 
         try
         {
-            var from = new DateTimeOffset(_dtFrom.DateTime.Date, TimeSpan.Zero);
-            var to = new DateTimeOffset(_dtTo.DateTime.Date.AddDays(1).AddTicks(-1), TimeSpan.Zero);
+            var from = DateRange.Day(_dtFrom.DateTime).StartOfFromUtc;
+            var to = DateRange.Day(_dtTo.DateTime).EndOfToUtcInclusive;
 
             Cursor = Cursors.WaitCursor;
             var result = await _mediator.Send(new RunCashierAuditAnalysisCommand(from, to));

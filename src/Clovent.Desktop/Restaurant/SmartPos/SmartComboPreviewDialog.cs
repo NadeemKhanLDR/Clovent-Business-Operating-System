@@ -419,7 +419,7 @@ public sealed class SmartComboPreviewDialog : XtraForm
         content.Controls.Add(MakeMetric("Attach Rate", $"{_opportunity.AttachRate:P2}"), 3, 1);
 
         content.Controls.Add(MakeMetric("Lift", $"{_opportunity.Lift:N2}"), 0, 2);
-        var periodStr = $"{_analysis.FromUtc:dd MMM yyyy} – {_analysis.ToUtc:dd MMM yyyy}";
+        var periodStr = $"{DateTimeDisplay.FormatDate(_analysis.FromUtc)} – {DateTimeDisplay.FormatDate(_analysis.ToUtc)}";
         var periodMetric = MakeMetric("Analysis Period", periodStr);
         content.Controls.Add(periodMetric, 1, 2);
         content.SetColumnSpan(periodMetric, 3);
@@ -771,7 +771,7 @@ public sealed class SmartComboPreviewDialog : XtraForm
     public static string Evidence(ComboOpportunity x, ComboAnalysis a) =>
         "ITEMS (one of each)\r\n" + string.Join("\r\n", x.Items.Select(i => $"1x  {i.DisplayName}     {CurrencyDisplay.Format(i.Price)}")) +
         $"\r\n\r\nNormal total: {CurrencyDisplay.Format(x.NormalPrice)}\r\n\r\nSALES EVIDENCE\r\n" +
-        $"These items appeared together in {x.Frequency} of {x.EligibleOrders} completed orders.\r\nPeriod (UTC): {a.FromUtc:u} – {a.ToUtc:u}\r\n" +
+        $"These items appeared together in {x.Frequency} of {x.EligibleOrders} completed orders.\r\nPeriod: {DateTimeDisplay.Format(a.FromUtc)} – {DateTimeDisplay.Format(a.ToUtc)}\r\n" +
         $"Support: {x.Support:P2}\r\nDirection: {x.Antecedent} → {x.Consequent}\r\nAttach rate: {x.AttachRate:P2}    Lift: {x.Lift:N3}\r\n" +
         "Attach rate = combination orders / antecedent orders.\r\nLift = attach rate / consequent support.\r\n\r\n" +
         (x.Cost is { } cost ? $"Estimated catalog cost: {CurrencyDisplay.Format(cost)}\r\nNormal gross profit: {CurrencyDisplay.Format(x.NormalNetRevenue - cost)} ({(x.NormalNetRevenue - cost) / x.NormalNetRevenue:P2})" : "Cost data unavailable") +

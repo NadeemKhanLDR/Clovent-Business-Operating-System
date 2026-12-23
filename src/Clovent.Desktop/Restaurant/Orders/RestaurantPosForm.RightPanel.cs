@@ -229,6 +229,11 @@ public sealed partial class RestaurantPosForm
         _placeOrderButton.Click += async (s, e) =>
         {
             if (_currentOrder is null) return;
+            if (_continuityCoordinator?.IsContinuityModeActive == true)
+            {
+                ShowPaymentDialog();
+                return;
+            }
             await EnsureOrderResumedIfHeldAsync();
             var totals = await _mediator.Send(new GetOrderSummaryQuery(_currentOrder.OrderId));
             if (totals.Balance > 0m)
@@ -306,14 +311,17 @@ public sealed partial class RestaurantPosForm
         _lineGrid.RepositoryItems.Add(memoEdit);
         _lineGridColumnName.ColumnEdit = memoEdit;
 
+        _customerPicker.QueryPopUp += CustomerPicker_QueryPopUp;
         var popupView = _customerPicker.Properties.PopupView;
         if (popupView != null)
         {
             popupView.Columns.Clear();
 
-            // Customer Code is hidden from visible columns
+            popupView.Columns.AddField("CustomerId").Visible = false;
             var colCode = popupView.Columns.AddField("CustomerCode");
-            colCode.Visible = false;
+            colCode.Caption = "Code";
+            colCode.Visible = true;
+            colCode.Width = 65;
 
             var colName = popupView.Columns.AddVisible("Name", "Name");
             colName.Width = 240;
@@ -323,7 +331,7 @@ public sealed partial class RestaurantPosForm
             colPhone.Width = 120;
             colPhone.MinWidth = 90;
 
-            var colCreditAllowed = popupView.Columns.AddVisible("CreditAllowedDisplay", "Credit Allowed");
+            var colCreditAllowed = popupView.Columns.AddVisible("CreditAllowedDisplay", "Credit");
             colCreditAllowed.Width = 100;
             colCreditAllowed.MinWidth = 75;
             colCreditAllowed.AppearanceHeader.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;

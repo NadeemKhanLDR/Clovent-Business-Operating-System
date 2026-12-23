@@ -1,3 +1,4 @@
+using Clovent.Desktop.Forms.Base;
 using ComboBox=System.Windows.Forms.ComboBox;
 using Clovent.Desktop.Forms.Restaurant.MenuItems;
 using DevExpress.XtraEditors;
@@ -107,7 +108,7 @@ internal sealed class TodaysMenu : XtraForm
     }
     void Counts(){
         var groups=catalog.GroupBy(p=>p.Item).ToList();
-        header.Text=$"{plan.Config.Name}    /    {plan.BranchName}    •    {plan.Date:dd MMM yyyy}    •    {plan.Config.Mode} Menu    |    {groups.Count} items    •    {groups.Count(g=>plan.Day.Items.Contains(g.Key))} selected    •    {groups.Count(g=>plan.Day.Sold.Contains(g.Key)||g.Any(p=>plan.Day.Portions.Contains(p.Id)))} sold out / partial";
+        header.Text=$"{plan.Config.Name}    /    {plan.BranchName}    •    {BusinessDateFormatter.Format(plan.Date)}    •    {plan.Config.Mode} Menu    |    {groups.Count} items    •    {groups.Count(g=>plan.Day.Items.Contains(g.Key))} selected    •    {groups.Count(g=>plan.Day.Sold.Contains(g.Key)||g.Any(p=>plan.Day.Portions.Contains(p.Id)))} sold out / partial";
     }
     void Render(){
         grid.Rows.Clear();Counts();grid.ReadOnly=plan.Date<store.Today;
@@ -196,7 +197,7 @@ internal sealed class TodaysMenu : XtraForm
         int start=s.Logo==""?48:190;
         Write(s.Name,start,12,1040-start,162,70,Brushes.Gold);
         g.FillRectangle(Brushes.Firebrick,0,180,1080,92);
-        Write("Today's Menu",42,180,650,92,55,Brushes.White);Write(plan.Date.ToString("dd MMM yyyy"),680,180,380,92,46,Brushes.Gold);
+        Write("Today's Menu",42,180,650,92,55,Brushes.White);Write(BusinessDateFormatter.Format(plan.Date),680,180,380,92,46,Brushes.Gold);
         int y=292;
         foreach(var row in rows){
             g.FillRectangle(Brushes.FloralWhite,30,y,1020,h-12);

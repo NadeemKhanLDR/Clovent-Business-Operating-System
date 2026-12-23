@@ -389,6 +389,7 @@ public sealed class InitialMasterDataProvisioningService(ILogger<InitialMasterDa
 
             // 11. Business Settings (Idempotent: update defaults if already exists)
             var dateFormat = string.IsNullOrWhiteSpace(request.DateFormat) ? "dd-MMM-yyyy" : request.DateFormat.Trim();
+            var companyPattern = Clovent.Desktop.Forms.Base.BusinessDateTimeService.CompanyPattern(dateFormat, request.TimeFormat);
             var businessSettings = await masterDataDbContext.BusinessSettings
                 .FirstOrDefaultAsync(bs => bs.OrganizationId == organization.Id, ct)
                 .ConfigureAwait(false);
@@ -400,14 +401,14 @@ public sealed class InitialMasterDataProvisioningService(ILogger<InitialMasterDa
                     currency.Id,
                     language.Id,
                     timeZone.Id,
-                    dateFormat);
+                    companyPattern);
 
                 businessSettings.UpdateDefaults(
                     currency.Id,
                     language.Id,
                     timeZone.Id,
                     fiscalYear.Id,
-                    dateFormat);
+                    companyPattern);
 
                 await masterDataDbContext.BusinessSettings.AddAsync(businessSettings, ct).ConfigureAwait(false);
             }
@@ -418,7 +419,7 @@ public sealed class InitialMasterDataProvisioningService(ILogger<InitialMasterDa
                     language.Id,
                     timeZone.Id,
                     fiscalYear.Id,
-                    dateFormat);
+                    companyPattern);
             }
             await masterDataDbContext.SaveChangesAsync(ct).ConfigureAwait(false);
 

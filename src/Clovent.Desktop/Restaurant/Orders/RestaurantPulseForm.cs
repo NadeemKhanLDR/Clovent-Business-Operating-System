@@ -178,7 +178,7 @@ public sealed class RestaurantPulseForm : XtraForm
         {
             var pulse = await _mediator.Send(new GetRestaurantPulseQuery());
             Render(pulse);
-            _statusLabel.Text = $"Loaded {DateTime.Now:HH:mm}. Figures are computed from today's completed orders (UTC day).";
+            _statusLabel.Text = $"Loaded {BusinessTimeFormatter.Format(DateTimeOffset.UtcNow)}. Figures are computed from today's completed orders (business day).";
         }
         catch (Exception ex)
         {

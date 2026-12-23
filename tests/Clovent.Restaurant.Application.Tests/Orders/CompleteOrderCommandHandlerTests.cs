@@ -12,6 +12,7 @@ using Clovent.Restaurant.DiningAreas;
 using Clovent.Restaurant.OrderLines;
 using Clovent.Restaurant.Orders;
 using Clovent.Restaurant.PaymentMethods;
+using Clovent.Restaurant.PaymentMethods.ValueObjects;
 using Clovent.Restaurant.Payments;
 using Clovent.Restaurant.Tables;
 using MediatR;
@@ -32,6 +33,7 @@ public class CompleteOrderCommandHandlerTests
     /// </summary>
     private sealed class FakeInventory
     {
+        public bool BlankNames { get; set; }
         private sealed record StockRow(Guid WarehouseStockId, Guid ProductVariantId, bool AllowNegativeStock)
         {
             public decimal QuantityOnHand { get; set; }
@@ -60,7 +62,7 @@ public class CompleteOrderCommandHandlerTests
             {
                 Clovent.Catalog.Application.Variants.Queries.ListProductVariantsQuery =>
                     _stockByVariant.Keys.Select(id=>new Clovent.Catalog.Application.Variants.Dtos.ProductVariantDto(
-                        id,Guid.NewGuid(),"Large","T-01",Guid.NewGuid(),"Active",0,DateTimeOffset.UtcNow,ProductName:"Test dish")).ToArray(),
+                        id,Guid.NewGuid(),BlankNames ? " " : "Large","T-01",Guid.NewGuid(),"Active",0,DateTimeOffset.UtcNow,ProductName:BlankNames ? null : "Test dish")).ToArray(),
                 GetWarehouseStockByWarehouseAndVariantQuery q => ResolveStock(q),
                 ListInventoryTransactionsByReferenceQuery q => ResolveLedger(q),
                 IssueStockCommand c => Issue(c),
@@ -116,8 +118,11 @@ public class CompleteOrderCommandHandlerTests
         public FakeDailySalesSequenceRepository DailySalesSequences { get; } = new();
         public FakeInventory Inventory { get; } = new();
 
+        public FakePaymentMethodRepository Methods { get; } = new();
+
         public CompleteOrderCommandHandler CreateHandler() => new(
-            Orders, OrderLines, Discounts, ServiceCharges, Payments, Tables, DailySalesSequences, Inventory.CreateMediator());
+            Orders, OrderLines, Discounts, ServiceCharges, Payments, Tables, DailySalesSequences, Inventory.CreateMediator(),
+            paymentMethods: Methods);
 
         /// <summary>Adds a line to <paramref name="order"/> and registers it, returning the variant it sells.</summary>
         public Guid AddLine(Order order, decimal quantity, decimal unitPrice)
@@ -132,16 +137,21 @@ public class CompleteOrderCommandHandlerTests
         /// <summary>Settles <paramref name="order"/> in full, so completion is never blocked by an outstanding balance.</summary>
         public void PayInFull(Order order, decimal amount)
         {
-            var payment = Payment.Create(order.Id, PaymentMethodId.New(), amount);
+            var method = PaymentMethod.Create(PaymentMethodName.Create("On Account"));
+            Methods.Add(method);
+            var payment = Payment.Create(order.Id, method.Id, amount);
             order.RecordPayment(payment.Id);
             Payments.Add(payment);
         }
     }
 
-    [Fact]
-    public async Task Handle_FullyPaid_CompletesAndIssuesStock()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Handle_FullyPaid_CompletesAndIssuesStock(bool blankNames)
     {
         var fixture = new Fixture();
+        fixture.Inventory.BlankNames = blankNames;
 
         var table = Table.Create(DiningAreaId.New(), EntityCode.Create("T-01"), 4);
         table.Occupy();
@@ -160,6 +170,9 @@ public class CompleteOrderCommandHandlerTests
         Assert.Single(fixture.Inventory.IssuedCalls);
         Assert.Equal((warehouseStockId, 2m), fixture.Inventory.IssuedCalls[0]);
         Assert.Equal(98m, fixture.Inventory.OnHand(variantId));
+        Assert.Contains(blankNames ? "SKU T-01" : "Test dish - Large", order.ReceiptSnapshotJson);
+        var saved = System.Text.Json.JsonSerializer.Deserialize<ReceiptSnapshot>(order.ReceiptSnapshotJson!);
+        Assert.Equal("On Account", Assert.Single(saved!.Payments).PaymentMethodName);
         Assert.Equal(1, result.DailySalesNumber);
     }
 

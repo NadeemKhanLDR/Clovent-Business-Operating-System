@@ -387,8 +387,22 @@ public sealed partial class RestaurantPosForm : XtraForm
         // 700 logical pixels and preventing the POS from fitting a 1366x768
         // screen. Re-anchor it to the intended logical size, scaled exactly once.
         MinimumSize = new Size(
-            Clovent.Desktop.Forms.Base.DesktopDpi.Scale(1040, this),
+            Clovent.Desktop.Forms.Base.DesktopDpi.Scale(1024, this),
             Clovent.Desktop.Forms.Base.DesktopDpi.Scale(700, this));
+
+        // Leave room for grouped currency even when the scrollbar is visible.
+        _lineGridColumnUnitPrice.MinWidth = DesktopDpi.Scale(76, this);
+        _lineGridColumnLineTotal.MinWidth = DesktopDpi.Scale(78, this);
+        var kitchen = new ToolStripMenuItem("Send to Kitchen", null, SendToKitchenButton_Click);
+        _moreActionsMenu.Items.Insert(0, kitchen);
+        var byCode = new ToolStripMenuItem("Select Customer by Code", null,
+            async (_, _) => await TryRunAsync(SelectCustomerByCodeAsync, "select the customer"));
+        _moreActionsMenu.Items.Insert(1, byCode);
+        _moreActionsMenu.Opening += (_, _) =>
+            byCode.Enabled = _customerPicker.Enabled && _currentOrder != null &&
+                _continuityCoordinator?.IsContinuityModeActive != true;
+        _moreActionsMenu.Opening += (_, _) =>
+            kitchen.Enabled = _sendToKitchenButton.Enabled && _continuityCoordinator?.IsContinuityModeActive != true;
 
         _changeNotifier.Changed += MenuItemsChangeNotifier_Changed;
         AppearanceManager.Changed += AppearanceManager_Changed;
@@ -629,6 +643,7 @@ public sealed partial class RestaurantPosForm : XtraForm
     /// </summary>
     private async Task RefreshActiveOrdersAsync()
     {
+        if (_continuityCoordinator?.IsContinuityModeActive == true) return;
         if (_sidebarOrdersFlow is null || IsDisposed || _isRefreshingRail)
         {
             return;
@@ -1256,6 +1271,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             _logger?.LogError(ex, "Unexpected error during Restaurant POS Load.");
         }
 
+#if DEBUG && CBOS_QA_DEBUG
         // QA hook: render the POS at an exact logical client size (e.g. POS_QA_SIZE=1366x768).
         // Off by default; used only by the visual test harness.
         var qaSize = Environment.GetEnvironmentVariable("POS_QA_SIZE");
@@ -1382,7 +1398,20 @@ public sealed partial class RestaurantPosForm : XtraForm
                 _tablePicker.ShowPopup();
             });
         }
+#endif
     }
+
+#if DEBUG && CBOS_QA_DEBUG
+    private bool _qaDrafts;
+
+    internal void EnableQaDrafts()
+    {
+        _qaDrafts = true;
+        _cashierLabel.Text = "QA drafts only | No shift or posting";
+        BuildOperationsMenu();
+        UpdateButtonStates();
+    }
+#endif
 
     /// <inheritdoc/>
     protected override void OnShown(EventArgs e)
@@ -1427,6 +1456,19 @@ public sealed partial class RestaurantPosForm : XtraForm
 
         if (_closeInitiator == PosCloseInitiator.None && e.CloseReason == CloseReason.UserClosing)
         {
+#if DEBUG && CBOS_QA_DEBUG
+            if (_qaDrafts && _applicationModeNavigator is { IsTransitioning: false } navigator)
+            {
+                // Online edits already persist as drafts. Do not end the session or touch a drawer.
+                e.Cancel = true;
+                BeginInvoke(async () =>
+                {
+                    if (!IsDisposed && ReferenceEquals(navigator.CurrentForm, this))
+                        await navigator.OpenBackOfficeAsync();
+                });
+                return;
+            }
+#endif
             if (HasInProgressOrder())
             {
                 var prompt = XtraMessageBox.Show(
@@ -1461,15 +1503,8 @@ public sealed partial class RestaurantPosForm : XtraForm
             _closeInitiator,
             Environment.CurrentManagedThreadId);
 
-        if (_closeInitiator == PosCloseInitiator.UserWindowClose &&
-            _applicationModeNavigator is not null &&
-            !_applicationModeNavigator.IsTransitioning)
-        {
-            if (_applicationModeNavigator.CurrentForm == this)
-            {
-                _applicationModeNavigator.ExitApplication("UserWindowClose");
-            }
-        }
+        // CbosApplicationContext exits when the active form closes. Calling
+        // ExitApplication here would call Close again before WinForms disposes this form.
     }
 
     private void AppearanceManager_Changed(object? sender, EventArgs e)
@@ -1486,13 +1521,19 @@ public sealed partial class RestaurantPosForm : XtraForm
     private void ContinuityStateChanged(object? sender, EventArgs e) =>
         _ = DispatchPosNotificationAsync(async () =>
         {
+            if (_continuityCoordinator?.IsContinuityModeActive == false)
+                _orderStatusLabel.Text = _currentOrder is { } order
+                    ? $"{order.OrderNumber}  •  {order.OrderType}  •  {order.Status}"
+                    : PosStrings.NoOrderSelected;
             UpdateOrderStatusBadge();
+            UpdateButtonStates();
             if (_continuityCoordinator?.IsContinuityModeActive == false)
             {
                 XtraMessageBox.Show(this,
-                    "AUTHORITATIVE DATABASE RESTORED\n\nPrimary database connectivity has been verified. All emergency continuity transactions have been synchronized, and the counter has returned to Normal Mode.",
-                    "Connectivity Restored - Normal Mode", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    "Normal mode is active. Check Operations Health for pending or failed emergency transactions before closing the shift.",
+                    "Normal Mode", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 await RefreshMenuAfterNotificationAsync();
+                await RefreshActiveOrdersAsync();
             }
         });
 
@@ -1857,12 +1898,8 @@ public sealed partial class RestaurantPosForm : XtraForm
             }
 
             _hasUnsavedEdits = true;
-            var existingLine = _offlineOrderLines.FirstOrDefault(l =>
-                !l.IsVoided &&
-                l.ProductVariantId == variantId &&
-                string.IsNullOrEmpty(l.Notes));
-
             var unitPrice = expectedUnitPrice ?? cachedVariant.SellingPrice;
+            var existingLine = _offlineOrderLines.FirstOrDefault(l => PosLineMerge.CanIncrease(l, variantId, unitPrice));
             var taxRate = cachedVariant.TaxRatePercentage;
             var taxIsInc = cachedVariant.TaxIsInclusive;
 
@@ -1886,11 +1923,11 @@ public sealed partial class RestaurantPosForm : XtraForm
                     variantId,
                     quantity,
                     unitPrice,
-                    unitPrice,
+                    cachedVariant.SellingPrice,
                     expectedUnitPrice.HasValue,
                     expectedUnitPrice.HasValue ? "Quick Order Template Price" : null,
-                    null,
-                    null,
+                    expectedUnitPrice.HasValue ? _currentSession.DisplayName : null,
+                    expectedUnitPrice.HasValue ? DateTimeOffset.UtcNow : null,
                     taxRate,
                     taxIsInc,
                     null,
@@ -2493,7 +2530,7 @@ public sealed partial class RestaurantPosForm : XtraForm
 
         var lblCount = new LabelControl
         {
-            Text = $"{count} items",
+            Text = count == 1 ? "1 item" : $"{count} items",
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.None,
             Tag = "count"
@@ -3512,7 +3549,8 @@ public sealed partial class RestaurantPosForm : XtraForm
     {
         _offlineOrderLines.Clear();
         var tempOrderId = Guid.NewGuid();
-        var localSeq = _continuityCoordinator?.GetNextLocalReceiptNumber() ?? $"CONT-{DateTime.UtcNow:HHmmss}";
+        // A receipt number belongs to the journal entry, never to an uncommitted draft.
+        var localSeq = OfflineDraftLabel(tempOrderId);
         _currentOrder = new OrderDto(
             tempOrderId,
             localSeq,
@@ -3947,12 +3985,18 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task SendToKitchenAsync()
     {
+#if DEBUG && CBOS_QA_DEBUG
+        if (_qaDrafts) return;
+#endif
         var ticket = await _mediator.Send(new SendOrderToKitchenCommand(_currentOrder!.OrderId));
         XtraMessageBox.Show(this, $"Kitchen ticket created ({ticket.Status}).", "Sent to Kitchen", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private async Task CompleteAsync()
     {
+#if DEBUG && CBOS_QA_DEBUG
+        if (_qaDrafts) return;
+#endif
         var totals = await _mediator.Send(new GetOrderSummaryQuery(_currentOrder!.OrderId));
         if (!PosPaymentRules.IsSettled(totals.Balance))
         {
@@ -3996,6 +4040,9 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task ShowPaymentHistoryAsync()
     {
+#if DEBUG && CBOS_QA_DEBUG
+        if (_qaDrafts) return;
+#endif
         if (_currentOrder is null)
         {
             return;
@@ -4288,94 +4335,134 @@ public sealed partial class RestaurantPosForm : XtraForm
 
         using var form = new PriceOverrideDialog(row.Name, row.UnitPrice);
         if (form.ShowDialog(this) == DialogResult.OK)
+            await ApplyLineEditAsync(row.OrderLineId, form.NewPrice, form.Reason);
+    }
+
+    // Use the order DTO, never the data-bound display row, as the pre-edit snapshot.
+    private async Task ApplyLineEditAsync(Guid id, decimal value, string? priceReason)
+    {
+        var price = priceReason != null;
+        var line = _currentOrderLines.FirstOrDefault(l => l.OrderLineId == id && !l.IsVoided);
+        if (line == null || line.OrderId != _currentOrder?.OrderId ||
+            _currentOrder.Status is not ("Open" or "Held") || !Permit(price ? "priceoverride" : "editline"))
         {
-            if (_continuityCoordinator?.IsContinuityModeActive == true)
+            await RefreshOrderAsync();
+            return;
+        }
+        if (value == (price ? line.UnitPrice : line.Quantity)) return;
+        var actor = _currentSession.DisplayName ?? "Unknown";
+        var number = _currentOrder.OrderNumber;
+        OrderLineDto changed;
+        if (_continuityCoordinator?.IsContinuityModeActive == true)
+        {
+            if (price && !ContinuityBusinessRules.CanOverridePrice(
+                Permit("priceoverride") || Permit("manager") || Permit("admin"), out var rejection))
+                throw new UnauthorizedAccessException(rejection);
+
+            var index = _offlineOrderLines.FindIndex(l => l.OrderLineId == id);
+            if (index < 0) throw new InvalidOperationException("The offline line is no longer available.");
+            changed = price ? line with
             {
-                var isManager = Permit("priceoverride") || Permit("manager") || Permit("admin");
-                if (!ContinuityBusinessRules.CanOverridePrice(isManager, out var rejection))
-                {
-                    XtraMessageBox.Show(this, rejection, "Continuity Mode Restriction", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-
-                _hasUnsavedEdits = true;
-                var line = _offlineOrderLines.FirstOrDefault(l => l.OrderLineId == row.OrderLineId);
-                if (line != null)
-                {
-                    var idx = _offlineOrderLines.IndexOf(line);
-                    _offlineOrderLines[idx] = line with
-                    {
-                        UnitPrice = form.NewPrice,
-                        LineTotal = Clovent.Restaurant.DomainServices.MoneyRoundingPolicy.RoundMoney(line.Quantity * form.NewPrice),
-                        IsPriceOverridden = true,
-                        PriceOverrideReason = form.Reason,
-                        PriceOverriddenBy = _currentSession.DisplayName ?? "Manager",
-                        PriceOverriddenAtUtc = DateTimeOffset.UtcNow
-                    };
-                }
-                await RefreshOrderAsync();
-                return;
-            }
-
+                UnitPrice = value,
+                IsPriceOverridden = true,
+                PriceOverrideReason = priceReason,
+                PriceOverriddenBy = actor,
+                PriceOverriddenAtUtc = DateTimeOffset.UtcNow
+            } : line with { Quantity = value };
+            changed = changed with
+            {
+                LineTotal = Clovent.Restaurant.DomainServices.MoneyRoundingPolicy.RoundMoney(changed.Quantity * changed.UnitPrice)
+            };
+            _offlineOrderLines[index] = changed;
+        }
+        else
+        {
             await EnsureOrderResumedIfHeldAsync();
-            _hasUnsavedEdits = true;
-            var performedBy = _currentSession.DisplayName ?? "Unknown";
-            await _mediator.Send(new OverrideOrderLinePriceCommand(row.OrderLineId, form.NewPrice, form.Reason, performedBy));
-            await RefreshOrderAsync();
-            await LogActivityAsync("Price Override", $"{_currentOrder!.OrderNumber}: {row.Name} {CurrencyDisplay.FormatPlain(row.UnitPrice)} -> {CurrencyDisplay.FormatPlain(form.NewPrice)} ({form.Reason})");
+            if (_currentOrder?.OrderId != line.OrderId) return;
+            changed = price
+                ? await _mediator.Send(new OverrideOrderLinePriceCommand(id, value, priceReason!, actor))
+                : await _mediator.Send(new SetOrderLineQuantityCommand(id, value));
+            if (price)
+                await LogActivityAsync("Price Override", $"{number}: {ResolveVariantName(line.ProductVariantId)} {CurrencyDisplay.FormatPlain(line.UnitPrice)} -> {CurrencyDisplay.FormatPlain(value)} ({priceReason})");
         }
+        _hasUnsavedEdits = true;
+        await RefreshCartAsync(changed);
     }
 
-    private async Task VoidLineAsync()
+    private bool _changingLine;
+    private Func<string, bool>? ConfirmRemoval { get; set; }
+    private Task VoidLineAsync() => ChangeLineAsync(true);
+    private Task RemoveLineAsync() => ChangeLineAsync(false);
+
+    private async Task ChangeLineAsync(bool voidItem)
     {
-        if (_lineGridView.GetFocusedRow() is not OrderLineRow row)
-        {
+        if (_changingLine || _currentOrder is null ||
+            _lineGridView.GetFocusedRow() is not OrderLineRow { IsVoided: false } row)
             return;
-        }
 
-        if (_continuityCoordinator?.IsContinuityModeActive == true)
+        _changingLine = true;
+        try
         {
-            _hasUnsavedEdits = true;
-            var line = _offlineOrderLines.FirstOrDefault(l => l.OrderLineId == row.OrderLineId);
-            if (line != null)
+            var offline = _continuityCoordinator?.IsContinuityModeActive == true;
+            if (offline && voidItem)
+                throw new InvalidOperationException("Reconnect before voiding items. Authorization is required.");
+
+            var orderId = _currentOrder.OrderId;
+            var index = _lineGridView.FocusedRowHandle;
+            var summary = $"{_currentOrder.OrderNumber}: {row.Name}\nQuantity: {row.Quantity:0.###}\nAmount: {CurrencyDisplay.Format(row.LineTotal)}";
+            string? reason = null;
+            string? approvedBy = null;
+            if (voidItem)
             {
-                var idx = _offlineOrderLines.IndexOf(line);
-                _offlineOrderLines[idx] = line with { IsVoided = true };
+                var options = new[] { "Incorrect item", "Customer changed order", "Preparation error", "Other" }
+                    .Select(name => (Id: Guid.NewGuid(), Name: name)).ToList();
+                using var choice = new SelectionPromptForm("Void Line", "Reason:", options);
+                if (choice.ShowDialog(this) != DialogResult.OK || choice.SelectedId is null)
+                    return;
+                var category = options.Single(x => x.Id == choice.SelectedId).Name;
+                using var remarks = new TextPromptForm("Void Line", "Remarks:", required: category == "Other");
+                if (remarks.ShowDialog(this) != DialogResult.OK)
+                    return;
+                reason = string.IsNullOrWhiteSpace(remarks.Value) ? category : $"{category}: {remarks.Value.Trim()}";
+                var approval = await RequestManagerAuthorizationAsync("Manager Authorization - Void Line",
+                    $"{summary}\nReason: {reason}", "pos.void");
+                if (approval is null)
+                    return;
+                approvedBy = approval.ManagerDisplayName;
             }
-            await RefreshOrderAsync();
-            return;
-        }
+            else if (!(ConfirmRemoval?.Invoke(summary) ?? MessageBox.Show(this, $"Remove this item?\n{summary}", "Remove Line",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes))
+                return;
 
-        await EnsureOrderResumedIfHeldAsync();
-        _hasUnsavedEdits = true;
-        await _mediator.Send(new VoidOrderLineCommand(row.OrderLineId));
-        await RefreshOrderAsync();
-    }
-
-    private async Task RemoveLineAsync()
-    {
-        if (_lineGridView.GetFocusedRow() is not OrderLineRow row)
-        {
-            return;
-        }
-
-        if (_continuityCoordinator?.IsContinuityModeActive == true)
-        {
-            _hasUnsavedEdits = true;
-            var line = _offlineOrderLines.FirstOrDefault(l => l.OrderLineId == row.OrderLineId);
-            if (line != null)
+            if (_currentOrder?.OrderId != orderId || offline != (_continuityCoordinator?.IsContinuityModeActive == true))
+                return;
+            if (offline)
             {
-                _offlineOrderLines.Remove(line);
+                // Only unsent, locally added drafts live in this collection.
+                var draft = _offlineOrderLines.FirstOrDefault(l => l.OrderLineId == row.OrderLineId && !l.IsVoided);
+                if (draft is null)
+                    return;
+                _offlineOrderLines.Remove(draft);
             }
+            else
+            {
+                await EnsureOrderResumedIfHeldAsync();
+                if (reason is null)
+                    await _mediator.Send(new RemoveOrderLineCommand(orderId, row.OrderLineId));
+                else
+                    await _mediator.Send(new VoidOrderLineCommand(row.OrderLineId, reason, approvedBy));
+            }
+            _hasUnsavedEdits = true;
             await RefreshOrderAsync();
-            return;
+            if (_lineGridView.RowCount > 0)
+                _lineGridView.FocusedRowHandle = Math.Clamp(index, 0, _lineGridView.RowCount - 1);
+            if (offline)
+                await LogActivityAsync("Remove Line", $"{summary} ({row.OrderLineId})");
         }
-
-        await EnsureOrderResumedIfHeldAsync();
-        _hasUnsavedEdits = true;
-        await _mediator.Send(new RemoveOrderLineCommand(_currentOrder!.OrderId, row.OrderLineId));
-        await RefreshOrderAsync();
-        await LogActivityAsync("Remove Line", $"{_currentOrder.OrderNumber}: {row.Name}");
+        finally
+        {
+            _changingLine = false;
+        }
     }
 
     private void RefreshOfflineOrder(Guid? focusedLineId)
@@ -4416,24 +4503,7 @@ public sealed partial class RestaurantPosForm : XtraForm
                 l.IsVoided,
                 l.IsPriceOverridden)).ToList();
 
-            var taxInputs = lines.Select(l => new Clovent.Restaurant.DomainServices.TaxCalculationLineInput(
-                l.OrderLineId,
-                l.Quantity,
-                l.UnitPrice,
-                0m,
-                l.TaxRatePercentage > 0m ? "Taxable" : "Exempt",
-                l.TaxRatePercentage > 0m ? "PRA" : "FBR",
-                $"PK-TAX-{l.TaxRatePercentage:0.##}",
-                l.TaxRatePercentage,
-                l.TaxIsInclusive)).ToList();
-            var taxSummary = Clovent.Restaurant.DomainServices.TaxCalculator.Calculate(taxInputs);
-            decimal subtotal = taxSummary.SubtotalGross;
-            decimal taxTotal = taxSummary.TotalTax;
-            decimal grandTotal = taxSummary.TotalLinesPayable;
-            var totals = new OrderTotals(subtotal, taxTotal, 0m, 0m, grandTotal, 0m, grandTotal);
-            _currentTotals = totals;
-            _balance = grandTotal;
-
+            var totals = OrderTotalsCalculator.Calculate(lines, [], [], []);
             BindCartRows(_currentOrder.OrderId, rows, focusedLineId);
 
 
@@ -4449,14 +4519,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             UpdateOrderStatusBadge();
             UpdateButtonStates();
 
-            if (_paymentBalanceLabel != null)
-            {
-                _paymentBalanceLabel.Text = CurrencyDisplay.FormatPlain(_balance);
-            }
-            if (_amountEdit != null && _amountEntryIsPreset)
-            {
-                _amountEdit.Text = FormatPlain(_balance);
-            }
+
         }
 
         if (InvokeRequired) Invoke(ApplyOfflineOrderUi); else ApplyOfflineOrderUi();
@@ -4521,9 +4584,21 @@ public sealed partial class RestaurantPosForm : XtraForm
             if (_currentOrder.CustomerId is { } custId)
             {
                 var customer = await _mediator.Send(new GetCustomerByIdQuery(custId));
-                if (IsDisposed || Disposing) return;
+                if (IsDisposed || Disposing || _currentOrder is null || _currentOrder.OrderId != orderId || _currentOrder.CustomerId != custId) return;
                 void ApplyCustomerDetails()
                 {
+                    if (_currentOrder is null || _currentOrder.OrderId != orderId || _currentOrder.CustomerId != custId) return;
+                    if (customer != null && _customerPicker.Properties.DataSource is List<CustomerPickerRow> rows)
+                    {
+                        var index = rows.FindIndex(r => r.CustomerId == custId);
+                        var balance = CurrencyDisplay.FormatPlain(customer.OutstandingBalance);
+                        if (index >= 0 && rows[index].BalanceDisplay != balance)
+                        {
+                            rows[index] = rows[index] with { BalanceDisplay = balance };
+                            _customerPicker.Properties.PopupView.RefreshData();
+                        }
+                    }
+                    SetSelectedCustomerId(custId);
                     _customerPicker.Enabled = isEditable;
                     _newCustomerButton.Enabled = isEditable;
                     if (customer is not null)
@@ -4717,7 +4792,7 @@ public sealed partial class RestaurantPosForm : XtraForm
 
         using var preview = new ReceiptPreviewForm(receipt);
         preview.ShowDialog(this);
-        await LogActivityAsync("Print", _currentOrder.OrderNumber);
+        await LogActivityAsync(preview.AuditAction, _currentOrder.OrderNumber);
     }
 
     private async Task LogActivityAsync(string action, string? details = null)
@@ -4892,6 +4967,12 @@ public sealed partial class RestaurantPosForm : XtraForm
     public void BuildOperationsMenu()
     {
         _operationsMenu.Items.Clear();
+#if DEBUG && CBOS_QA_DEBUG
+        if (_qaDrafts)
+        {
+            _canPerformRefund = _canOpenCustomerCollections = _canMoveCash = _canEndOfDay = false;
+        }
+#endif
         if(_continuityCoordinator?.IsContinuityModeActive!=true && BranchMenus is {} store && store.Read().Manage)
             _operationsMenu.Items.Add(new ToolStripMenuItem("Today's Menu",null,async (_,_)=>await TryRunAsync(async ()=>{
                 using var dialog=new TodaysMenu(store);
@@ -4994,6 +5075,12 @@ public sealed partial class RestaurantPosForm : XtraForm
         _endOfDayMenuItem.Visible = _canEndOfDay;
         _backOfficeMenuItem.Enabled = _canAccessBackOffice;
         _backOfficeMenuItem.Visible = _canAccessBackOffice;
+#if DEBUG && CBOS_QA_DEBUG
+        if (_qaDrafts)
+        {
+            _shiftMenuItem.Enabled = _openShiftMenuItem.Enabled = _endOfDayMenuItem.Enabled = false;
+        }
+#endif
     }
 
     /// <summary>Gets the Shift submenu item.</summary>
@@ -5004,6 +5091,9 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task OpenCustomerCollectionsAsync()
     {
+#if DEBUG && CBOS_QA_DEBUG
+        if (_qaDrafts) return;
+#endif
         if (!_canOpenCustomerCollections || _currentSession.UserId is not { } userId
             || (!await _featurePolicy.CanUseFeatureAsync(userId, "pos.collect")
                 && !await _featurePolicy.CanUseFeatureAsync(userId, "customerreceivables.view")))
@@ -5022,6 +5112,8 @@ public sealed partial class RestaurantPosForm : XtraForm
         dialog.Controls.Add(view);
         DesktopDialogSizing.Apply(dialog, 1040, 700, 560, 400, this, resizable: true);
         dialog.ShowDialog(this);
+        if (!IsDisposed && !Disposing)
+            await ReloadCustomersAsync(_currentOrder?.CustomerId ?? Guid.Empty);
     }
 
     /// <summary>Gets the Current Shift menu item.</summary>
@@ -5077,6 +5169,9 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task HandleOpenShiftAsync()
     {
+#if DEBUG && CBOS_QA_DEBUG
+        if (_qaDrafts) return;
+#endif
         if (_activeShift != null)
         {
             XtraMessageBox.Show(this, "A shift is already open on this terminal.", "Open Shift", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -5157,6 +5252,13 @@ public sealed partial class RestaurantPosForm : XtraForm
             return;
         }
 
+        if (_continuityCoordinator is { } continuity &&
+            (continuity.IsContinuityModeActive || (await continuity.GetJournalStatisticsAsync()).PendingReplayCount > 0))
+        {
+            XtraMessageBox.Show(this, "Reconnect and replay offline sales in Operations Health before closing this shift.",
+                "Offline sales", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
         using var closeDlg = new Clovent.Desktop.Restaurant.Shifts.CloseShiftDialog(_mediator, _activeShift.ShiftId);
         var result = closeDlg.ShowDialog(this);
         if (result == DialogResult.OK && closeDlg.ClosedShiftSummary != null)
@@ -5170,7 +5272,8 @@ public sealed partial class RestaurantPosForm : XtraForm
                 $"Cash Sales: {CurrencyDisplay.Format(summary.CashSales)}\n" +
                 $"Expected Cash: {CurrencyDisplay.Format(summary.ExpectedCash)}\n" +
                 $"Counted Cash: {CurrencyDisplay.Format(summary.CountedCash)}\n" +
-                $"Variance: {CurrencyDisplay.Format(summary.Variance)}\n\n" +
+                $"Variance: {summary.BalanceStatus} {CurrencyDisplay.Format(summary.Variance)}\n" +
+                $"Handed to owner: {CurrencyDisplay.Format(summary.HandedOver)}\n\n" +
                 "You can now run End of Day, open a new shift, switch to Back Office, or log out.",
                 "Shift Closed",
                 MessageBoxButtons.OK,
@@ -5250,6 +5353,9 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task HandleRefundReturnAsync()
     {
+#if DEBUG && CBOS_QA_DEBUG
+        if (_qaDrafts) return;
+#endif
         if (_continuityCoordinator?.IsContinuityModeActive == true)
         {
             ContinuityBusinessRules.CanPerformRefund(out var continuityReason);
@@ -5322,6 +5428,9 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task HandleEndOfDayAsync()
     {
+#if DEBUG && CBOS_QA_DEBUG
+        if (_qaDrafts) return;
+#endif
         if (!_canEndOfDay || _currentSession.UserId is not { } userId ||
             (!await _featurePolicy.CanUseFeatureAsync(userId, "endofday.view") &&
              !await _featurePolicy.CanUseFeatureAsync(userId, "endofday.close")))
@@ -5531,35 +5640,10 @@ public sealed partial class RestaurantPosForm : XtraForm
             return;
         }
 
-        if (e.Column == _lineGridColumnUnitPrice)
-        {
-            var newPrice = Convert.ToDecimal(e.Value);
-            if (newPrice == row.UnitPrice)
-            {
-                return;
-            }
-
-            await TryRunAsync(async () =>
-            {
-                await _mediator.Send(new OverrideOrderLinePriceCommand(row.OrderLineId, newPrice, "Inline price edit (POS cart)", _currentSession.DisplayName ?? "Unknown"));
-                await RefreshOrderAsync();
-            }, "update the price");
-        }
-        else
-        {
-            var newQuantity = Convert.ToDecimal(e.Value);
-            if (newQuantity == row.Quantity)
-            {
-                return;
-            }
-
-            // Same command the +/- buttons and Edit Quantity dialog use.
-            await TryRunAsync(async () =>
-            {
-                await _mediator.Send(new SetOrderLineQuantityCommand(row.OrderLineId, newQuantity));
-                await RefreshOrderAsync();
-            }, "update the quantity");
-        }
+        var price = e.Column == _lineGridColumnUnitPrice;
+        var value = Convert.ToDecimal(e.Value);
+        await TryRunAsync(() => ApplyLineEditAsync(row.OrderLineId, value, price ? "Inline price edit (POS cart)" : null),
+            price ? "update the price" : "update the quantity");
     }
 
     private bool Permit(string operation) => _permissions.GetValueOrDefault(operation, false);
@@ -5640,9 +5724,16 @@ public sealed partial class RestaurantPosForm : XtraForm
         pnlKeypad.Enabled = canPay;
         pnlQuickCash.Enabled = canPay;
         _recordButton.Enabled = canPay;
-        _splitPaymentButton.Enabled = canPay;
+        _splitPaymentButton.Enabled = canPay && _continuityCoordinator?.IsContinuityModeActive != true;
 
         _paymentHistoryButton.Enabled = hasOrder;
+#if DEBUG && CBOS_QA_DEBUG
+        if (_qaDrafts)
+        {
+            _completeButton.Enabled = _sendToKitchenButton.Enabled = _paymentHistoryButton.Enabled = false;
+            _recordButton.Enabled = _splitPaymentButton.Enabled = false;
+        }
+#endif
         _transferTableButton.Enabled = canEdit && isDineIn && Permit("transfertable");
         _mergeTablesButton.Enabled = canEdit && isDineIn && Permit("mergetables");
         _splitBillButton.Enabled = canEdit && isDineIn && Permit("splitbill");
@@ -5732,8 +5823,7 @@ public sealed partial class RestaurantPosForm : XtraForm
                     CurrencyDisplay.FormatPlain(c.OutstandingBalance)))
                 .ToList();
 
-            _customerPicker.Properties.DataSource = pickerItems;
-            SetSelectedCustomerId(selectCustomerId ?? _currentOrder?.CustomerId ?? _defaultCustomerId ?? Guid.Empty);
+            SetSelectedCustomerId(selectCustomerId ?? _currentOrder?.CustomerId ?? _defaultCustomerId ?? Guid.Empty, pickerItems);
         }
         catch (Exception ex) when (IsDatabaseConnectivityException(ex))
         {
@@ -5763,12 +5853,13 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
     }
 
-    private void SetSelectedCustomerId(Guid customerId)
+    private void SetSelectedCustomerId(Guid customerId, List<CustomerPickerRow>? customers = null)
     {
         var wasRefreshing = _isRefreshingOrder;
         _isRefreshingOrder = true;
         try
         {
+            if (customers != null) _customerPicker.Properties.DataSource = customers;
             _customerPicker.EditValue = customerId;
         }
         finally
@@ -5776,6 +5867,30 @@ public sealed partial class RestaurantPosForm : XtraForm
             _isRefreshingOrder = wasRefreshing;
         }
     }
+
+    private async Task SelectCustomerByCodeAsync()
+    {
+        if (_currentOrder is not { } order || !_customerPicker.Enabled ||
+            _continuityCoordinator?.IsContinuityModeActive == true) return;
+        using var prompt = new TextPromptForm("Select Customer", "Customer code:", "", required: true);
+        if (prompt.ShowDialog(this) != DialogResult.OK) return;
+        var customers = await _mediator.Send(new ListCustomersQuery());
+        var matches = customers.Where(c => c.IsActive && MatchesCustomerCode(c.Code, prompt.Value)).Take(2).ToList();
+        if (IsDisposed || Disposing || _currentOrder?.OrderId != order.OrderId || !_customerPicker.Enabled) return;
+        if (matches.Count != 1)
+        {
+            XtraMessageBox.Show(this, "Enter a unique active customer code.", "Select Customer");
+            return;
+        }
+        var customer = matches[0];
+        if (XtraMessageBox.Show(this, $"Assign {customer.Name} ({customer.Code}) to {order.OrderNumber}?",
+            "Select Customer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        await RunOrderActionAsync(new SetOrderCustomerCommand(order.OrderId, customer.CustomerId));
+    }
+
+    internal static bool MatchesCustomerCode(string? code, string? input) =>
+        !string.IsNullOrWhiteSpace(code) &&
+        string.Equals(code.Trim(), input?.Trim(), StringComparison.OrdinalIgnoreCase);
 
     private async void CustomerPicker_SelectionChanged(object? sender, EventArgs e)
     {
@@ -5867,6 +5982,11 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task LoadPaymentAsync()
     {
+        if (_continuityCoordinator?.IsContinuityModeActive == true)
+        {
+            SetTotals(_currentTotals);
+            return;
+        }
 
         // Re-read on each payment workflow, including changes from another terminal.
         {
@@ -5913,6 +6033,9 @@ public sealed partial class RestaurantPosForm : XtraForm
             pnlKeypad.Enabled = true;
             pnlQuickCash.Enabled = true;
             _recordButton.Enabled = true;
+#if DEBUG && CBOS_QA_DEBUG
+            if (_qaDrafts) _recordButton.Enabled = false;
+#endif
         }
 
         if (InvokeRequired)
@@ -6045,6 +6168,9 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task SplitPaymentAsync()
     {
+#if DEBUG && CBOS_QA_DEBUG
+        if (_qaDrafts) return;
+#endif
         if (_orderId is not { } orderId)
         {
             return;
@@ -6166,6 +6292,20 @@ public sealed partial class RestaurantPosForm : XtraForm
             }
         }
 
+        // Validate advance funding before posting even the first split tender.
+        var advanceRequested = dialog.Allocations.Where(a => IsAdvanceTender(a.Name)).Sum(a => a.Amount);
+        if (advanceRequested > 0m)
+        {
+            var sale = await _mediator.Send(new GetOrderByIdQuery(orderId));
+            var customer = sale.CustomerId is Guid id ? await _mediator.Send(new GetCustomerByIdQuery(id)) : null;
+            if (customer is null || !customer.IsActive || customer.AdvanceBalance < advanceRequested)
+            {
+                XtraMessageBox.Show(this, "Select an active customer with sufficient advance balance before splitting payment.",
+                    "Customer Advance", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+        }
+
         var remaining = _balance;
         var splitAttemptId = Guid.NewGuid().ToString("N");
         var legIndex = 0;
@@ -6204,6 +6344,10 @@ public sealed partial class RestaurantPosForm : XtraForm
             await CompleteAsync();
         }
     }
+
+    internal static bool IsAdvanceTender(string name) =>
+        string.Equals(name, "Customer Advance", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(name, "Advance", StringComparison.OrdinalIgnoreCase);
 
     private async void RecordButton_Click(object? sender, EventArgs e)
     {
@@ -6302,12 +6446,10 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task RecordPaymentAsync()
     {
-        if (_orderId is not { } orderId)
-        {
-            return;
-        }
-
-        await EnsureOrderResumedIfHeldAsync();
+#if DEBUG && CBOS_QA_DEBUG
+        if (_qaDrafts) return;
+#endif
+        var offline = _continuityCoordinator?.IsContinuityModeActive == true;
 
         if (_selectedPaymentMethodId is not { } paymentMethodId)
         {
@@ -6322,6 +6464,16 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
 
         var methodName = _paymentMethods.FirstOrDefault(m => m.PaymentMethodId == paymentMethodId).Name ?? "(unknown)";
+
+        // Local drafts are never bound to an online payment order.
+        if (offline)
+        {
+            await RecordContinuitySaleAsync(methodName, tendered);
+            return;
+        }
+        if (_orderId is not { } orderId || _currentOrder?.OrderId != orderId)
+            throw new InvalidOperationException("Select the active online order before taking payment.");
+        await EnsureOrderResumedIfHeldAsync();
 
         var isCash = string.Equals(methodName, "Cash", StringComparison.OrdinalIgnoreCase);
         if (!isCash && tendered > _balance + 0.005m)
@@ -6439,10 +6591,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
 
         if (_continuityCoordinator?.IsContinuityModeActive == true)
-        {
-            await RecordContinuitySaleAsync(methodName, tendered);
-            return;
-        }
+            throw new InvalidOperationException("Connection changed. Review the order before retrying payment.");
 
         if (!await EnsureShiftActiveOrPromptAsync())
         {
@@ -6471,23 +6620,9 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
         catch (Exception ex) when (IsDatabaseConnectivityException(ex))
         {
-            if (_continuityCoordinator != null)
-            {
-                var enterContinuity = XtraMessageBox.Show(
-                    this,
-                    "Primary database connection is unreachable.\n\nWould you like to enter Clovent Continuity Mode to complete this transaction as an offline cash sale?",
-                    "Database Offline - Continuity Mode",
-                    MessageBoxButtons.YesNo,
-                    MessageBoxIcon.Warning);
-
-                if (enterContinuity == DialogResult.Yes)
-                {
-                    _continuityCoordinator.EnterContinuityMode($"Database connectivity interrupted during checkout: {ex.Message}");
-                    await RecordContinuitySaleAsync(methodName, tendered);
-                    return;
-                }
-            }
-            throw;
+            // The server may have committed before the connection failed. Keep the attempt key.
+            throw new InvalidOperationException(
+                "Payment status unknown. Reconnect and verify this order before retrying. Do not enter a separate offline sale.", ex);
         }
         finally
         {
@@ -6517,6 +6652,11 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
     }
 
+    internal static string OfflineDraftLabel(Guid id) => $"Offline draft {id.ToString("N")[..12]}";
+
+    internal static bool CanSettleOfflineCash(decimal total, decimal tendered) =>
+        total > 0 && tendered >= total && decimal.Round(tendered, 2) == tendered;
+
     private async Task RecordContinuitySaleAsync(string methodName, decimal tendered)
     {
         if (!ContinuityBusinessRules.CanAcceptTender(methodName, out var rejection))
@@ -6525,30 +6665,24 @@ public sealed partial class RestaurantPosForm : XtraForm
             return;
         }
 
-        if (_currentOrder == null || _currentOrderLines.Count == 0)
+        if (_currentOrder == null || _currentOrderLines.Count == 0 || _offlineOrderLines.Count == 0)
         {
             XtraMessageBox.Show(this, "No items in cart.", "Empty Cart", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
+        var localOrderId = _currentOrder.OrderId;
         var journalStore = _scope.ServiceProvider.GetRequiredService<IContinuityJournalStore>();
         var nextSeq = await journalStore.GetNextSequenceNumberAsync();
+        if (_currentOrder?.OrderId != localOrderId)
+            throw new InvalidOperationException("Order changed during checkout.");
         var warehouseId = _warehousePicker.SelectedId ?? Guid.Empty;
         var selectedTableId = _currentOrder.TableId ?? _tablePicker.SelectedId;
 
         var activeOfflineLines = _currentOrderLines.Where(l => !l.IsVoided).ToList();
-        var taxInputs = activeOfflineLines.Select(l => new Clovent.Restaurant.DomainServices.TaxCalculationLineInput(
-            l.OrderLineId,
-            l.Quantity,
-            l.UnitPrice,
-            0m,
-            l.TaxRatePercentage > 0m ? "Taxable" : "Exempt",
-            l.TaxRatePercentage > 0m ? "PRA" : "FBR",
-            $"PK-TAX-{l.TaxRatePercentage:0.##}",
-            l.TaxRatePercentage,
-            l.TaxIsInclusive)).ToList();
-        var taxSummary = Clovent.Restaurant.DomainServices.TaxCalculator.Calculate(taxInputs);
-        var taxByLineId = taxSummary.LineSnapshots.ToDictionary(tl => tl.OrderLineId, tl => tl);
+        // Settle the same immutable line snapshot that drives the cart, including overrides.
+        var totals = OrderTotalsCalculator.Calculate(activeOfflineLines, [], [], []);
+        var taxByLineId = totals.LineTaxSnapshots!.ToDictionary(t => t.OrderLineId);
 
         var snapshotLines = activeOfflineLines.Select(l =>
         {
@@ -6557,13 +6691,8 @@ public sealed partial class RestaurantPosForm : XtraForm
                 ?? "Prepared";
             var taxRate = l.TaxRatePercentage;
             var taxIsInc = l.TaxIsInclusive;
-            var lineTot = l.LineTotal;
-            var taxAmt = taxByLineId.TryGetValue(l.OrderLineId, out var tl)
-                ? tl.TaxAmount
-                : Clovent.Restaurant.DomainServices.MoneyRoundingPolicy.RoundMoney(
-                    taxRate <= 0m
-                        ? 0m
-                        : (taxIsInc ? lineTot - (lineTot / (1m + (taxRate / 100m))) : lineTot * (taxRate / 100m)));
+            var lineTot = Clovent.Restaurant.DomainServices.MoneyRoundingPolicy.RoundMoney(l.Quantity * l.UnitPrice);
+            var taxAmt = taxByLineId[l.OrderLineId].TaxAmount;
             return new EmergencyTransactionLine(
                 l.ProductVariantId,
                 ResolveVariantSku(l.ProductVariantId),
@@ -6576,17 +6705,32 @@ public sealed partial class RestaurantPosForm : XtraForm
                 taxAmt,
                 taxIsInc,
                 0m,
-                itemType);
+                itemType)
+            {
+                PriceOverride = l.IsPriceOverridden
+                    ? new EmergencyPriceOverride(l.OriginalUnitPrice,
+                        l.PriceOverrideReason ?? throw new InvalidOperationException("Missing offline price override reason."),
+                        l.PriceOverriddenBy ?? throw new InvalidOperationException("Missing offline price override operator."),
+                        l.PriceOverriddenAtUtc ?? throw new InvalidOperationException("Missing offline price override time."))
+                    : null
+            };
         }).ToList();
 
-        var subtotal = _currentTotals?.Subtotal ?? taxSummary.SubtotalGross;
-        var taxTotal = _currentTotals?.TaxTotal ?? taxSummary.TotalTax;
-        var discountTotal = _currentTotals?.DiscountTotal ?? 0m;
-        var serviceTotal = _currentTotals?.ServiceChargeTotal ?? 0m;
-        var grandTotal = _currentTotals?.GrandTotal ?? taxSummary.TotalLinesPayable;
+        var subtotal = totals.Subtotal;
+        var taxTotal = totals.TaxTotal;
+        var discountTotal = totals.DiscountTotal;
+        var serviceTotal = totals.ServiceChargeTotal;
+        var grandTotal = totals.GrandTotal;
 
         var cacheVersion = _continuityCoordinator?.ActiveCache?.Metadata.CacheVersion.ToString() ?? "1";
-        var localReceiptNo = _continuityCoordinator?.GetNextLocalReceiptNumber() ?? LocalReceiptNumber.Generate("T01", nextSeq);
+        if (!CanSettleOfflineCash(grandTotal, tendered))
+        {
+            var message = grandTotal <= 0 ? "The offline order total must be positive."
+                : $"Enter at least {CurrencyDisplay.Format(grandTotal)} in cash using up to two decimal places. No payment was recorded.";
+            XtraMessageBox.Show(this, message, "Check offline cash amount", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        var localReceiptNo = _continuityCoordinator?.GetNextLocalReceiptNumber(nextSeq) ?? LocalReceiptNumber.Generate("T01", nextSeq);
 
         var drawer = _activeShift;
         if (drawer is null || drawer.ShiftId == Guid.Empty || drawer.Status != "Open" ||
@@ -6662,22 +6806,18 @@ public sealed partial class RestaurantPosForm : XtraForm
             HmacSignature = hmac
         };
 
-        if (_continuityCoordinator != null)
-        {
-            await _continuityCoordinator.RecordEmergencySaleAsync(emergencyTx);
-        }
-        else
-        {
-            await journalStore.AppendAsync(emergencyTx);
-        }
+        if (_continuityCoordinator?.IsContinuityModeActive != true ||
+            _currentOrder?.OrderId != localOrderId || _activeShift?.ShiftId != drawer.ShiftId)
+            throw new InvalidOperationException("The order, drawer or connection changed. Review the sale before retrying.");
+        await _continuityCoordinator.RecordEmergencySaleAsync(emergencyTx);
 
+        _offlineOrderLines.Clear();
+        _currentOrder = null;
+        _hasUnsavedEdits = false;
         if (_checkpointStore != null)
         {
             await _checkpointStore.ClearCheckpointAsync(terminalId);
         }
-
-        _offlineOrderLines.Clear();
-        _currentOrder = null;
         _tablePicker.SelectId(null);
         _addQuantityEdit.Value = 1;
         _currentOrderType = PosSettingsStore.LoadDefaultOrderType();
@@ -6744,7 +6884,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             var checkpoint = await _checkpointStore.LoadCheckpointAsync(Environment.MachineName);
             if (!IsDisposed && !Disposing && checkpoint != null && checkpoint.Lines.Count > 0)
             {
-                var prompt = $"An uncommitted cart with {checkpoint.Lines.Count} item(s) from {checkpoint.SavedAtUtc.ToLocalTime():g} was recovered.\n\n" +
+                var prompt = $"An uncommitted cart with {checkpoint.Lines.Count} item(s) from {DateTimeDisplay.Format(checkpoint.SavedAtUtc)} was recovered.\n\n" +
                              "Would you like to restore this in-progress order?";
 
                 var res = XtraMessageBox.Show(
@@ -6822,6 +6962,9 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task<bool> EnsureShiftActiveOrPromptAsync()
     {
+#if DEBUG && CBOS_QA_DEBUG
+        if (_qaDrafts) return false;
+#endif
         if (_activeShift != null)
         {
             try
@@ -7281,7 +7424,7 @@ public sealed partial class RestaurantPosForm : XtraForm
             await Task.Delay(500, ct); // debounce
 
             var recommendations = await _mediator.Send(
-                new GetBasketRecommendationsQuery(customerId, variantIds, DateTime.Now, int.MaxValue), ct);
+                new GetBasketRecommendationsQuery(customerId, variantIds, BusinessDateTimeService.Instance.ConvertUtcToBusinessTime(DateTimeOffset.UtcNow).DateTime, int.MaxValue), ct);
 
             if (ct.IsCancellationRequested || IsDisposed || _currentOrder?.OrderId != orderId)
             {

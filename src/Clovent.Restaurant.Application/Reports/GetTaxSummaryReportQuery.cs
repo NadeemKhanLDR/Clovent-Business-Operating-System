@@ -47,7 +47,8 @@ public sealed record GetTaxSummaryReportQuery(
 public sealed class GetTaxSummaryReportQueryHandler(
     IOrderRepository orderRepository,
     IOrderLineRepository orderLineRepository,
-    IRefundRepository refundRepository, IServiceProvider? companyServices = null) : IRequestHandler<GetTaxSummaryReportQuery, TaxSummaryReportDto>
+    IRefundRepository refundRepository, IServiceProvider? companyServices = null,
+    Clovent.Restaurant.Application.Shifts.Services.IBusinessDateProvider? businessClock = null) : IRequestHandler<GetTaxSummaryReportQuery, TaxSummaryReportDto>
 {
     /// <inheritdoc/>
     public async Task<TaxSummaryReportDto> Handle(GetTaxSummaryReportQuery request, CancellationToken cancellationToken)
@@ -58,7 +59,7 @@ public sealed class GetTaxSummaryReportQueryHandler(
 
         bool MatchesDate(DateTimeOffset utc)
         {
-            var d = DateOnly.FromDateTime(utc.UtcDateTime);
+            var d = (businessClock?.GetBusinessDateForUtc(utc) ?? DateOnly.FromDateTime(utc.UtcDateTime));
             return d >= request.FromDate && d <= request.ToDate;
         }
 

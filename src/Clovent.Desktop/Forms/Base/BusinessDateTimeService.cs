@@ -64,30 +64,16 @@ public sealed class BusinessDateTimeService : IBusinessDateTimeService
 
         var trimmedDate = dateFormat.Trim();
 
-        // Resolve time pattern
-        if (!string.IsNullOrWhiteSpace(timeFormat))
+        // Legacy rows contain only a date. New rows carry the clock in the same
+        // .NET pattern so other workstations can load it without a migration.
+        var clock = ExtractTimeFormatPattern(trimmedDate) ?? timeFormat?.Trim();
+        _timeFormatPattern = clock switch
         {
-            var tf = timeFormat.Trim();
-            if (tf.Equals("24 Hour", StringComparison.OrdinalIgnoreCase) ||
-                tf.Equals("24-Hour", StringComparison.OrdinalIgnoreCase) ||
-                tf.Equals("24Hour", StringComparison.OrdinalIgnoreCase) ||
-                tf.Equals("HH:mm", StringComparison.OrdinalIgnoreCase))
-            {
-                _timeFormatPattern = "HH:mm";
-            }
-            else
-            {
-                _timeFormatPattern = "hh:mm tt";
-            }
-        }
-        else if (trimmedDate.Contains("HH:mm", StringComparison.OrdinalIgnoreCase))
-        {
-            _timeFormatPattern = "HH:mm";
-        }
-        else if (trimmedDate.Contains("hh:mm", StringComparison.OrdinalIgnoreCase) || trimmedDate.Contains("tt", StringComparison.OrdinalIgnoreCase))
-        {
-            _timeFormatPattern = "hh:mm tt";
-        }
+            null or "" => "HH:mm",
+            "HH:mm" or "HH:mm:ss" or "hh:mm tt" or "hh:mm:ss tt" => clock,
+            _ when clock.StartsWith("24", StringComparison.Ordinal) => "HH:mm",
+            _ => "hh:mm tt"
+        };
 
         _dateFormatPattern = ExtractDateFormatPattern(trimmedDate);
         _dateTimeFormat = $"{_dateFormatPattern} {_timeFormatPattern}";
@@ -169,10 +155,28 @@ public sealed class BusinessDateTimeService : IBusinessDateTimeService
     /// <inheritdoc/>
     public TimeZoneInfo GetBusinessTimeZone() => _businessTimeZone;
 
+    private static readonly string[] ClockPatterns = ["hh:mm:ss tt", "hh:mm tt", "HH:mm:ss", "HH:mm"];
+
+    internal static string? ExtractTimeFormatPattern(string pattern) =>
+        ClockPatterns.FirstOrDefault(clock => pattern.TrimEnd().EndsWith(" " + clock, StringComparison.Ordinal));
+
     internal static string ExtractDateFormatPattern(string fullFormat)
     {
         if (string.IsNullOrWhiteSpace(fullFormat)) return "dd/MM/yyyy";
-        var parts = fullFormat.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length > 0 ? parts[0] : "dd/MM/yyyy";
+        var trimmed = fullFormat.Trim();
+        var clock = ExtractTimeFormatPattern(trimmed);
+        return clock == null ? trimmed : trimmed[..^clock.Length].TrimEnd();
+    }
+
+    internal static string CompanyPattern(string date, string time)
+    {
+        var pattern = ExtractDateFormatPattern(date);
+        if (string.IsNullOrWhiteSpace(date) || !pattern.Contains('y') || !pattern.Contains('M') ||
+            !pattern.Contains('d') || pattern.IndexOfAny(['h','H','s','m','t']) >= 0)
+            throw new FormatException("Select a date pattern containing year, month and day.");
+        _ = DateOnly.FromDateTime(DateTime.UtcNow).ToString(pattern, CultureInfo.InvariantCulture);
+        var combined = pattern + (time.StartsWith("24", StringComparison.Ordinal) || time == "HH:mm" ? " HH:mm" : " hh:mm tt");
+        if (combined.Length > 20) throw new FormatException("The combined date and time format exceeds 20 characters.");
+        return combined;
     }
 }

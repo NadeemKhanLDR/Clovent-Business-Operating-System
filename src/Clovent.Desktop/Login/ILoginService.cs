@@ -26,7 +26,11 @@ public interface ILoginService
 /// <see cref="Password"/> and <see cref="Pin"/> are both optional - the form
 /// requires at least one of them, so a user may sign in with either.
 /// </summary>
-public sealed record LoginRequest(string Username, string? Password, string? Pin, bool RememberMe);
+public sealed record LoginRequest(string Username, string? Password, string? Pin, bool RememberMe)
+{
+    /// <summary>Keep credentials out of record formatting and diagnostics.</summary>
+    public override string ToString() => "LoginRequest [redacted]";
+}
 
 /// <summary>The outcome of a login attempt.</summary>
 public sealed record LoginResult(bool Succeeded, string? ErrorMessage)

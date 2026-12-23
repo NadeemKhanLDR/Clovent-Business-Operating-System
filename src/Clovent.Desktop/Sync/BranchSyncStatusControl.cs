@@ -634,7 +634,7 @@ public sealed class BranchSyncStatusControl : XtraUserControl
             var diff = DateTimeOffset.UtcNow - handshake.LastHandshakeUtc.Value;
             _kpiHandshakeVal.Text = diff.TotalSeconds < 60
                 ? $"{Math.Max(0, (int)diff.TotalSeconds)}s ago"
-                : handshake.LastHandshakeUtc.Value.ToString("HH:mm:ss");
+                : BusinessTimeFormatter.Format(handshake.LastHandshakeUtc.Value);
         }
         else
         {
@@ -659,7 +659,7 @@ public sealed class BranchSyncStatusControl : XtraUserControl
             : !isConnected ? "Autonomous-Offline" : "Degraded";
 
         var linkStatus = isConnected ? "Connected (Local Link)" : "Offline (Link Down)";
-        var lastAckStr = handshake?.LastHandshakeUtc?.ToString("HH:mm:ss") ?? (isConnected ? "Pending" : "None");
+        var lastAckStr = handshake?.LastHandshakeUtc is { } ack ? BusinessTimeFormatter.Format(ack) : (isConnected ? "Pending" : "None");
 
         _terminalsData.Add(new TerminalSyncDisplayItem
         {
@@ -717,7 +717,7 @@ public sealed class BranchSyncStatusControl : XtraUserControl
                 IncomingValue = c.IncomingValue,
                 CurrentValue = c.CurrentValue,
                 ConflictReason = c.ConflictReason,
-                DetectedAt = c.DetectedAtUtc.ToString("HH:mm:ss"),
+                DetectedAt = BusinessTimeFormatter.Format(c.DetectedAtUtc),
                 Status = c.Status.ToString()
             });
         }

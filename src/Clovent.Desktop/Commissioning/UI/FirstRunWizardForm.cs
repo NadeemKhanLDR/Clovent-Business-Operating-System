@@ -851,7 +851,8 @@ public partial class FirstRunWizardForm : XtraForm
             bool is24Hour = cmbTimeFormat.SelectedIndex == 1;
             var timePattern = is24Hour ? "HH:mm" : "hh:mm tt";
 
-            var now = DateTime.Now;
+            var now = cmbTimeZone.SelectedIndex < 0 ? DateTime.UtcNow :
+                TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.GetSystemTimeZones()[cmbTimeZone.SelectedIndex]);
             var sampleDate = now.ToString(dateFormat, System.Globalization.CultureInfo.InvariantCulture);
             var sampleTime = now.ToString(timePattern, System.Globalization.CultureInfo.InvariantCulture);
             lblSamplePreview.Text = $"Preview: {sampleDate} {sampleTime}  |  Sample Currency: $149.50";
@@ -1032,6 +1033,7 @@ public partial class FirstRunWizardForm : XtraForm
             var currencyParts = currencyText.Split(' ');
             var currencyCode = currencyParts.Length > 0 ? currencyParts[0] : "USD";
 
+            var selectedZone = TimeZoneInfo.GetSystemTimeZones()[cmbTimeZone.SelectedIndex];
             var masterDataRequest = new InitialMasterDataProvisioningRequest
             {
                 OrganizationName = txtOrgName.Text.Trim(),
@@ -1040,6 +1042,9 @@ public partial class FirstRunWizardForm : XtraForm
                 BranchName = txtBranchName.Text.Trim(),
                 TerminalName = txtTerminalName.Text.Trim(),
                 CurrencyCode = currencyCode,
+                TimeZoneIanaId = selectedZone.Id,
+                TimeZoneDisplayName = selectedZone.DisplayName,
+                TimeZoneOffsetMinutes = (int)selectedZone.BaseUtcOffset.TotalMinutes,
                 DateFormat = cmbDateFormat.Text.Trim(),
                 TimeFormat = cmbTimeFormat.SelectedIndex == 1 ? "24 Hour" : "12 Hour"
             };

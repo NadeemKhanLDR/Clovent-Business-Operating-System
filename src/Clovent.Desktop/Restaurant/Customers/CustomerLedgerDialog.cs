@@ -66,7 +66,7 @@ public sealed partial class CustomerLedgerDialog : XtraForm
         try
         {
             _periodCombo.SelectedItem = "This Month";
-            var range = ReportPeriodCalculator.CalculateRange(ReportPeriod.ThisMonth, DateOnly.FromDateTime(DateTime.Today));
+            var range = ReportPeriodCalculator.CalculateRange(ReportPeriod.ThisMonth, BusinessDateTimeService.Instance.Today);
             _dateFrom.EditValue = range.From.ToDateTime(TimeOnly.MinValue);
             _dateTo.EditValue = range.To.ToDateTime(TimeOnly.MinValue);
         }
@@ -75,7 +75,7 @@ public sealed partial class CustomerLedgerDialog : XtraForm
             _isUpdatingPeriod = false;
         }
 
-        var dateFormat = BusinessDateTimeService.ExtractDateFormatPattern(DateTimeDisplay.FormatString);
+        var dateFormat = BusinessDateFormatter.EditorPattern;
         _dateFrom.Properties.EditMask = dateFormat;
         _dateFrom.Properties.DisplayFormat.FormatType = DevExpress.Utils.FormatType.Custom;
         _dateFrom.Properties.DisplayFormat.FormatString = dateFormat;
@@ -318,7 +318,7 @@ public sealed partial class CustomerLedgerDialog : XtraForm
         _isUpdatingPeriod = true;
         try
         {
-            var range = ReportPeriodCalculator.CalculateRange(period, DateOnly.FromDateTime(DateTime.Today));
+            var range = ReportPeriodCalculator.CalculateRange(period, BusinessDateTimeService.Instance.Today);
             _dateFrom.EditValue = range.From.ToDateTime(TimeOnly.MinValue);
             _dateTo.EditValue = range.To.ToDateTime(TimeOnly.MinValue);
         }
@@ -393,7 +393,11 @@ public sealed partial class CustomerLedgerDialog : XtraForm
         using var save = new SaveFileDialog { Filter = "Excel files (*.xlsx)|*.xlsx", FileName = $"{_customer.Name}_Ledger.xlsx" };
         if (save.ShowDialog(this) == DialogResult.OK)
         {
-            _ledgerGrid.ExportToXlsx(save.FileName);
+            _ledgerGrid.ExportToXlsx(save.FileName, new DevExpress.XtraPrinting.XlsxExportOptionsEx
+            {
+                ExportType = DevExpress.Export.ExportType.WYSIWYG,
+                TextExportMode = DevExpress.XtraPrinting.TextExportMode.Text
+            });
             XtraMessageBox.Show(this, "Ledger exported to Excel successfully.", "Export Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
     }

@@ -434,8 +434,8 @@ public sealed class QuickBooksSyncLogControl : XtraUserControl
                 QuickBooksTxnId = m.QuickBooksTxnId ?? "-",
                 RetryCount = m.RetryCount,
                 LastError = m.LastError ?? (m.Status == QuickBooksSyncStatus.ManualReview ? m.ManagerOverrideNotes ?? "Manual Review" : "-"),
-                CreatedAt = m.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm:ss"),
-                SyncedAt = m.SyncedAtUtc?.ToString("yyyy-MM-dd HH:mm:ss") ?? "-",
+                CreatedAt = DateTimeDisplay.Format(m.CreatedAtUtc),
+                SyncedAt = DateTimeDisplay.Format(m.SyncedAtUtc),
                 RequestPayloadJson = m.RequestPayloadJson ?? "{}",
                 ResponsePayloadJson = m.ResponsePayloadJson ?? "{}"
             }).ToList();

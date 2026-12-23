@@ -72,9 +72,15 @@ public sealed class EmergencyJournalReplayerTests
         var hmac = EmergencyTransaction.ComputeHmacSignature(
             txId, seq, EmergencyTransaction.GenesisHash, now, terminalId, branchId, warehouseId, cashierName, grandTotal, paymentType, drawer);
 
+        var overrideTime = now.AddMinutes(-1);
+        var journalLine = new EmergencyTransactionLine(Guid.NewGuid(), "ITEM-01", "Test item", 2, 125m, 250m, null, ItemType: itemType)
+        {
+            PriceOverride = new EmergencyPriceOverride(100m, "Damaged box", cashierName, overrideTime)
+        };
+        var json = System.Text.Json.JsonSerializer.Serialize(journalLine);
         var snapshot = new EmergencyOrderSnapshot(
             "TakeAway", null, null,
-            [new EmergencyTransactionLine(Guid.NewGuid(), "ITEM-01", "Test item", 1, 250m, 250m, null, ItemType: itemType)],
+            [System.Text.Json.JsonSerializer.Deserialize<EmergencyTransactionLine>(json)!],
             250m, 0m, 0m, 0m, grandTotal, "Customer note", null, ShiftId: drawer);
 
         var tx = new EmergencyTransaction
@@ -117,6 +123,15 @@ public sealed class EmergencyJournalReplayerTests
         Assert.Single(orders);
         var order = orders.First();
         Assert.NotNull(order.ReceiptSnapshotJson);
+
+        var savedLine = Assert.Single(await _lineRepo.GetByOrderIdAsync(order.Id));
+        Assert.True(savedLine.IsPriceOverridden);
+        Assert.Equal(100m, savedLine.OriginalUnitPrice);
+        Assert.Equal(125m, savedLine.UnitPrice);
+        Assert.Equal(2m, savedLine.Quantity);
+        Assert.Equal("Damaged box", savedLine.PriceOverrideReason);
+        Assert.Equal(cashierName, savedLine.PriceOverriddenBy);
+        Assert.Equal(overrideTime, savedLine.PriceOverriddenAtUtc);
 
         // Verify payment created with emergency idempotency key
         var payments = await _paymentRepo.GetByOrderIdAsync(order.Id);

@@ -233,7 +233,11 @@ public sealed class ShiftDetailDialog : XtraForm
                     _lblVarianceVal.Appearance.ForeColor = Color.Empty;
                 }
 
-                _gridMovements.DataSource = summary.DrawerLines;
+                _gridMovements.DataSource = summary.DrawerLines.Select(l => new
+                {
+                    Time = DateTimeDisplay.Format(l.Time), l.Type, l.Reference, l.Cashier,
+                    l.Description, l.CashIn, l.CashOut, l.Balance
+                }).ToList();
                 _viewMovements.PopulateColumns();
                 foreach (DevExpress.XtraGrid.Columns.GridColumn column in _viewMovements.Columns)
                 {

@@ -161,6 +161,8 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
         await RefreshReportAsync();
     }
 
+    internal Task RefreshBusinessClockAsync() => RefreshReportAsync();
+
     private async Task RefreshReportAsync()
     {
         if (_mediator == null || _isLoading || IsUnavailable) return;
@@ -176,7 +178,7 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
             if (IsUnavailable) return;
 
             var asOfDate = _asOfDateEdit.EditValue is DateTime dt
-                ? (DateTimeOffset)new DateTimeOffset(DateTime.SpecifyKind(dt.Date.AddDays(1).AddTicks(-1), DateTimeKind.Local))
+                ? DateRange.Day(dt).EndOfToUtcInclusive
                 : DateTimeOffset.UtcNow;
 
             var filter = _filterCombo.SelectedIndex switch
@@ -199,6 +201,7 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
             _accountsWithBalanceLabel.Text = report.ActiveAccountsWithBalanceCount.ToString();
 
             _grid.DataSource = report.Rows;
+            _gridView.Columns["LastTransactionDate"].MinWidth = LogicalToDeviceUnits(185);
         }
         catch (OperationCanceledException) when (IsUnavailable) { }
         catch (ObjectDisposedException) when (IsUnavailable) { }
@@ -458,24 +461,24 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
     private void PreviewButton_Click(object? sender, EventArgs e)
     {
         var asOfText = _asOfDateEdit.EditValue is DateTime dt
-            ? dt.ToString("dd-MMM-yyyy")
-            : BusinessDateTimeService.Instance.Today.ToString("dd-MMM-yyyy");
+            ? BusinessDateFormatter.Format(DateOnly.FromDateTime(dt))
+            : BusinessDateFormatter.Format(BusinessDateTimeService.Instance.Today);
         GridReportingPrintService.ShowPreview(_grid, "CUSTOMER RECEIVABLES / A/R AGING", $"As of Date: {asOfText}", this);
     }
 
     private void PrintButton_Click(object? sender, EventArgs e)
     {
         var asOfText = _asOfDateEdit.EditValue is DateTime dt
-            ? dt.ToString("dd-MMM-yyyy")
-            : BusinessDateTimeService.Instance.Today.ToString("dd-MMM-yyyy");
+            ? BusinessDateFormatter.Format(DateOnly.FromDateTime(dt))
+            : BusinessDateFormatter.Format(BusinessDateTimeService.Instance.Today);
         GridReportingPrintService.Print(_grid, "CUSTOMER RECEIVABLES / A/R AGING", $"As of Date: {asOfText}", this);
     }
 
     private void ExportPdfButton_Click(object? sender, EventArgs e)
     {
         var asOfText = _asOfDateEdit.EditValue is DateTime dt
-            ? dt.ToString("dd-MMM-yyyy")
-            : BusinessDateTimeService.Instance.Today.ToString("dd-MMM-yyyy");
+            ? BusinessDateFormatter.Format(DateOnly.FromDateTime(dt))
+            : BusinessDateFormatter.Format(BusinessDateTimeService.Instance.Today);
         GridReportingPrintService.ExportToPdf(_grid, "CUSTOMER RECEIVABLES / A/R AGING", $"As of Date: {asOfText}", this);
     }
 
@@ -484,7 +487,11 @@ public sealed partial class CustomerReceivablesReportView : XtraUserControl
         using var dialog = new SaveFileDialog { Filter = "Excel files (*.xlsx)|*.xlsx", FileName = "CustomerReceivablesAging.xlsx" };
         if (dialog.ShowDialog(this) == DialogResult.OK)
         {
-            _grid.ExportToXlsx(dialog.FileName);
+            _grid.ExportToXlsx(dialog.FileName, new DevExpress.XtraPrinting.XlsxExportOptionsEx
+            {
+                ExportType = DevExpress.Export.ExportType.WYSIWYG,
+                TextExportMode = DevExpress.XtraPrinting.TextExportMode.Text
+            });
             XtraMessageBox.Show(this, "Customer Receivables report exported to Excel successfully.", "Export Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
     }

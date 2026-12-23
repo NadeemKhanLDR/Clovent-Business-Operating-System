@@ -1,5 +1,8 @@
 using Clovent.Desktop.Forms.Base;
 using Clovent.Desktop.Sessions;
+using Clovent.Restaurant.Application.ActivityLogs.Commands;
+using Clovent.Restaurant.Orders;
+using System.Text.Json;
 using Clovent.Identity.Application.Authorization;
 using Clovent.Restaurant.Application.Orders.Dtos;
 using Clovent.Restaurant.Application.Orders.Queries;
@@ -275,6 +278,36 @@ public sealed partial class OrderHistoryView : XtraUserControl
         // the dialog closes. The order's own status is untouched by voiding a
         // payment and is re-read here only because the whole row is.
         await _listView.RefreshAsync();
+    }
+
+    private async Task ShowInvoiceAsync(ClosedOrderRow row)
+    {
+        if (row.Status != "Completed" || _currentSession.UserId is null) return;
+        var order = await _mediator.Send(new GetOrderByIdQuery(row.OrderId));
+        var invoice = ReadInvoice(order.ReceiptSnapshotJson, row.OrderId, row.OrderNumber, row.GrandTotal);
+        if (order.Status != "Completed" || invoice is null)
+        {
+            XtraMessageBox.Show(this, "The saved invoice is missing, incomplete or differs from the selected sale. Please check the original records.", "Invoice unavailable");
+            return;
+        }
+
+        using var preview = ReceiptPreviewForm.ForInvoice(invoice.OrderNumber, ReceiptFormatter.FormatFromSnapshot(invoice));
+        preview.ShowDialog(this);
+        await _mediator.Send(new RecordActivityCommand("Invoice Preview", invoice.OrderNumber,
+            _currentSession.DisplayName ?? "Unknown", Environment.MachineName));
+    }
+
+    internal static ReceiptSnapshot? ReadInvoice(string? json, Guid id, string number, decimal total)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            var sale = JsonSerializer.Deserialize<ReceiptSnapshot>(json);
+            return sale != null && sale.OrderId == id && sale.OrderNumber == number && sale.GrandTotal == total
+                && sale.Items?.All(x => x != null) == true && sale.Payments?.All(x => x != null) == true
+                && sale.IsValid(out _) ? sale : null;
+        }
+        catch (JsonException) { return null; }
     }
 
     private Task<bool> CanUseFeatureAsync(string operation) =>

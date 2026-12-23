@@ -10,6 +10,29 @@ namespace Clovent.Desktop.Tests.Commissioning;
 
 public sealed class DatabaseCommissioningTests
 {
+    private sealed class LocalStartupAttribute : FactAttribute
+    {
+        public LocalStartupAttribute()
+        {
+            if (Environment.GetEnvironmentVariable("CBOS_QA_CHECK_STARTUP") != "1")
+                Skip = "Requires the commissioned local CBOS QA database.";
+        }
+    }
+
+    [LocalStartup]
+    public async Task ColdStartup_ConnectionLossThenRecovery_RevalidatesSchema()
+    {
+        const string settings = "Database=Clovent_BusinessOperatingSystem;Integrated Security=true;TrustServerCertificate=true;";
+        var validator = new DatabaseSchemaCompatibilityValidator();
+        var failure = await validator.ValidateCompatibilityAsync(
+            $@"Server=np:\\.\pipe\CBOS_Unavailable_{Guid.NewGuid():N};{settings}");
+        Assert.Equal(SchemaCompatibilityStatus.ConnectionFailed, failure.Status);
+        Assert.DoesNotContain("provision", failure.Message, StringComparison.OrdinalIgnoreCase);
+
+        var recovery = await validator.ValidateCompatibilityAsync("Server=.;" + settings);
+        Assert.Equal(SchemaCompatibilityStatus.Compatible, recovery.Status);
+    }
+
     [Fact]
     public void DatabaseErrorMasker_MasksPlainTextPassword_WhenPresentInMessage()
     {

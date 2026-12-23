@@ -147,6 +147,10 @@ public class ShiftHandlerTests
         var close = new CloseShiftCommandHandler(_shiftRepository, _paymentRepository, _paymentMethodRepository,
             _activityLogRepository, access: access);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => close.Handle(new CloseShiftCommand(opened.ShiftId, 400, "QA"), default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => close.Handle(new CloseShiftCommand(opened.ShiftId, 600, "QA"), default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => close.Handle(new CloseShiftCommand(opened.ShiftId, 500, HandedOver: 50), default));
+        await Assert.ThrowsAsync<ArgumentException>(() => close.Handle(new CloseShiftCommand(opened.ShiftId, 500, HandedOver: 501), default));
+        await Assert.ThrowsAsync<ArgumentException>(() => close.Handle(new CloseShiftCommand(opened.ShiftId, 499, " "), default));
         var shift = Assert.Single(await _shiftRepository.SearchShiftsAsync());
         Assert.Equal(500m, shift.StartingCash);
         Assert.Empty(shift.CashMovements);

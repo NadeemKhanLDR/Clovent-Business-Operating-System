@@ -38,15 +38,21 @@ public sealed class BusinessDateProvider : IBusinessDateProvider
     /// <inheritdoc/>
     public (DateTimeOffset StartUtc, DateTimeOffset EndUtc) GetUtcRangeForBusinessDate(DateOnly businessDate)
     {
-        var startLocal = DateTime.SpecifyKind(businessDate.ToDateTime(TimeOnly.MinValue), DateTimeKind.Unspecified);
-        var endLocal = DateTime.SpecifyKind(businessDate.ToDateTime(TimeOnly.MaxValue), DateTimeKind.Unspecified);
+        var zone = _businessTimeZone;
+        return (StartOfDayUtc(businessDate, zone), StartOfDayUtc(businessDate.AddDays(1), zone).AddTicks(-1));
+    }
 
-        var startOffset = _businessTimeZone.GetUtcOffset(startLocal);
-        var endOffset = _businessTimeZone.GetUtcOffset(endLocal);
-
-        var startDto = new DateTimeOffset(startLocal, startOffset).ToUniversalTime();
-        var endDto = new DateTimeOffset(endLocal, endOffset).ToUniversalTime();
-
-        return (startDto, endDto);
+    /// <summary>First instant of the business date, including zones that skip or repeat midnight.</summary>
+    public static DateTimeOffset StartOfDayUtc(DateOnly day, TimeZoneInfo zone)
+    {
+        var local = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        // A gap at midnight starts the day at the first valid local time.
+        while (zone.IsInvalidTime(local))
+            local = local.AddMinutes(1);
+        // The larger offset maps a repeated midnight to its first occurrence.
+        var offset = zone.IsAmbiguousTime(local)
+            ? zone.GetAmbiguousTimeOffsets(local).Max()
+            : zone.GetUtcOffset(local);
+        return new DateTimeOffset(local, offset).ToUniversalTime();
     }
 }

@@ -9,6 +9,15 @@ public sealed partial class ReceiptPreviewForm : DevExpress.XtraEditors.XtraForm
     private const string PlacementKey = nameof(ReceiptPreviewForm);
 
     private readonly string _receiptText;
+    internal string AuditAction { get; private set; } = "Receipt Preview";
+
+    internal static ReceiptPreviewForm ForInvoice(string number, string text)
+    {
+        var form = new ReceiptPreviewForm(text) { Text = $"Invoice {number} — original sale" };
+        form._printButton.Enabled = form._printButton.Visible = false;
+        form.AcceptButton = form._closeButton;
+        return form;
+    }
 
     /// <summary>Builds the preview.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -68,6 +77,7 @@ public sealed partial class ReceiptPreviewForm : DevExpress.XtraEditors.XtraForm
         if (_printDialog.ShowDialog(this) == DialogResult.OK)
         {
             document.Print();
+            AuditAction = "Print Submitted";
         }
     }
 }

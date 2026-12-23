@@ -5,6 +5,19 @@ namespace Clovent.Platform.Tests.Printing;
 
 public class ReceiptSnapshotFormatterTests
 {
+    [Theory]
+    [InlineData(50, false)]
+    [InlineData(30, true)]
+    public void DeliveryFeeIsSeparatedFromInclusiveServiceTotal(int fee, bool hasService)
+    {
+        var data = CreateSampleData() with { OrderType = "Delivery", DeliveryFee = fee };
+        var text = ReceiptSnapshotFormatter.Format(data, new ReceiptRenderOptions()).FormattedText;
+        Assert.Contains("Delivery Fee:", text);
+        Assert.Contains(fee.ToString("N2"), text.Split("Delivery Fee:")[1].Split('\n')[0]);
+        Assert.Equal(hasService, text.Contains("Service Charge:"));
+        if (hasService) Assert.Contains(20m.ToString("N2"), text.Split("Service Charge:")[1].Split('\n')[0]);
+    }
+
     private PrintableReceiptData CreateSampleData(string? notes = null, string? itemName = null)
     {
         return new PrintableReceiptData(

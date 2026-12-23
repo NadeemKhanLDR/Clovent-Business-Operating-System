@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Clovent.Catalog.Variants;
 using Clovent.Domain;
 using Clovent.MasterData.Warehouses;
 using Clovent.Restaurant.Continuity;
@@ -165,17 +164,7 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                         ? Clovent.Restaurant.DomainServices.MoneyRoundingPolicy.RoundMoney(lineSnapshot.LineTotal - lineSnapshot.DiscountAmount - lineSnapshot.TaxAmount)
                         : Clovent.Restaurant.DomainServices.MoneyRoundingPolicy.RoundMoney(lineSnapshot.LineTotal - lineSnapshot.DiscountAmount);
 
-                    var orderLine = OrderLine.Create(
-                        order.Id,
-                        new ProductVariantId(lineSnapshot.ProductVariantId),
-                        lineSnapshot.Quantity,
-                        lineSnapshot.UnitPrice,
-                        lineSnapshot.TaxRatePercentage,
-                        lineSnapshot.TaxIsInclusive,
-                        lineSnapshot.Notes,
-                        lineClass,
-                        "PRA",
-                        lineCode);
+                    var orderLine = OrderLine.FromEmergencySale(order.Id, lineSnapshot, lineClass, "PRA", lineCode);
 
                     orderLine.SetTaxSnapshot(
                         lineClass,

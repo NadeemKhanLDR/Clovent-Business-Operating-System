@@ -133,6 +133,47 @@ public class PosEntryGateCoordinatorTests
     private readonly Guid _warehouseId = Guid.NewGuid();
     private readonly Guid _cashierId = Guid.NewGuid();
 
+#if DEBUG
+    [Theory]
+    [InlineData("own", true)]
+    [InlineData("missing attendance", false)]
+    [InlineData("shift required", false)]
+    [InlineData("different terminal", false)]
+    [InlineData("different cashier", false)]
+    [InlineData("closed", false)]
+    [InlineData("occupied", false)]
+    public async Task QaStartup_OnlyResumesOwnActiveShift(string scenario, bool allowed)
+    {
+        var session = new CurrentSession();
+        session.SignIn(_cashierId, Guid.NewGuid(), "Test Cashier");
+        session.QaSessionId = session.SessionId;
+        _terminalService.ResultToReturn = new(IsConfigured: true, TerminalId: _terminalId,
+            BranchId: _branchId, WarehouseId: _warehouseId);
+        if (scenario == "missing attendance") _attendanceService.OpenSessionToReturn = null;
+        var shift = new ShiftDto(Guid.NewGuid(), 42, _branchId, _warehouseId,
+            scenario == "different terminal" ? Guid.NewGuid() : _terminalId,
+            scenario == "different cashier" ? Guid.NewGuid() : _cashierId,
+            "Test Cashier", DateTimeOffset.UtcNow, null, scenario == "closed" ? "Closed" : "Open",
+            100m, 100m, 100m, 0m, null, null, DateTimeOffset.UtcNow);
+        _shiftAccessService.ResultToReturn = scenario == "shift required"
+            ? new(PosShiftAccessStatus.ShiftRequired)
+            : new(PosShiftAccessStatus.ExistingOwnShift, CurrentShift: shift);
+        if (scenario == "occupied")
+        {
+            _attendanceService.OpenSessionToReturn = null;
+            _shiftAccessService.ResultToReturn = new(PosShiftAccessStatus.TerminalOccupiedByAnotherUser,
+                Message: "Register in use");
+        }
+        var gate = new PosEntryGateCoordinator(_terminalService, _shiftAccessService, _navigator,
+            _mediator, session, _attendanceService);
+        Assert.Equal(allowed, await gate.EnsureShiftAndOpenPosAsync());
+        Assert.Equal(allowed ? 1 : 0, _navigator.OpenPosCallCount);
+        Assert.Equal(scenario == "occupied" ? "Register in use" : null, gate.StartupConflict);
+        session.SignOut();
+        Assert.False(session.IsQaSession);
+    }
+#endif
+
     public PosEntryGateCoordinatorTests()
     {
         _session.UserId = _cashierId;

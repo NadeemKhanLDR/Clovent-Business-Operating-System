@@ -502,7 +502,7 @@ public partial class PrinterSettingsForm : XtraUserControl
             return;
         }
 
-        var slipText = ReceiptSnapshotFormatter.FormatTestPrintSlip(_selectedProfile, "Administrator");
+        var slipText = ReceiptSnapshotFormatter.FormatTestPrintSlip(_selectedProfile, "Administrator", instant => Clovent.Desktop.Forms.Base.DateTimeDisplay.Format(instant));
         using var previewForm = new ReceiptPreviewForm(slipText);
         previewForm.ShowDialog(this);
     }

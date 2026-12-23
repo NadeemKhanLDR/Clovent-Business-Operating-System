@@ -52,6 +52,16 @@ public static class FriendlyErrorText
             return "The item you were working with could not be found. It may have been deleted, or changed on another screen.\nTry refreshing the screen and starting again.";
         }
 
+        // Only these known POS rules are safe to show verbatim.
+        if (exception is InvalidOperationException && exception.Message is
+            "This item has a kitchen ticket. Use Void Line." or
+            "This order has a payment. Use the payment correction workflow." or
+            "Select an active item on this order." or
+            "This item is no longer on the order.")
+        {
+            return exception.Message;
+        }
+
         // A genuinely unexpected/technical failure (a null reference, a
         // database timeout, ...) - no domain-specific reason to give, so the
         // message stays generic but still names a concrete next step rather

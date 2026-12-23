@@ -384,6 +384,8 @@ public sealed class ShiftHistoryView : XtraUserControl
     {
         var col = _gridView.Columns.AddVisible(fieldName, caption);
         col.Width = width;
+        if (fieldName is "OpenedAtUtc" or "ClosedAtUtc")
+            col.MinWidth = DesktopDpi.Scale(172, this);
         col.AppearanceHeader.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
         col.AppearanceHeader.Options.UseFont = true;
         col.AppearanceHeader.TextOptions.HAlignment = alignment;
@@ -447,7 +449,7 @@ public sealed class ShiftHistoryView : XtraUserControl
         _isUpdatingPeriod = true;
         try
         {
-            var range = ReportPeriodCalculator.CalculateRange(period, DateOnly.FromDateTime(DateTime.Today));
+            var range = ReportPeriodCalculator.CalculateRange(period, BusinessDateTimeService.Instance.Today);
             _dtFrom.EditValue = range.From.ToDateTime(TimeOnly.MinValue);
             _dtTo.EditValue = range.To.ToDateTime(TimeOnly.MinValue);
         }
@@ -518,11 +520,11 @@ public sealed class ShiftHistoryView : XtraUserControl
             }
             else if (_dtFrom.EditValue is DateTime dFromOnly)
             {
-                fromDate = new DateTimeOffset(dFromOnly.Date, TimeSpan.Zero);
+                fromDate = DateRange.Day(dFromOnly).StartOfFromUtc;
             }
             else if (_dtTo.EditValue is DateTime dToOnly)
             {
-                toDate = new DateTimeOffset(dToOnly.Date.AddDays(1).AddTicks(-1), TimeSpan.Zero);
+                toDate = DateRange.Day(dToOnly).EndOfToUtcInclusive;
             }
 
             ShiftStatus? status = _cboStatus.Text switch

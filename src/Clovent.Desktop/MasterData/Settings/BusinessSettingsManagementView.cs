@@ -58,22 +58,8 @@ public sealed partial class BusinessSettingsManagementView : XtraUserControl
 
         InitializeComponent();
 
-        _timeZoneCombo.CloseUp += (s, e) =>
-        {
-            if (e.CloseMode == DevExpress.XtraEditors.PopupCloseMode.Normal)
-            {
-                this.BeginInvoke(new Action(() =>
-                {
-                    _timeZoneCombo.Text = _timeZoneCombo.Properties.GetDisplayText(_timeZoneCombo.EditValue);
-                }));
-            }
-        };
-
-        _timeZoneCombo.Leave += (s, e) =>
-        {
-            _timeZoneCombo.Text = _timeZoneCombo.Properties.GetDisplayText(_timeZoneCombo.EditValue);
-        };
-
+        _timeZoneCombo.EditValueChanged += (_, _) => UpdateExampleLabel();
+        _timeZoneCombo.Properties.PopupFilterMode = DevExpress.XtraEditors.PopupFilterMode.Contains;
         _dateFormatCombo.SelectedIndexChanged += (s, e) => UpdateExampleLabel();
         _dateFormatCombo.TextChanged += (s, e) => UpdateExampleLabel();
     }
@@ -162,17 +148,10 @@ public sealed partial class BusinessSettingsManagementView : XtraUserControl
                 SelectComboValue(_fiscalYearCombo, _fiscalYearsByDisplay, fiscalYearId);
             }
 
-            if (_dateFormatCombo.Properties.Items.Contains(_existingSettings.DateFormat))
-            {
-                _dateFormatCombo.SelectedItem = _existingSettings.DateFormat;
-            }
-            else
-            {
-                _dateFormatCombo.Text = _existingSettings.DateFormat;
-            }
-
+            _dateFormatCombo.Text = BusinessDateTimeService.ExtractDateFormatPattern(_existingSettings.DateFormat);
             var companyDisplay = CompanyDisplaySettingsStore.Load();
-            _timeFormatCombo.SelectedIndex = companyDisplay.TimeFormat.Contains("24") ? 1 : 0;
+            var clock = BusinessDateTimeService.ExtractTimeFormatPattern(_existingSettings.DateFormat) ?? companyDisplay.TimeFormat;
+            _timeFormatCombo.SelectedIndex = clock.StartsWith("HH", StringComparison.Ordinal) || clock.Contains("24") ? 1 : 0;
             _quantityPrecisionCombo.SelectedIndex = Math.Clamp(companyDisplay.QuantityPrecision, 0, 4);
 
             UpdateExampleLabel();
@@ -201,7 +180,9 @@ public sealed partial class BusinessSettingsManagementView : XtraUserControl
 
         try
         {
-            var businessNow = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, DateTimeDisplay.BusinessTimeZone);
+            var zone = _timeZoneCombo.GetSelectedDataRow() is TimeZoneEntryDto selected
+                ? DateTimeDisplayLoader.ResolveZone(selected.IanaId) : DateTimeDisplay.BusinessTimeZone;
+            var businessNow = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone);
             var dateText = businessNow.ToString(dateFormat, System.Globalization.CultureInfo.InvariantCulture);
             var timeText = businessNow.ToString(timePattern, System.Globalization.CultureInfo.InvariantCulture);
             var qtyText = 145m.ToString("N" + precision, System.Globalization.CultureInfo.InvariantCulture);
@@ -259,11 +240,14 @@ public sealed partial class BusinessSettingsManagementView : XtraUserControl
         var dateFormat = _dateFormatCombo.Text.Trim();
         try
         {
-            DateTime.Now.ToString(dateFormat);
+            dateFormat = BusinessDateTimeService.CompanyPattern(dateFormat, _timeFormatCombo.SelectedIndex == 1 ? "24" : "12");
+            if (_timeZoneCombo.GetSelectedDataRow() is not TimeZoneEntryDto zone)
+                throw new FormatException();
+            _ = DateTimeDisplayLoader.ResolveZone(zone.IanaId);
         }
         catch
         {
-            XtraMessageBox.Show(this, "The entered Date & Time Format is invalid. Please enter a valid .NET format pattern (e.g., dd-MMM-yyyy HH:mm).", "Invalid Format", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            XtraMessageBox.Show(this, "Select a valid time zone and a date format such as dd-MMM-yyyy. The combined pattern must fit in 20 characters.", "Invalid Format", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
@@ -301,15 +285,17 @@ public sealed partial class BusinessSettingsManagementView : XtraUserControl
         var precision = _quantityPrecisionCombo.SelectedIndex >= 0 ? _quantityPrecisionCombo.SelectedIndex : 2;
         CompanyDisplaySettingsStore.Save(new CompanyDisplaySettings
         {
-            DateFormat = dateFormat,
+            DateFormat = BusinessDateTimeService.ExtractDateFormatPattern(dateFormat),
             TimeFormat = timeFormat,
             QuantityPrecision = precision
         });
         QuantityDisplay.Configure(precision);
 
-        await DateTimeDisplayLoader.ConfigureAsync(_mediator);
+        await DateTimeDisplayLoader.ConfigureAsync(_mediator, _scope.ServiceProvider);
 
         _statusLabel.Text = "Saved.";
+        if (FindForm() is Clovent.Desktop.Forms.Shell.MainForm shell)
+            await shell.RefreshBusinessClockAsync();
     }
 
     private async void Selector_SelectionChanged(object? sender, EventArgs e) => await LoadForSelectedOrganizationAsync();

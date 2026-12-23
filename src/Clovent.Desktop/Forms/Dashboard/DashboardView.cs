@@ -227,10 +227,10 @@ public sealed partial class DashboardView : BaseForm
 
             PopulateList(lstRecentActivity, [.. recentAttempts
                 .OrderByDescending(a => a.OccurredAtUtc)
-                .Select(a => $"{a.OccurredAtUtc:g}  -  {a.Outcome}")], "No recent activity.");
+                .Select(a => $"{DateTimeDisplay.Format(a.OccurredAtUtc)}  -  {a.Outcome}")], "No recent activity.");
 
             PopulateList(lstNotifications, [.. _notificationService.Notifications
-                .Select(n => $"{n.TimestampUtc:g}  -  {n.Title}: {n.Message}")], "No notifications yet.");
+                .Select(n => $"{DateTimeDisplay.Format(n.TimestampUtc)}  -  {n.Title}: {n.Message}")], "No notifications yet.");
         }
         finally
         {
@@ -328,7 +328,7 @@ public sealed partial class DashboardView : BaseForm
     }
 
     internal static string FormatStockMovement(InventoryTransactionDto movement) =>
-        $"{movement.OccurredAtUtc:g}  -  {movement.TransactionType} {QuantityDisplay.Format(movement.Quantity)}";
+        $"{DateTimeDisplay.Format(movement.OccurredAtUtc)}  -  {movement.TransactionType} {QuantityDisplay.Format(movement.Quantity)}";
 
     /// <summary>
     /// Loads the restaurant widgets: Open Tables, Running Orders, Kitchen Queue,
@@ -337,24 +337,7 @@ public sealed partial class DashboardView : BaseForm
     /// </summary>
     private async Task LoadRestaurantContextAsync()
     {
-        // Determine business date from organization default timezone
-        var businessToday = DateOnly.FromDateTime(DateTime.UtcNow);
-        try
-        {
-            var organizations = await _mediator.Send(new ListOrganizationsQuery());
-            var org = organizations.FirstOrDefault();
-            if (org is not null)
-            {
-                var settings = await _mediator.Send(new GetBusinessSettingsByOrganizationQuery(org.OrganizationId));
-                var tz = await _mediator.Send(new GetTimeZoneEntryByIdQuery(settings.DefaultTimeZoneId));
-                var offset = TimeSpan.FromMinutes(tz.UtcOffsetMinutes);
-                businessToday = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(offset).DateTime);
-            }
-        }
-        catch
-        {
-            businessToday = DateOnly.FromDateTime(DateTime.UtcNow);
-        }
+        var businessToday = DateTimeDisplay.GetCurrentBusinessDate();
 
         var tables = await _mediator.Send(new ListAllTablesQuery());
         lblOpenTablesValue.Text = RestaurantDashboardCalculations.CountOccupiedTables(tables).ToString();
@@ -396,7 +379,7 @@ public sealed partial class DashboardView : BaseForm
         // Customer Receivables & Advances metrics
         try
         {
-            var asOfDate = businessToday.ToDateTime(TimeOnly.MinValue);
+            var asOfDate = DateTimeOffset.UtcNow;
             var receivablesReport = await _mediator.Send(new GetCustomerReceivablesReportQuery(asOfDate));
             lblTotalReceivablesValue.Text = receivablesReport.TotalReceivables.ToString("N" + CurrencyDisplay.DecimalPlaces);
             lblCustomersWithBalanceValue.Text = receivablesReport.ActiveAccountsWithBalanceCount.ToString();

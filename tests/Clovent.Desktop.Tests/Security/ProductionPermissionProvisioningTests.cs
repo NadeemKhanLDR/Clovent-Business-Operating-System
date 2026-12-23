@@ -158,6 +158,36 @@ public sealed class ProductionPermissionProvisioningTests : IDisposable
     }
 
     [Fact]
+    public async Task OwnerPreset_CreatedOnceWithoutUsers_AndPreservesLocalChanges()
+    {
+        using var db = new IdentityDbContext(_identityOptions);
+        var roles = new RoleRepository(db);
+        var permissions = new PermissionRepository(db);
+        var task = new ProductionPermissionCatalogSynchronizationStartupTask(roles, permissions, db);
+        await task.ExecuteAsync();
+        db.ChangeTracker.Clear();
+        var owner = await roles.GetByNameAsync(RoleName.Create("Owner"));
+        Assert.NotNull(owner);
+        var catalog = await db.Permissions.ToListAsync();
+        var grants = catalog.Where(p => owner.PermissionIds.Contains(p.Id)).Select(p => p.Code.Value).ToHashSet();
+        Assert.True(grants.SetEquals(SystemPermissionCatalog.OwnerCodes));
+        Assert.Contains("feature.pos.refund", grants);
+        Assert.Contains("feature.shifts.overridevariance", grants);
+        Assert.DoesNotContain("menu.users", grants);
+        Assert.DoesNotContain("menu.roles", grants);
+        Assert.DoesNotContain("feature.endofday.close", grants);
+        var refund = catalog.Single(p => p.Code.Value == "feature.pos.refund");
+        owner.RemovePermission(refund.Id);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await task.ExecuteAsync();
+        db.ChangeTracker.Clear();
+        var preserved = Assert.Single(await db.Roles.ToListAsync(), r => r.Name.Value == "Owner");
+        Assert.DoesNotContain(refund.Id, preserved.PermissionIds);
+        Assert.Empty(await db.Users.ToListAsync());
+    }
+
+    [Fact]
     public async Task ProductionUpgradeSyncTask_BackfillsMissingPermissions_WithoutSeederOrElevatingCashier()
     {
         // Simulate an older production database before CBOS 1.3.0 upgrade:

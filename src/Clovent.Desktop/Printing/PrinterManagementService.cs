@@ -368,7 +368,7 @@ public sealed class PrinterManagementService
 
             if (isReprint)
             {
-                var formatted = ReceiptSnapshotFormatter.Format(data, renderOptions);
+                var formatted = ReceiptSnapshotFormatter.Format(data, renderOptions, instant => Clovent.Desktop.Forms.Base.DateTimeDisplay.Format(instant));
                 payloadText = formatted.FormattedText;
             }
             else
@@ -379,7 +379,7 @@ public sealed class PrinterManagementService
                 if (profile.PrintCustomerCopy)
                 {
                     var custOptions = renderOptions with { CopyType = ReceiptCopyType.CustomerCopy };
-                    var custFormatted = ReceiptSnapshotFormatter.Format(data, custOptions);
+                    var custFormatted = ReceiptSnapshotFormatter.Format(data, custOptions, instant => Clovent.Desktop.Forms.Base.DateTimeDisplay.Format(instant));
                     var count = Math.Clamp(profile.CustomerCopies, 1, 10);
                     for (int i = 0; i < count; i++)
                     {
@@ -414,7 +414,7 @@ public sealed class PrinterManagementService
                         CopyType = ReceiptCopyType.MerchantCopy,
                         IncludeSignatureLine = profile.MerchantIncludeSignature
                     };
-                    var merchFormatted = ReceiptSnapshotFormatter.Format(data, merchOptions);
+                    var merchFormatted = ReceiptSnapshotFormatter.Format(data, merchOptions, instant => Clovent.Desktop.Forms.Base.DateTimeDisplay.Format(instant));
                     var count = Math.Clamp(profile.MerchantCopies, 1, 10);
                     for (int i = 0; i < count; i++)
                     {
@@ -430,7 +430,7 @@ public sealed class PrinterManagementService
                 // Fallback: If both customer and merchant copies are disabled, produce standard receipt
                 if (sb.Length == 0)
                 {
-                    var stdFormatted = ReceiptSnapshotFormatter.Format(data, renderOptions);
+                    var stdFormatted = ReceiptSnapshotFormatter.Format(data, renderOptions, instant => Clovent.Desktop.Forms.Base.DateTimeDisplay.Format(instant));
                     sb.Append(stdFormatted.FormattedText);
                 }
 
@@ -828,7 +828,7 @@ public sealed class PrinterManagementService
             ? operatorName
             : (_currentSession?.DisplayName ?? "Administrator");
 
-        var testSlipText = ReceiptSnapshotFormatter.FormatTestPrintSlip(profile, effectiveOperator);
+        var testSlipText = ReceiptSnapshotFormatter.FormatTestPrintSlip(profile, effectiveOperator, instant => Clovent.Desktop.Forms.Base.DateTimeDisplay.Format(instant));
 
         var job = PrinterJob.Create(
             "TestPrint",

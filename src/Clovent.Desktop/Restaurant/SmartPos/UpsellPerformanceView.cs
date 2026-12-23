@@ -201,7 +201,7 @@ public sealed class UpsellPerformanceView : XtraUserControl
             Margin = new Padding(0, 6, 6, 0)
         };
 
-        var dateFormat = BusinessDateTimeService.ExtractDateFormatPattern(DateTimeDisplay.FormatString);
+        var dateFormat = BusinessDateFormatter.EditorPattern;
 
         _fromEdit = new DateEdit
         {
@@ -239,7 +239,7 @@ public sealed class UpsellPerformanceView : XtraUserControl
         _toEdit.Properties.Appearance.Options.UseFont = true;
 
         // Initialize default to "Last 30 Days"
-        var defaultRange = ReportPeriodCalculator.CalculateRange(ReportPeriod.Last30Days, DateOnly.FromDateTime(DateTime.Today));
+        var defaultRange = ReportPeriodCalculator.CalculateRange(ReportPeriod.Last30Days, BusinessDateTimeService.Instance.Today);
         _fromEdit.EditValue = defaultRange.From.ToDateTime(TimeOnly.MinValue);
         _toEdit.EditValue = defaultRange.To.ToDateTime(TimeOnly.MinValue);
         _periodCombo.SelectedItem = "Last 30 Days";
@@ -368,7 +368,7 @@ public sealed class UpsellPerformanceView : XtraUserControl
         _isUpdatingPeriod = true;
         try
         {
-            var range = ReportPeriodCalculator.CalculateRange(period, DateOnly.FromDateTime(DateTime.Today));
+            var range = ReportPeriodCalculator.CalculateRange(period, BusinessDateTimeService.Instance.Today);
             _fromEdit.EditValue = range.From.ToDateTime(TimeOnly.MinValue);
             _toEdit.EditValue = range.To.ToDateTime(TimeOnly.MinValue);
         }

@@ -203,12 +203,30 @@ public sealed class OrderLine : AggregateRoot<OrderLineId>
     /// originally charged, not just the last override.
     /// </summary>
     /// <exception cref="RestaurantDomainException"><paramref name="newUnitPrice"/> is negative.</exception>
-    public void OverridePrice(decimal newUnitPrice, string reason, string performedBy)
+    public void OverridePrice(decimal newUnitPrice, string reason, string performedBy) =>
+        OverridePriceAt(newUnitPrice, reason, performedBy, DateTimeOffset.UtcNow);
+
+    /// <summary>Recreates a journaled line with the captured sale price and any original override facts.</summary>
+    public static OrderLine FromEmergencySale(OrderId orderId, Continuity.EmergencyTransactionLine snapshot,
+        string taxClassification, string taxAuthority, string taxCode)
+    {
+        var line = Create(orderId, new ProductVariantId(snapshot.ProductVariantId), snapshot.Quantity,
+            snapshot.PriceOverride?.OriginalUnitPrice ?? snapshot.UnitPrice, snapshot.TaxRatePercentage,
+            snapshot.TaxIsInclusive, snapshot.Notes, taxClassification, taxAuthority, taxCode);
+        if (snapshot.PriceOverride is { } audit)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(audit.PerformedBy);
+            ArgumentException.ThrowIfNullOrWhiteSpace(audit.Reason);
+            line.OverridePriceAt(snapshot.UnitPrice, audit.Reason, audit.PerformedBy, audit.AtUtc.ToUniversalTime());
+        }
+        return line;
+    }
+
+    private void OverridePriceAt(decimal newUnitPrice, string reason, string performedBy, DateTimeOffset now)
     {
         if (newUnitPrice < 0)
             throw RestaurantDomainException.InvalidPriceOverrideAmount(Id);
 
-        var now = DateTimeOffset.UtcNow;
         UnitPrice = newUnitPrice;
         IsPriceOverridden = true;
         PriceOverrideReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();

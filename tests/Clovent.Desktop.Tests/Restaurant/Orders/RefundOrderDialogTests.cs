@@ -239,6 +239,46 @@ public class RefundOrderDialogTests
     }
 
     [Fact]
+    public async Task VoidedLinesAreExcludedFromSelectionAndFullRefund()
+    {
+        var orderId = Guid.NewGuid();
+        var mediator = CreateSeededMediator(orderId, out var soldId, out _);
+        mediator.OrderLines[1] = mediator.OrderLines[1] with { IsVoided = true };
+        using var dialog = new RefundOrderDialog(mediator, NullLogger.Instance, orderId,
+            "ORD-VOID", Guid.NewGuid(), "Cashier B");
+
+        await dialog.ReloadOrderLinesAsync();
+        dialog.SelectFullRemainingQuantities();
+        var sold = Assert.Single(dialog.LineRows);
+        Assert.Equal(soldId, sold.OrderLineId);
+        Assert.Equal(3m, sold.RefundQuantity);
+
+        mediator.OrderLines[0] = mediator.OrderLines[0] with { IsVoided = true };
+        await dialog.ReloadOrderLinesAsync();
+        dialog.SelectFullRemainingQuantities();
+        Assert.Empty(dialog.LineRows);
+        Assert.Empty(mediator.SentRefundCommands);
+    }
+
+    [Fact]
+    public async Task MissingAuthorizationService_BlocksRefundEvenWithApproverText()
+    {
+        var orderId = Guid.NewGuid();
+        var mediator = CreateSeededMediator(orderId, out _, out _);
+        using var dialog = new RefundOrderDialog(mediator, NullLogger.Instance, orderId,
+            "ORD-MISSING", Guid.NewGuid(), "Cashier");
+        await dialog.ReloadOrderLinesAsync();
+        dialog.SelectFullRemainingQuantities();
+        dialog.ReasonEdit.Text = "Return";
+        Assert.True(dialog.ApproverEdit.Properties.ReadOnly);
+        dialog.ApproverEdit.Text = "Previous approval";
+        await dialog.ExecuteSubmitRefundAsync();
+        Assert.Empty(dialog.ApproverEdit.Text);
+        Assert.Empty(mediator.SentRefundCommands);
+        Assert.Null(dialog.ResultRefund);
+    }
+
+    [Fact]
     public async Task RefundOrderDialog_DeniedManagerApproval_AbortsSubmissionAndSendsNoCommand()
     {
         var orderId = Guid.NewGuid();

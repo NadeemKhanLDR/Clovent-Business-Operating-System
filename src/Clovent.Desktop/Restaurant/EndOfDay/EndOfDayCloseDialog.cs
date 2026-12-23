@@ -64,7 +64,7 @@ public sealed class EndOfDayCloseDialog : XtraForm
         _currentSession = null!;
         _branchId = Guid.Empty;
         _branchName = "Branch";
-        _businessDate = DateOnly.FromDateTime(DateTime.Today);
+        _businessDate = BusinessDateTimeService.Instance.Today;
         BuildUi();
     }
 
@@ -427,7 +427,7 @@ public sealed class EndOfDayCloseDialog : XtraForm
 
             XtraMessageBox.Show(
                 this,
-                $"Business Day {_businessDate:yyyy-MM-dd} successfully closed.",
+                $"Business Day {BusinessDateFormatter.Format(_businessDate)} successfully closed.",
                 "Day Close Completed",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);

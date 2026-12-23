@@ -15,7 +15,7 @@ partial class CustomerReceivablesReportView
     private readonly LabelControl _titleLabel = new() { Text = "Customer Receivables / A/R Aging" };
     private readonly LabelControl _subtitleLabel = new() { Text = "Customer outstanding balances, credit limits, advance balances, and aging distribution" };
 
-    private readonly DateEdit _asOfDateEdit = new() { EditValue = DateTime.Today };
+    private readonly DateEdit _asOfDateEdit = new() { EditValue = BusinessDateTimeService.Instance.Today.ToDateTime(TimeOnly.MinValue) };
     private readonly ComboBoxEdit _filterCombo = new();
     private readonly TextEdit _searchEdit = new();
 
@@ -103,12 +103,12 @@ partial class CustomerReceivablesReportView
         _asOfDateEdit.Properties.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         _asOfDateEdit.Properties.Appearance.Options.UseTextOptions = true;
         _asOfDateEdit.Properties.AutoHeight = false;
-        _asOfDateEdit.Properties.DisplayFormat.FormatString = "dd-MMM-yyyy";
+        _asOfDateEdit.Properties.DisplayFormat.FormatString = BusinessDateFormatter.EditorPattern;
         _asOfDateEdit.Properties.DisplayFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
-        _asOfDateEdit.Properties.EditFormat.FormatString = "dd-MMM-yyyy";
+        _asOfDateEdit.Properties.EditFormat.FormatString = BusinessDateFormatter.EditorPattern;
         _asOfDateEdit.Properties.EditFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
         _asOfDateEdit.Properties.MaskSettings.Set("MaskManagerType", typeof(DevExpress.Data.Mask.DateTimeMaskManager));
-        _asOfDateEdit.Properties.MaskSettings.Set("mask", "dd-MMM-yyyy");
+        _asOfDateEdit.Properties.MaskSettings.Set("mask", BusinessDateFormatter.EditorPattern);
 
         _filterCombo.Width = 190;
         _filterCombo.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;

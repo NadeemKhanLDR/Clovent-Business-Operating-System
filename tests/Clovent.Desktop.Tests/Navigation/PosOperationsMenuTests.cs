@@ -19,7 +19,7 @@ public class PosOperationsMenuTests
         public int OpenPosCallCount { get; private set; }
         public int OpenBackOfficeCallCount { get; private set; }
         public int ExitCallCount { get; private set; }
-        public Form? CurrentForm => null;
+        public Form? CurrentForm { get; init; }
         public IWorkspaceHost? CurrentWorkspaceHost => null;
         public bool IsTransitioning => false;
         public ApplicationContext ApplicationContext { get; } = new CbosApplicationContext();
@@ -47,6 +47,25 @@ public class PosOperationsMenuTests
         {
             ExitCallCount++;
         }
+    }
+
+    [Fact]
+    public void ClosingOperationalPosLetsTheApplicationContextExitOnce()
+    {
+        using var form = new RestaurantPosForm();
+        var navigator = new FakeModeNavigator { CurrentForm = form };
+        using var context = (CbosApplicationContext)navigator.ApplicationContext;
+        typeof(RestaurantPosForm).GetField("_applicationModeNavigator",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(form, navigator);
+        var exitCount = 0;
+        context.ThreadExit += (_, _) => exitCount++;
+        context.SetActiveForm(form);
+        form.Show();
+        form.Close();
+
+        Assert.True(form.IsDisposed);
+        Assert.Equal(1, exitCount);
+        Assert.Equal(0, navigator.ExitCallCount);
     }
 
     [Fact]

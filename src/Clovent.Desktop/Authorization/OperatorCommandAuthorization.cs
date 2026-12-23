@@ -37,7 +37,7 @@ internal static class OperatorGrants
         "CreateBusinessSettingsCommand" or "UpdateBusinessSettingsCommand" => "businesssettings.edit",
         "OverrideOrderLinePriceCommand" => "pos.priceoverride",
         "ApplyDiscountToOrderCommand" or "RemoveDiscountFromOrderCommand" => "pos.discount",
-        "VoidOrderLineCommand" or "UnvoidOrderLineCommand" or "VoidOrderCommand" or "VoidPaymentCommand" => "pos.void",
+        "RemoveOrderLineCommand" or "VoidOrderLineCommand" or "UnvoidOrderLineCommand" or "VoidOrderCommand" or "VoidPaymentCommand" => "pos.void",
         "ReopenOrderCommand" => "pos.reopen",
         "CompleteOrderCommand" or "AdvanceDeliveryCommand" => "pos.complete",
         _ => null

@@ -10,10 +10,13 @@ namespace Clovent.Platform.Printing;
 /// </summary>
 public static class ReceiptSnapshotFormatter
 {
+    private static string Display(DateTimeOffset instant, Func<DateTimeOffset, string>? formatter) =>
+        formatter?.Invoke(instant) ?? $"{instant.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC";
+
     /// <summary>
     /// Formats <paramref name="data"/> according to the given <paramref name="options"/>.
     /// </summary>
-    public static ReceiptFormattingResult Format(PrintableReceiptData data, ReceiptRenderOptions options)
+    public static ReceiptFormattingResult Format(PrintableReceiptData data, ReceiptRenderOptions options, Func<DateTimeOffset, string>? displayTime = null)
     {
         ArgumentNullException.ThrowIfNull(data);
         ArgumentNullException.ThrowIfNull(options);
@@ -60,7 +63,7 @@ public static class ReceiptSnapshotFormatter
             {
                 AppendLineAndScan(Center($"Reason: {options.ReprintReason}"));
             }
-            AppendLineAndScan(Center($"Reprinted: {DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm:ss} UTC"));
+            AppendLineAndScan(Center($"Reprinted: {Display(DateTimeOffset.UtcNow, displayTime)}"));
             AppendLineAndScan(doubleDivider);
         }
         else if (options.CopyType == ReceiptCopyType.MerchantCopy)
@@ -106,7 +109,7 @@ public static class ReceiptSnapshotFormatter
             AppendLineAndScan(TwoColumn("Daily Sale #:", data.DailySalesNumber.Value.ToString()));
         }
         AppendLineAndScan(TwoColumn("Type:", data.OrderType));
-        AppendLineAndScan(TwoColumn("Date:", data.CompletedAtUtc.ToString("yyyy-MM-dd HH:mm:ss")));
+        AppendLineAndScan(TwoColumn("Date:", Display(data.CompletedAtUtc, displayTime)));
 
         if (!string.IsNullOrWhiteSpace(data.TerminalName))
         {
@@ -166,9 +169,13 @@ public static class ReceiptSnapshotFormatter
             AppendLineAndScan(TwoColumn("Tax:", data.TaxTotal.ToString("N2")));
         }
 
-        if (data.ServiceChargeTotal != 0m)
+        // Frozen service totals include the delivery component.
+        if (data.DeliveryFee != 0m)
+            AppendLineAndScan(TwoColumn("Delivery Fee:", data.DeliveryFee.ToString("N2")));
+        var serviceOnly = data.ServiceChargeTotal - data.DeliveryFee;
+        if (serviceOnly != 0m)
         {
-            AppendLineAndScan(TwoColumn("Service Charge:", data.ServiceChargeTotal.ToString("N2")));
+            AppendLineAndScan(TwoColumn("Service Charge:", serviceOnly.ToString("N2")));
         }
 
         AppendLineAndScan(doubleDivider);
@@ -215,7 +222,7 @@ public static class ReceiptSnapshotFormatter
     /// <summary>
     /// Generates a standardized, diagnostic test slip for verifying printer connection and layout.
     /// </summary>
-    public static string FormatTestPrintSlip(PrinterProfile profile, string operatorName)
+    public static string FormatTestPrintSlip(PrinterProfile profile, string operatorName, Func<DateTimeOffset, string>? displayTime = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
 
@@ -256,7 +263,7 @@ public static class ReceiptSnapshotFormatter
         sb.AppendLine(TwoColumn("Merchant Copy:", profile.PrintMerchantCopy ? $"{profile.MerchantCopies} Copy ({profile.MerchantCopyTrigger})" : "Disabled"));
         sb.AppendLine(TwoColumn("Signature Line:", profile.MerchantIncludeSignature ? "Enabled" : "Disabled"));
         sb.AppendLine(TwoColumn("Requested By:", operatorName));
-        sb.AppendLine(TwoColumn("Test Time:", DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss") + " UTC"));
+        sb.AppendLine(TwoColumn("Test Time:", Display(DateTimeOffset.UtcNow, displayTime)));
         sb.AppendLine(subDivider);
         sb.AppendLine(Center("CHARACTER RULER"));
 

@@ -563,9 +563,9 @@ partial class RecallOrderDialog
         edit.Height = 32;
         edit.Properties.AutoHeight = false;
         edit.Margin = new Padding(0, 3, 0, 3);
-        edit.Properties.DisplayFormat.FormatString = "dd-MMM-yyyy";
+        edit.Properties.DisplayFormat.FormatString = Clovent.Desktop.Forms.Base.BusinessDateFormatter.EditorPattern;
         edit.Properties.DisplayFormat.FormatType = FormatType.Custom;
-        edit.Properties.EditFormat.FormatString = "dd-MMM-yyyy";
+        edit.Properties.EditFormat.FormatString = Clovent.Desktop.Forms.Base.BusinessDateFormatter.EditorPattern;
         edit.Properties.EditFormat.FormatType = FormatType.Custom;
         edit.Properties.Appearance.Font = new Font("Segoe UI", 9.5F);
         edit.Properties.Appearance.Options.UseFont = true;

@@ -33,14 +33,14 @@ public sealed partial class FiscalYearEditForm : MasterDataEditFormBase
             return;
 
         _nameEdit.Text = name ?? string.Empty;
-        ConfigureDate(_startDateEdit, startDate ?? DateOnly.FromDateTime(DateTime.Today), isNew);
-        ConfigureDate(_endDateEdit, endDate ?? DateOnly.FromDateTime(DateTime.Today).AddYears(1), isNew);
+        ConfigureDate(_startDateEdit, startDate ?? BusinessDateTimeService.Instance.Today, isNew);
+        ConfigureDate(_endDateEdit, endDate ?? BusinessDateTimeService.Instance.Today.AddYears(1), isNew);
         DialogOkButton.Text = "Save";
     }
 
     private static void ConfigureDate(DateEdit editor, DateOnly date, bool isNew)
     {
-        editor.Properties.Mask.EditMask = BusinessDateFormatter.Pattern;
+        editor.Properties.Mask.EditMask = BusinessDateFormatter.EditorPattern;
         editor.Properties.Mask.UseMaskAsDisplayFormat = true;
         editor.Properties.ReadOnly = !isNew;
         editor.Properties.Buttons[0].Visible = isNew;

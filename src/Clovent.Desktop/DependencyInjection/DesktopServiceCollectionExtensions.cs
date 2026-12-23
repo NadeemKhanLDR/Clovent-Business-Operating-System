@@ -137,6 +137,7 @@ public static class DesktopServiceCollectionExtensions
         services.AddScoped<IStartupTask, WorldTimeZoneSeedStartupTask>();
         services.AddScoped<IStartupTask, WorldLanguageSeedStartupTask>();
 
+        services.TryAddScoped<Clovent.Restaurant.Application.OrderLines.Commands.ILineChangeOperator, Clovent.Desktop.Authorization.LineChangeOperator>();
         services.TryAddSingleton<ICurrentSession, CurrentSession>();
         services.TryAddScoped<Clovent.Restaurant.Application.Shifts.Services.IDrawerAccess, Clovent.Desktop.Restaurant.Shifts.DrawerAccess>();
         services.TryAddScoped<Clovent.Restaurant.Application.PaymentMethods.IPaymentMethodManagementAccess,

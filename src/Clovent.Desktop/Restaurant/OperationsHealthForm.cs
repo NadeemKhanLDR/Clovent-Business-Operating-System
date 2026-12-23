@@ -212,7 +212,7 @@ public sealed class OperationsHealthForm : XtraForm
         ConfigureButton(_processOutboxButton, "Process Outbox", (_, _) => TriggerOutbox());
         ConfigureButton(_testDbButton, "Test DB", async (_, _) => await RunTestDbAsync());
         ConfigureButton(_replayJournalButton, "Replay Journal", async (_, _) => await RunReplayAsync());
-        ConfigureButton(_toggleModeButton, "Toggle Mode", (_, _) => ToggleContinuityMode());
+        ConfigureButton(_toggleModeButton, "Toggle Mode", async (_, _) => await ToggleContinuityModeAsync());
         ConfigureButton(_exportDiagButton, "Export Diag", (_, _) => ExportDiagnostics());
         ConfigureButton(_closeButton, "Close", (_, _) => Close());
 
@@ -315,6 +315,20 @@ public sealed class OperationsHealthForm : XtraForm
 
     private async void LoadHealthMetrics()
     {
+        try { await RefreshHealthAsync(); }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("Health refresh failed: {0}", ex.GetType().Name);
+            if (IsDisposed || Disposing) return;
+            _gridData.Clear();
+            _gridControl.RefreshDataSource();
+            _outboxStatusLabel.Text = "Health data unavailable. Refresh after reconnecting.";
+        }
+    }
+
+    private async Task RefreshHealthAsync()
+    {
+        bool reachable = false;
         // 1. DB & Continuity Status
         var isContinuity = _continuityCoordinator?.IsContinuityModeActive ?? false;
         _modeStatusLabel.Text = isContinuity
@@ -325,11 +339,22 @@ public sealed class OperationsHealthForm : XtraForm
         if (_continuityCoordinator != null)
         {
             var isDbUp = await _continuityCoordinator.CheckDatabaseHealthAsync();
+            if (IsDisposed || Disposing) return;
+            reachable = isDbUp;
+            if (!isDbUp && !isContinuity)
+            {
+                _modeStatusLabel.Text = "Disconnected. Check cache before entering continuity mode.";
+                _modeStatusLabel.ForeColor = Color.Firebrick;
+            }
+            _replayJournalButton.Enabled = isDbUp;
+            _syncCacheButton.Enabled = isDbUp;
+            _retrySelectedButton.Enabled = _retryAllButton.Enabled = _processOutboxButton.Enabled = isDbUp;
             _dbStatusLabel.Text = isDbUp ? "Database: CONNECTED & HEALTHY" : "Database: OFFLINE / UNREACHABLE";
             _dbStatusLabel.ForeColor = isDbUp ? Color.FromArgb(22, 163, 74) : Color.FromArgb(220, 38, 38);
 
             // 2. Offline Journal Stats
             var journalStats = await _continuityCoordinator.GetJournalStatisticsAsync();
+            if (IsDisposed || Disposing) return;
             _journalStatusLabel.Text = $"Total Logged: {journalStats.TotalRecorded}  |  Pending Replay: {journalStats.PendingReplayCount}\nReplayed: {journalStats.ReplayedCount}  |  Conflicts/Failed: {journalStats.FailedOrConflictCount}";
 
             // 3. Operational Cache Stats
@@ -368,7 +393,13 @@ public sealed class OperationsHealthForm : XtraForm
         }
 
         // 3. Outbox Stats & Grid
-        if (_outboxRepository != null)
+        if (!reachable && _continuityCoordinator != null)
+        {
+            _gridData.Clear();
+            _gridControl.RefreshDataSource();
+            _outboxStatusLabel.Text = "Database unreachable. Queue status unavailable.";
+        }
+        else if (_outboxRepository != null)
         {
             var stats = await _outboxRepository.GetStatisticsAsync();
             _outboxStatusLabel.Text = $"Pending: {stats.PendingCount}  |  Processing: {stats.ProcessingCount}\nRetry Scheduled: {stats.RetryScheduledCount}  |  DeadLetter: {stats.DeadLetterCount}  |  Completed: {stats.CompletedCount}";
@@ -535,7 +566,7 @@ public sealed class OperationsHealthForm : XtraForm
         }
         else
         {
-            XtraMessageBox.Show(this, "Database connection failed or timed out. System is safe to operate in Continuity Mode.", "Database Test", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            XtraMessageBox.Show(this, "Database connection failed or timed out. Validate the local cache before offline sales.", "Database Test", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         LoadHealthMetrics();
     }
@@ -544,7 +575,31 @@ public sealed class OperationsHealthForm : XtraForm
     {
         if (_continuityCoordinator == null) return;
 
-        var result = await _continuityCoordinator.TriggerReplayAsync();
+        _replayJournalButton.Enabled = false;
+        try
+        {
+            if (!await _continuityCoordinator.CheckDatabaseHealthAsync())
+            {
+                XtraMessageBox.Show(this, "Reconnect to the database and refresh before replaying sales.");
+                return;
+            }
+            await ReplayAndReportAsync(_continuityCoordinator);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("Journal replay interrupted: {0}", ex.GetType().Name);
+            if (!IsDisposed) XtraMessageBox.Show(this, "Replay interrupted. Verify the journal and connection before retrying.");
+        }
+        finally
+        {
+            if (!IsDisposed) LoadHealthMetrics();
+        }
+    }
+
+    private async Task ReplayAndReportAsync(IContinuityCoordinator coordinator)
+    {
+        var result = await coordinator.TriggerReplayAsync();
+        if (IsDisposed || Disposing) return;
         var msg = $"Replay Complete:\nProcessed: {result.TotalProcessed}\nSuccessful: {result.SuccessCount}\nDuplicates Ignored: {result.DuplicateIgnoredCount}\nFailed: {result.FailedCount}";
         if (result.Errors.Count > 0)
         {
@@ -552,7 +607,6 @@ public sealed class OperationsHealthForm : XtraForm
         }
 
         XtraMessageBox.Show(this, msg, "Journal Replay", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        LoadHealthMetrics();
     }
 
     private void TriggerOutbox()
@@ -562,17 +616,41 @@ public sealed class OperationsHealthForm : XtraForm
         LoadHealthMetrics();
     }
 
-    private void ToggleContinuityMode()
+    private async Task ToggleContinuityModeAsync()
     {
         if (_continuityCoordinator == null) return;
-
-        if (_continuityCoordinator.IsContinuityModeActive)
+        _toggleModeButton.Enabled = false;
+        try
         {
-            _continuityCoordinator.ExitContinuityMode();
+            if (_continuityCoordinator.IsContinuityModeActive)
+            {
+                var journal = await _continuityCoordinator.GetJournalStatisticsAsync();
+                if (journal.PendingReplayCount > 0 || !await _continuityCoordinator.CheckDatabaseHealthAsync())
+                {
+                    XtraMessageBox.Show(this, "Reconnect and replay pending transactions before leaving continuity mode.");
+                    return;
+                }
+                _continuityCoordinator.ExitContinuityMode();
+            }
+            else
+            {
+                var validation = await _continuityCoordinator.ValidateCacheAsync();
+                if (validation.Status is not (CacheValidationStatus.Valid or CacheValidationStatus.StaleWithinPolicy))
+                {
+                    XtraMessageBox.Show(this, "Offline sales require a valid cache for this terminal.");
+                    return;
+                }
+                _continuityCoordinator.EnterContinuityMode("Manual operator activation from Operations Health Center");
+            }
         }
-        else
+        catch (Exception ex)
         {
-            _continuityCoordinator.EnterContinuityMode("Manual operator activation from Operations Health Center");
+            System.Diagnostics.Trace.TraceWarning("Continuity transition failed: {0}", ex.GetType().Name);
+            if (!IsDisposed) XtraMessageBox.Show(this, "Unable to verify continuity status. Refresh and try again.");
+        }
+        finally
+        {
+            if (!IsDisposed) _toggleModeButton.Enabled = true;
         }
         LoadHealthMetrics();
     }

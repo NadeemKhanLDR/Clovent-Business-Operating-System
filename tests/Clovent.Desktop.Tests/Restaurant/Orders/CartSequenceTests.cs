@@ -60,6 +60,8 @@ public class CartSequenceTests
         Task Call(string name, params object[] args) =>
             (Task)typeof(RestaurantPosForm).GetMethod(name, flags)!.Invoke(pos, args)!;
 
+        var confirmation = typeof(RestaurantPosForm).GetProperty("ConfirmRemoval", flags)!;
+        confirmation.SetValue(pos, (Func<string, bool>)(summary => summary.Contains("Quantity:") && summary.Contains("Amount:")));
         var now = DateTimeOffset.UtcNow;
         var domain = Order.Create(mode, WarehouseId.New(), mode == OrderType.DineIn ? TableId.New() : null);
         var order = OrderDto.FromDomain(domain);
@@ -216,6 +218,44 @@ public class CartSequenceTests
         Check(2);
         Assert.Equal(2m, cart.Single(l => l.ProductVariantId == variants[2].ProductVariantId).Quantity);
         Assert.Equal(variants[1].ProductVariantId, cart.Last().ProductVariantId);
+        // Post the deal line through the real bound grid. Its row already contains
+        // the edited value by the time CellValueChanged is dispatched.
+        Read<Dictionary<string, bool>>("_permissions")["priceoverride"] = true;
+        view.CellValueChanged += (DevExpress.XtraGrid.Views.Base.CellValueChangedEventHandler)
+            typeof(RestaurantPosForm).GetMethod("LineGridView_CellValueChanged", flags)!
+                .CreateDelegate(typeof(DevExpress.XtraGrid.Views.Base.CellValueChangedEventHandler), pos);
+        var initial = Read<OrderTotals>("_currentTotals").GrandTotal;
+        view.SetFocusedRowCellValue("UnitPrice", 125m);
+        var edited = cart.Single(l => l.ProductVariantId == variants[2].ProductVariantId);
+        Assert.Equal(125m, edited.UnitPrice);
+        Assert.Equal(250m, edited.LineTotal);
+        Assert.True(edited.IsPriceOverridden);
+        Assert.Equal(30m, edited.OriginalUnitPrice);
+        Assert.Equal(initial + 190m, Read<OrderTotals>("_currentTotals").GrandTotal);
+        Assert.Equal(initial + 190m, Read<decimal>("_balance"));
+        view.SetFocusedRowCellValue("Quantity", 3m);
+        Assert.Equal(375m, view.GetFocusedRowCellValue("LineTotal"));
+        Assert.Equal(initial + 315m, Read<decimal>("_balance"));
+        // Exercise an exclusive rate on the same line and check payment and tax snapshots.
+        var index = cart.FindIndex(l => l.Id == edited.Id);
+        cart[index] = cart[index] with { TaxRatePercentage = 16m, TaxIsInclusive = false };
+        Call("RefreshOrderAsync").GetAwaiter().GetResult();
+        view.FocusedRowHandle = view.LocateByValue("OrderLineId", edited.Id);
+        view.SetFocusedRowCellValue("UnitPrice", 100m);
+        var taxed = Read<OrderTotals>("_currentTotals");
+        Assert.Equal(48m, taxed.TaxTotal);
+        Assert.Equal(48m, taxed.LineTaxSnapshots!.Single(t => t.OrderLineId == edited.Id).TaxAmount);
+        Assert.Equal(initial + 240m + 48m, Read<decimal>("_balance"));
+
+#if DEBUG
+        Field("_canPerformRefund").SetValue(pos, true);
+        Field("_canOpenCustomerCollections").SetValue(pos, true);
+        Field("_qaDrafts").SetValue(pos, true);
+        pos.BuildOperationsMenu();
+        Assert.DoesNotContain(pos.OperationsMenu.Items.Cast<ToolStripItem>(),
+            item => item.Text is "Customer Collections" or "Refund / Return");
+        Assert.False(pos.ShiftMenuItem.Enabled);
+#endif
         logger.LogInformation("Cart QA completed for {Mode}", mode);
     }
 }

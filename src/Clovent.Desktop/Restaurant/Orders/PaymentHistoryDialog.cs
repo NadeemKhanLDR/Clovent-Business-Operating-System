@@ -99,7 +99,11 @@ public sealed partial class PaymentHistoryDialog : XtraForm
             methodNames.GetValueOrDefault(p.PaymentMethodId, "(unknown)"),
             p.Amount,
             p.IsVoided ? "Voided" : "Recorded",
-            p.CreatedAtUtc)).ToList();
+            Clovent.Desktop.Forms.Base.BusinessDateTimeService.Instance.ConvertUtcToBusinessTime(p.CreatedAtUtc).DateTime)).ToList();
+        var recorded = _paymentsGridView.Columns[nameof(PaymentRow.CreatedAtUtc)];
+        recorded.DisplayFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
+        recorded.DisplayFormat.FormatString = Clovent.Desktop.Forms.Base.BusinessDateTimeFormatter.Pattern;
+        recorded.BestFit();
     }
 
     private async Task VoidPaymentAsync()
@@ -129,7 +133,7 @@ public sealed partial class PaymentHistoryDialog : XtraForm
 
         using var preview = new ReceiptPreviewForm(receipt);
         preview.ShowDialog(this);
-        await LogActivityAsync("Print", order.OrderNumber);
+        await LogActivityAsync(preview.AuditAction, order.OrderNumber);
     }
 
     /// <summary>Records one Restaurant activity log entry - see <c>RestaurantPosView.LogActivityAsync</c>'s identical reasoning for why failures here are deliberately swallowed rather than surfaced.</summary>
@@ -144,5 +148,5 @@ public sealed partial class PaymentHistoryDialog : XtraForm
         }
     }
 
-    private sealed record PaymentRow(Guid PaymentId, string MethodName, decimal Amount, string Status, DateTimeOffset CreatedAtUtc);
+    private sealed record PaymentRow(Guid PaymentId, string MethodName, decimal Amount, string Status, DateTime CreatedAtUtc);
 }

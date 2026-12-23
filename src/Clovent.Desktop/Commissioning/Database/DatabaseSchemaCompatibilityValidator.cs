@@ -36,7 +36,9 @@ public sealed class DatabaseSchemaCompatibilityValidator(ILogger<DatabaseSchemaC
         {
             var testBuilder = new SqlConnectionStringBuilder(connectionString)
             {
-                ConnectTimeout = 10
+                ConnectTimeout = 10,
+                // Each manual startup retry must test a fresh connection after an outage.
+                Pooling = false
             };
 
             await using var conn = new SqlConnection(testBuilder.ConnectionString);
@@ -53,7 +55,8 @@ public sealed class DatabaseSchemaCompatibilityValidator(ILogger<DatabaseSchemaC
 
             string userFriendly = sqlEx.Number switch
             {
-                4060 => "The target database does not exist on the server. Please run initial database provisioning.",
+                4060 or 924 or 942 => "SQL Server could not open the configured database. Check database availability and access permissions.",
+                -2 => "The database connection timed out. Check server availability and retry.",
                 18456 => "Database authentication failed. Please check the configured username and password.",
                 53 or 258 => "Cannot establish a connection to the SQL Server. Please verify the server address and network connectivity.",
                 _ => "Unable to connect to the database. Please verify your connection settings."

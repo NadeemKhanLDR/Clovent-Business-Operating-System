@@ -19,7 +19,11 @@ public sealed record RemoveOrderLineCommand(Guid OrderId, Guid OrderLineId) : IR
 public sealed class RemoveOrderLineCommandHandler(
     IOrderRepository orderRepository,
     IOrderLineRepository orderLineRepository,
-    IKitchenTicketRepository? kitchenTicketRepository = null)
+    IKitchenTicketRepository kitchenTicketRepository,
+    Clovent.Restaurant.Payments.IPaymentRepository payments,
+    Clovent.Restaurant.ActivityLogs.IActivityLogEntryRepository audit,
+    Clovent.Restaurant.Discounts.IDiscountRepository discounts,
+    ILineChangeOperator? currentOperator = null)
     : IRequestHandler<RemoveOrderLineCommand, OrderLineDto>
 {
     /// <inheritdoc/>
@@ -32,28 +36,21 @@ public sealed class RemoveOrderLineCommandHandler(
         var line = await orderLineRepository.GetByIdAsync(lineId, cancellationToken)
             ?? throw new NotFoundException(nameof(OrderLine), request.OrderLineId);
 
+        var guard = new LineChangeGuard(payments, audit, discounts, orderLineRepository, currentOperator);
+        var employee = await guard.AuthorizeAsync(line, cancellationToken);
+        if (line.OrderId != order.Id || line.IsVoided)
+            throw new InvalidOperationException("Select an active item on this order.");
+        if ((await kitchenTicketRepository.GetByOrderIdAsync(order.Id, cancellationToken))
+                .Any(ticket => ticket.OrderLineIds.Contains(lineId)))
+            throw new InvalidOperationException("This item has a kitchen ticket. Use Void Line.");
+
+        if (order.Status != OrderStatus.Open)
+            throw RestaurantDomainException.OrderNotOpen(order.Id, order.Status);
+        if (!order.OrderLineIds.Contains(lineId))
+            throw new InvalidOperationException("This item is no longer on the order.");
+        await guard.RecordAsync(line, employee, "Remove Line", "Unsent item removed", cancellationToken);
         order.RemoveOrderLine(lineId);
-        if (!line.IsVoided)
-        {
-            line.Void();
-        }
-
-        if (kitchenTicketRepository is not null)
-        {
-            var tickets = await kitchenTicketRepository.GetByOrderIdAsync(order.Id, cancellationToken);
-            var activeLineIds = (await orderLineRepository.GetByOrderIdAsync(order.Id, cancellationToken))
-                .Where(l => !l.IsVoided && l.Id != line.Id)
-                .Select(l => l.Id)
-                .ToHashSet();
-
-            foreach (var ticket in tickets.Where(t =>
-                         t.Status is not (KitchenTicketStatus.Served or KitchenTicketStatus.Cancelled) &&
-                         t.OrderLineIds.Contains(line.Id) &&
-                         !t.OrderLineIds.Any(activeLineIds.Contains)))
-            {
-                ticket.Cancel();
-            }
-        }
+        line.Void();
 
         return OrderLineDto.FromDomain(line);
     }

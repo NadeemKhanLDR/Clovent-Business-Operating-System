@@ -538,6 +538,9 @@ public class HoldAndRecallTests
         Assert.Contains(activeOrders, o => o.OrderId == validOrder.Id.Value);
         Assert.Contains(activeOrders, o => o.OrderId == heldOrder.Id.Value);
         Assert.DoesNotContain(activeOrders, o => o.OrderId == emptyOrder.Id.Value);
+        Assert.DoesNotContain(openOrders, o => o.OrderId == emptyOrder.Id.Value);
+        var recoverable = await openHandler.Handle(new ListOpenOrdersQuery { IncludeEmptyDrafts = true }, CancellationToken.None);
+        Assert.Contains(recoverable, o => o.OrderId == emptyOrder.Id.Value);
     }
 
     // 20. Clear does not cancel, delete, or modify persisted order in database

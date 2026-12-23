@@ -12,6 +12,7 @@ using Clovent.Restaurant.Discounts;
 using Clovent.Restaurant.OrderLines;
 using Clovent.Restaurant.Orders;
 using Clovent.Restaurant.Payments;
+using Clovent.Restaurant.PaymentMethods;
 using Clovent.Restaurant.Sales;
 using Clovent.Restaurant.ServiceCharges;
 using Clovent.Restaurant.Tables;
@@ -47,7 +48,9 @@ public sealed class CompleteOrderCommandHandler(
     IMediator mediator,
     IOutboxRepository? outboxRepository = null,
     IOutboxProcessor? outboxProcessor = null,
-    IFinancialCompanyScope? companyScope = null) : IRequestHandler<CompleteOrderCommand, OrderDto>
+    IFinancialCompanyScope? companyScope = null,
+    IPaymentMethodRepository? paymentMethods = null,
+    Clovent.Restaurant.Application.Shifts.Services.IBusinessDateProvider? businessClock = null) : IRequestHandler<CompleteOrderCommand, OrderDto>
 {
     /// <inheritdoc/>
     public async Task<OrderDto> Handle(CompleteOrderCommand request, CancellationToken cancellationToken)
@@ -85,7 +88,7 @@ public sealed class CompleteOrderCommandHandler(
 
         if (!order.DailySalesNumber.HasValue)
         {
-            var today = DateOnly.FromDateTime(DateTimeOffset.UtcNow.UtcDateTime);
+            var today = (businessClock?.GetBusinessDateForUtc(DateTimeOffset.UtcNow) ?? DateOnly.FromDateTime(DateTimeOffset.UtcNow.UtcDateTime));
             var sequence = await dailySalesSequenceRepository.GetByWarehouseAndDateAsync(order.WarehouseId, today, cancellationToken);
             if (sequence is null)
             {
@@ -122,6 +125,8 @@ public sealed class CompleteOrderCommandHandler(
             lineSnapMap.TryGetValue(l.Id, out var snap);
             var portion=receiptVariants.GetValueOrDefault(l.ProductVariantId);
             var description=string.Join(" - ", new[]{portion?.ProductName,portion?.Name}.Where(x=>!string.IsNullOrWhiteSpace(x)));
+            if (description.Length == 0 && !string.IsNullOrWhiteSpace(portion?.Sku))
+                description = $"SKU {portion.Sku.Trim()}";
             return new ReceiptSnapshotItem(
                 l.ProductVariantId,
                 portion?.Sku ?? "",
@@ -139,9 +144,20 @@ public sealed class CompleteOrderCommandHandler(
                 snap?.TotalDiscountAmount ?? 0m);
         }).ToList();
 
-        var snapshotPayments = payments.Where(p => !p.IsVoided).Select(p => new ReceiptSnapshotPayment(
-            p.Amount,
-            "Payment")).ToList();
+        // Preserve the sale-time tender names even if a method is renamed later.
+        var methodNames = new Dictionary<PaymentMethodId, string>();
+        var snapshotPayments = new List<ReceiptSnapshotPayment>();
+        foreach (var payment in payments.Where(p => !p.IsVoided))
+        {
+            if (!methodNames.TryGetValue(payment.PaymentMethodId, out var name))
+            {
+                var method = paymentMethods is null ? null
+                    : await paymentMethods.GetByIdAsync(payment.PaymentMethodId, cancellationToken);
+                name = method?.Name.Value ?? "Payment";
+                methodNames.Add(payment.PaymentMethodId, name);
+            }
+            snapshotPayments.Add(new ReceiptSnapshotPayment(payment.Amount, name));
+        }
 
         var snapshot = new ReceiptSnapshot(
             order.Id.Value,

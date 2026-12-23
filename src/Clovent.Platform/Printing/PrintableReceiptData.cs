@@ -44,4 +44,5 @@ public sealed record PrintableReceiptData(
     string? OrganizationName = null,
     string? TaxRegistrationNumber = null,
     string? CustomerNotes = null,
-    IReadOnlyList<PrintableReceiptTax>? TaxBreakdown = null);
+    IReadOnlyList<PrintableReceiptTax>? TaxBreakdown = null,
+    decimal DeliveryFee = 0m);

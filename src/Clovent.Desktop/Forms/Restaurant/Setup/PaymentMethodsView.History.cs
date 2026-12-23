@@ -36,8 +36,8 @@ partial class PaymentMethodsView
             ? "Financial records are linked to this method. Deactivation preserves history and prevents new payments."
             : "Only transactions in your scope are shown. Voided payments contribute zero to the total." };
         var term = new TextBox { PlaceholderText = "Invoice or reference", Width = Px(210) };
-        var start = new DateTimePicker { Format = DateTimePickerFormat.Short, ShowCheckBox = true, Checked = false, Width = Px(182) };
-        var end = new DateTimePicker { Format = DateTimePickerFormat.Short, ShowCheckBox = true, Checked = false, Width = Px(182) };
+        var start = new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = BusinessDateFormatter.EditorPattern, Value = BusinessDateTimeService.Instance.Today.ToDateTime(TimeOnly.MinValue), ShowCheckBox = true, Checked = false, Width = Px(182) };
+        var end = new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = BusinessDateFormatter.EditorPattern, Value = BusinessDateTimeService.Instance.Today.ToDateTime(TimeOnly.MinValue), ShowCheckBox = true, Checked = false, Width = Px(182) };
         var type = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Px(145) };
         type.Font = body;
         type.Height = type.PreferredHeight;
@@ -120,7 +120,7 @@ partial class PaymentMethodsView
                 foreach (var row in result.Rows!)
                 {
                     var bill = Receipt(row);
-                    var i = table.Rows.Add(row.Reference,row.Posted.LocalDateTime.ToString("dd MMM yyyy HH:mm"),row.Customer??"—",row.Kind,
+                    var i = table.Rows.Add(row.Reference,DateTimeDisplay.Format(row.Posted),row.Customer??"—",row.Kind,
                         bill?.GrandTotal.ToString("N2")??"—",row.Amount.ToString("N2"),row.Status,row.Cashier??bill?.CashierName??"—",row.Branch??"—");
                     table.Rows[i].Tag = row;
                 }
@@ -146,7 +146,7 @@ partial class PaymentMethodsView
             using var detail = new Form { Text = "Invoice  " + bill.OrderNumber, ClientSize = new Size(620,460),
                 StartPosition = FormStartPosition.CenterParent, Font=form.Font, Padding = new Padding(14) };
             detail.Controls.Add(new TextBox { Dock=DockStyle.Fill, Multiline=true, ReadOnly=true, ScrollBars=ScrollBars.Vertical,
-                BackColor=Color.White, Lines = [$"Invoice {bill.OrderNumber}     {bill.CompletedAtUtc.LocalDateTime:g}",t.Customer??"", "",
+                BackColor=Color.White, Lines = [$"Invoice {bill.OrderNumber}     {DateTimeDisplay.Format(bill.CompletedAtUtc)}",t.Customer??"", "",
                 ..bill.Items.Select(x=>$"{x.Name}    {x.Quantity:G29} × {x.UnitPrice:N2}    {x.LineTotal:N2}"),
                 "",$"Tax {bill.TaxTotal:N2}    Discount {bill.DiscountTotal:N2}    Service {bill.ServiceChargeTotal:N2}",
                 $"Total Rs. {bill.GrandTotal:N2}", "", ..bill.Payments.Select(x=>$"{x.PaymentMethodName}    {x.Amount:N2}")] });

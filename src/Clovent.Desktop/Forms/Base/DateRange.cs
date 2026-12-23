@@ -1,4 +1,5 @@
 using System;
+using Clovent.Restaurant.Application.Shifts.Services;
 
 namespace Clovent.Desktop.Forms.Base;
 
@@ -23,6 +24,9 @@ public readonly record struct DateRange
         To = to;
     }
 
+    /// <summary>Uses the visible date only, ignoring the PC timezone and any time part.</summary>
+    public static DateRange Day(DateTime selected) => new(DateOnly.FromDateTime(selected), DateOnly.FromDateTime(selected));
+
     /// <summary>True when <see cref="From"/> does not exceed <see cref="To"/>.</summary>
     public bool IsValid => From <= To;
 
@@ -38,24 +42,14 @@ public readonly record struct DateRange
     /// <summary>
     /// Converts the calendar start date (00:00:00) in the specified or configured business timezone to UTC.
     /// </summary>
-    public DateTimeOffset GetStartUtc(TimeZoneInfo? timeZone = null)
-    {
-        var tz = timeZone ?? DateTimeDisplay.BusinessTimeZone;
-        var localDateTime = From.ToDateTime(TimeOnly.MinValue);
-        var offset = tz.GetUtcOffset(localDateTime);
-        return new DateTimeOffset(localDateTime, offset).ToUniversalTime();
-    }
+    public DateTimeOffset GetStartUtc(TimeZoneInfo? timeZone = null) =>
+        BusinessDateProvider.StartOfDayUtc(From, timeZone ?? DateTimeDisplay.BusinessTimeZone);
 
     /// <summary>
     /// Converts the calendar day after To date (00:00:00) in the specified or configured business timezone to UTC for half-open upper bounds (&lt;).
     /// </summary>
-    public DateTimeOffset GetEndUtcExclusive(TimeZoneInfo? timeZone = null)
-    {
-        var tz = timeZone ?? DateTimeDisplay.BusinessTimeZone;
-        var localDateTime = To.AddDays(1).ToDateTime(TimeOnly.MinValue);
-        var offset = tz.GetUtcOffset(localDateTime);
-        return new DateTimeOffset(localDateTime, offset).ToUniversalTime();
-    }
+    public DateTimeOffset GetEndUtcExclusive(TimeZoneInfo? timeZone = null) =>
+        BusinessDateProvider.StartOfDayUtc(To.AddDays(1), timeZone ?? DateTimeDisplay.BusinessTimeZone);
 
     /// <summary>
     /// Converts the calendar To date end (23:59:59.9999999) in the specified or configured business timezone to UTC for inclusive upper bounds (&lt;=).

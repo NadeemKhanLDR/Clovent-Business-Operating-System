@@ -2,6 +2,7 @@ using Clovent.Desktop.Forms.Base;
 using Clovent.Desktop.Sessions;
 using Clovent.Identity.Application.Authorization;
 using Clovent.Restaurant.Application.KitchenTickets.Dtos;
+using Clovent.Restaurant.Application.OrderLines.Dtos;
 using Clovent.Restaurant.Application.KitchenTickets.Queries;
 using Clovent.Restaurant.Application.OrderLines.Queries;
 using Clovent.Restaurant.Application.Orders.Queries;
@@ -113,6 +114,7 @@ public sealed partial class KitchenTicketViewerView : XtraUserControl
 
         foreach (var ticket in tickets)
         {
+            var displayTicket = ticket;
             string orderNumber;
             string orderType = "-";
             string tableCode = "-";
@@ -133,7 +135,8 @@ public sealed partial class KitchenTicketViewerView : XtraUserControl
                 try
                 {
                     var lines = await mediator.Send(new ListOrderLinesByOrderQuery(ticket.OrderId), cancellationToken);
-                    var ticketLineSet = ticket.OrderLineIds.ToHashSet();
+                    displayTicket = ExcludeVoidedLines(ticket, lines);
+                    var ticketLineSet = displayTicket.OrderLineIds.ToHashSet();
                     var lineNotes = lines
                         .Where(l => ticketLineSet.Contains(l.OrderLineId) && !l.IsVoided && !string.IsNullOrWhiteSpace(l.Notes))
                         .Select(l => l.Notes!.Trim())
@@ -155,7 +158,7 @@ public sealed partial class KitchenTicketViewerView : XtraUserControl
                 orderNumber = "(order unavailable)";
             }
 
-            rows.Add(ToRow(ticket, orderNumber, orderType, tableCode, notesSummary));
+            rows.Add(ToRow(displayTicket, orderNumber, orderType, tableCode, notesSummary));
         }
 
         return rows;
@@ -183,6 +186,13 @@ public sealed partial class KitchenTicketViewerView : XtraUserControl
             ticket.CreatedAtUtc,
             ticket.StartedAtUtc,
             ticket.ReadyAtUtc);
+    }
+
+    internal static KitchenTicketDto ExcludeVoidedLines(KitchenTicketDto ticket, IEnumerable<OrderLineDto> lines)
+    {
+        var voided = lines.Where(l => l.IsVoided && l.OrderId == ticket.OrderId)
+            .Select(l => l.OrderLineId).ToHashSet();
+        return ticket with { OrderLineIds = [.. ticket.OrderLineIds.Where(id => !voided.Contains(id))] };
     }
 
     private Task<bool> CanUseFeatureAsync(string operation) =>

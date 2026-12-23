@@ -5,6 +5,7 @@ using Clovent.Desktop.Commissioning.Security;
 using Clovent.Desktop.Commissioning.Services;
 using Clovent.Desktop.Commissioning.UI;
 using Clovent.Desktop.Login;
+using Clovent.Desktop.Sessions;
 using Clovent.Desktop.Catalog.Barcodes;
 using Clovent.Desktop.Catalog.Brands;
 using Clovent.Desktop.Catalog.Categories;
@@ -124,6 +125,22 @@ internal static class Program
             // Validate schema compatibility safely without destructive auto-migrations (Requirement 8)
             var schemaValidator = new DatabaseSchemaCompatibilityValidator();
             var schemaResult = Task.Run(() => schemaValidator.ValidateCompatibilityAsync(effectiveConnectionString)).GetAwaiter().GetResult();
+            while (schemaResult.Status == SchemaCompatibilityStatus.ConnectionFailed)
+            {
+                splash.Close();
+                var retry = MessageBox.Show(
+                    $"{schemaResult.Message}\n\nRetry the database connection?\n\nYes — retry with the saved settings\nNo — open database settings\nCancel — exit CBOS",
+                    "Database Connection Required",
+                    MessageBoxButtons.YesNoCancel,
+                    MessageBoxIcon.Warning);
+                if (retry == DialogResult.Cancel)
+                    return;
+                if (retry != DialogResult.Yes)
+                    break;
+
+                splash.Show("Clovent Business Operating System", "Reconnecting to the database...");
+                schemaResult = Task.Run(() => schemaValidator.ValidateCompatibilityAsync(effectiveConnectionString)).GetAwaiter().GetResult();
+            }
             if (schemaResult.Status != SchemaCompatibilityStatus.Compatible)
             {
                 splash.Close();
@@ -191,24 +208,15 @@ internal static class Program
                 }
                 else if (schemaResult.Status == SchemaCompatibilityStatus.ConnectionFailed)
                 {
-                    var choice = MessageBox.Show(
-                        $"Clovent Business Operating System was unable to connect to the database:\n\n{schemaResult.Message}\n\nWould you like to open Database Connection Settings to configure your server or credentials?",
-                        "Database Connection Required",
-                        MessageBoxButtons.YesNo,
-                        MessageBoxIcon.Error);
-
-                    if (choice == DialogResult.Yes)
+                    using var dbDialog = new Clovent.Desktop.Configuration.DatabaseConnectionDialog();
+                    if (dbDialog.ShowDialog() == DialogResult.OK)
                     {
-                        using var dbDialog = new Clovent.Desktop.Configuration.DatabaseConnectionDialog();
-                        if (dbDialog.ShowDialog() == DialogResult.OK)
-                        {
-                            MessageBox.Show(
-                                "Database settings saved. The application will now restart with the updated configuration.",
-                                "Configuration Saved",
-                                MessageBoxButtons.OK,
-                                MessageBoxIcon.Information);
-                            Application.Restart();
-                        }
+                        MessageBox.Show(
+                            "Database settings saved. The application will now restart with the updated configuration.",
+                            "Configuration Saved",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Information);
+                        Application.Restart();
                     }
                     return;
                 }
@@ -292,6 +300,22 @@ internal static class Program
                 sp.GetRequiredService<Clovent.Restaurant.Application.Shifts.Services.IBusinessDateProvider>()));
             bootstrapper.Services.AddScoped<Clovent.Restaurant.Application.OrderLines.Commands.IMenuQuote>(sp=>sp.GetRequiredService<MenuStore>());
             bootstrapper.Services.LoadModules(bootstrapper.Configuration, DesktopModuleCatalog.ModuleTypes);
+#if DEBUG && CBOS_QA_DEBUG
+            if (bootstrapper.Environment.EnvironmentName == "Development" &&
+                Guid.TryParse(Environment.GetEnvironmentVariable("CBOS_QA_SHIFT_FILE_TERMINAL"), out var qaTerminal) &&
+                qaTerminal != Guid.Empty)
+            {
+                var started = DateTimeOffset.UtcNow;
+                bootstrapper.Services.AddSingleton<Clovent.Platform.Sync.IDeltaSyncTransport>(sp =>
+                {
+                    var session = sp.GetRequiredService<ICurrentSession>();
+                    var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "Clovent", "QA-ShiftPackets", qaTerminal.ToString("N"));
+                    return new Clovent.Desktop.Sync.QaShiftTransport(qaTerminal, folder, started,
+                        () => session is CurrentSession { IsQaSession: true } ? session.UserId : null);
+                });
+            }
+#endif
 
             splash.SetDescription("Initializing persistence...");
             Microsoft.Extensions.Hosting.IHost host;
@@ -306,7 +330,7 @@ internal static class Program
                     }
                     using var initScope = h.Services.CreateScope();
                     var initMediator = initScope.ServiceProvider.GetRequiredService<MediatR.IMediator>();
-                    await Clovent.Desktop.Forms.Base.DateTimeDisplayLoader.ConfigureAsync(initMediator, h.Services).ConfigureAwait(false);
+                    await Clovent.Desktop.Forms.Base.DateTimeDisplayLoader.ConfigureAsync(initMediator, initScope.ServiceProvider).ConfigureAwait(false);
                     await Clovent.Desktop.Forms.Base.CurrencyDisplayLoader.ConfigureAsync(initMediator).ConfigureAwait(false);
 #if !MENU_QA
                     // The menu sandbox must never dispatch copied print or sync jobs.
@@ -396,6 +420,17 @@ internal static class Program
             logger.LogInformation("STARTUP: Opening sign-in form...");
             splash.SetDescription("Loading sign-in...");
             var loginForm = host.Services.GetRequiredService<LoginForm>();
+#if DEBUG && CBOS_QA_DEBUG
+            var qa = new QaAutoLogin(bootstrapper.Configuration, bootstrapper.Environment.EnvironmentName,
+                effectiveConnectionString, licenseResult.IsAuthorized, QaAutoLogin.VerifyDatabaseAsync, QaWindowsCredential.Read);
+            if (qa.Available)
+            {
+                loginForm.StartupLogin = qa;
+                loginForm.RunOnLoad = bool.TryParse(bootstrapper.Configuration["QaAutoLogin:Enabled"], out var enabled) && enabled;
+                if (host.Services.GetRequiredService<IApplicationModeNavigator>() is ApplicationModeNavigator modes)
+                    modes.QaLogin = qa;
+            }
+#endif
             splash.Close();
             var dialogResult = loginForm.ShowDialog();
             logger.LogInformation("STARTUP: LoginForm closed with {Result}, SelectedModule={Module}", dialogResult, loginForm.SelectedModuleKey);
@@ -432,6 +467,52 @@ internal static class Program
                 {
                     try
                     {
+#if DEBUG && CBOS_QA_DEBUG
+                        if (host.Services.GetRequiredService<ICurrentSession>() is CurrentSession { IsQaSession: true })
+                        {
+                            var pos = targetModule == "pos";
+                            try
+                            {
+                                if (pos)
+                                {
+                                    using var scope = host.Services.CreateScope();
+                                    var gate = scope.ServiceProvider.GetRequiredService<Clovent.Desktop.Restaurant.Services.IPosEntryGateCoordinator>();
+                                    if (await gate.EnsureShiftAndOpenPosAsync() && navigator.CurrentForm is { Visible: true }) return;
+                                    if (gate is Clovent.Desktop.Restaurant.Services.PosEntryGateCoordinator { StartupConflict: { } conflict })
+                                    {
+                                        if (await loginForm.CanUseModuleAsync("backoffice"))
+                                        {
+                                            var choice = MessageBox.Show(conflict + "\n\nOpen Back Office instead?",
+                                                "QA AUTO LOGIN ACTIVE | POS unavailable", MessageBoxButtons.YesNo,
+                                                MessageBoxIcon.Information, MessageBoxDefaultButton.Button2);
+                                            if (choice == DialogResult.Yes)
+                                            {
+                                                await navigator.OpenBackOfficeAsync();
+                                                if (navigator.CurrentForm is { Visible: true }) return;
+                                            }
+                                        }
+                                        else MessageBox.Show(conflict, "POS unavailable");
+                                    }
+                                }
+                                else
+                                {
+                                    await navigator.OpenBackOfficeAsync();
+                                    if (navigator.CurrentForm is { Visible: true }) return;
+                                }
+                            }
+                            catch (Exception)
+                            {
+                                logger.LogWarning("QA startup navigation failed. Returning to manual login.");
+                            }
+                            try { await host.Services.GetRequiredService<ILoginService>().SignOutAsync(); }
+                            finally { await navigator.OpenLoginAsync(); }
+                            if (navigator.CurrentForm is LoginForm manual)
+                                manual.ShowStartupError(pos
+                                    ? "POS did not open. Sign in manually or restart to retry."
+                                    : "QA could not open Back Office. Sign in manually.");
+                            return;
+                        }
+#endif
                         if (string.Equals(targetModule, "pos", StringComparison.OrdinalIgnoreCase))
                         {
                             using var scope = host.Services.CreateScope();

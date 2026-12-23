@@ -38,7 +38,7 @@ public sealed class GetShiftSummaryQueryHandler(
 
         var events = new List<DrawerLine>();
         void Add(DateTimeOffset time, string type, string reference, string description, decimal delta) =>
-            events.Add(new(time.ToLocalTime(), type, reference, shift.CashierName, description,
+            events.Add(new(time.ToUniversalTime(), type, reference, shift.CashierName, description,
                 Math.Max(delta, 0m), Math.Max(-delta, 0m), 0m));
 
         decimal cashSales = 0m;
@@ -134,7 +134,7 @@ public sealed class GetShiftSummaryQueryHandler(
         var balance = shift.StartingCash;
         var lines = new List<DrawerLine>
         {
-            new(shift.OpenedAtUtc.ToLocalTime(), "Opening", $"#{shift.ShiftNumber}", shift.CashierName,
+            new(shift.OpenedAtUtc.ToUniversalTime(), "Opening", $"#{shift.ShiftNumber}", shift.CashierName,
                 "Effective opening", 0, 0, balance)
         };
         foreach (var line in events.OrderBy(x => x.Time).ThenBy(x => x.Reference, StringComparer.Ordinal))
@@ -143,7 +143,7 @@ public sealed class GetShiftSummaryQueryHandler(
             lines.Add(line with { Balance = balance });
         }
         if (shift.ClosedAtUtc is { } end)
-            lines.Add(new(end.ToLocalTime(), "Closing", $"#{shift.ShiftNumber}", shift.CashierName,
+            lines.Add(new(end.ToUniversalTime(), "Closing", $"#{shift.ShiftNumber}", shift.CashierName,
                 $"Pre-handover. Saved expected {expectedCash:N2}, counted {countedCash:N2}", 0, 0, balance));
 
         return new ShiftSummaryDto(

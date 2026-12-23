@@ -91,6 +91,10 @@ public static class DateTimeDisplay
         return BusinessDateTimeService.Instance.FormatTime(value);
     }
 
+    /// <summary>Returns the business calendar day containing the supplied instant.</summary>
+    public static DateOnly BusinessDate(DateTimeOffset instant) =>
+        DateOnly.FromDateTime(BusinessDateTimeService.Instance.ConvertUtcToBusinessTime(instant).DateTime);
+
     /// <summary>Gets the current operational business date derived from the configured business timezone.</summary>
     public static DateOnly GetCurrentBusinessDate()
     {

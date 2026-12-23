@@ -10,7 +10,7 @@ namespace Clovent.Restaurant.Application.RestaurantPulse.Queries;
 
 /// <summary>
 /// Computes the Restaurant Pulse panel for the given date (defaults to
-/// today, UTC). The handler gathers only the two relevant days' completed
+/// the current business date). The handler gathers only the two relevant days' completed
 /// orders (today + yesterday for the comparison figure), aggregates them
 /// into <see cref="RestaurantPulseOrderSample"/>s, and delegates every
 /// figure to the pure <see cref="RestaurantPulseCalculator"/>. Inventory is
@@ -25,7 +25,8 @@ public sealed record GetRestaurantPulseQuery(DateOnly? TodayUtcDate = null) : IR
 public sealed class GetRestaurantPulseQueryHandler(
     IOrderRepository orderRepository,
     IOrderLineRepository orderLineRepository,
-    IMediator mediator) : IRequestHandler<GetRestaurantPulseQuery, RestaurantPulseDto>
+    IMediator mediator,
+    Clovent.Restaurant.Application.Shifts.Services.IBusinessDateProvider? businessClock = null) : IRequestHandler<GetRestaurantPulseQuery, RestaurantPulseDto>
 {
     private const string BeverageNameFragment1 = "drink";
     private const string BeverageNameFragment2 = "beverage";
@@ -33,14 +34,14 @@ public sealed class GetRestaurantPulseQueryHandler(
     /// <inheritdoc/>
     public async Task<RestaurantPulseDto> Handle(GetRestaurantPulseQuery request, CancellationToken cancellationToken)
     {
-        var today = request.TodayUtcDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = request.TodayUtcDate ?? businessClock?.GetCurrentBusinessDate() ?? DateOnly.FromDateTime(DateTime.UtcNow);
         var yesterday = today.AddDays(-1);
 
         var relevantOrders = (await orderRepository.GetAllAsync(cancellationToken))
             .Where(o => o.Status == OrderStatus.Completed)
             .Where(o =>
             {
-                var date = DateOnly.FromDateTime(o.UpdatedAtUtc.UtcDateTime);
+                var date = (businessClock?.GetBusinessDateForUtc(o.UpdatedAtUtc) ?? DateOnly.FromDateTime(o.UpdatedAtUtc.UtcDateTime));
                 return date == today || date == yesterday;
             })
             .ToList();
@@ -83,7 +84,7 @@ public sealed class GetRestaurantPulseQueryHandler(
                 .Select(l => new RestaurantPulseLineSample(l.ProductVariantId.Value, ProductName(l.ProductVariantId), l.Quantity, l.LineTotal))
                 .ToList();
 
-            if (DateOnly.FromDateTime(order.UpdatedAtUtc.UtcDateTime) == yesterday)
+            if ((businessClock?.GetBusinessDateForUtc(order.UpdatedAtUtc) ?? DateOnly.FromDateTime(order.UpdatedAtUtc.UtcDateTime)) == yesterday)
             {
                 yesterdaySales += sampleLines.Sum(l => l.LineTotal);
                 continue;

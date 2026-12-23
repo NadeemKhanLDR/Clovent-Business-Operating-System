@@ -30,7 +30,8 @@ public sealed record GetRefundReportQuery(
     DateOnly ToDate) : IRequest<RefundReportDto>;
 
 /// <summary>Handles <see cref="GetRefundReportQuery"/>.</summary>
-public sealed class GetRefundReportQueryHandler(IRefundRepository refundRepository, IServiceProvider? companyServices = null)
+public sealed class GetRefundReportQueryHandler(IRefundRepository refundRepository, IServiceProvider? companyServices = null,
+    Clovent.Restaurant.Application.Shifts.Services.IBusinessDateProvider? businessClock = null)
     : IRequestHandler<GetRefundReportQuery, RefundReportDto>
 {
     /// <inheritdoc/>
@@ -42,7 +43,7 @@ public sealed class GetRefundReportQueryHandler(IRefundRepository refundReposito
 
         bool MatchesDate(DateTimeOffset utc)
         {
-            var d = DateOnly.FromDateTime(utc.UtcDateTime);
+            var d = (businessClock?.GetBusinessDateForUtc(utc) ?? DateOnly.FromDateTime(utc.UtcDateTime));
             return d >= request.FromDate && d <= request.ToDate;
         }
 

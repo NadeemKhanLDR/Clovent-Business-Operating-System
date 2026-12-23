@@ -9,6 +9,8 @@ public sealed record ListOpenOrdersQuery : IRequest<IReadOnlyCollection<OrderDto
 {
     /// <summary>Include paid deliveries only on the fulfillment screen.</summary>
     public bool IncludePendingPaidDeliveries { get; init; }
+    /// <summary>Allow an operator to recover or cancel an empty draft after restart.</summary>
+    public bool IncludeEmptyDrafts { get; init; }
 }
 
 /// <summary>Handles <see cref="ListOpenOrdersQuery"/>.</summary>
@@ -17,10 +19,13 @@ public sealed class ListOpenOrdersQueryHandler(IOrderRepository repository) : IR
     /// <inheritdoc/>
     public async Task<IReadOnlyCollection<OrderDto>> Handle(ListOpenOrdersQuery request, CancellationToken cancellationToken)
     {
-        var orders = await repository.GetOpenAsync(cancellationToken);
+        var orders = request.IncludeEmptyDrafts
+            ? await repository.GetOpenForRecallAsync(cancellationToken)
+            : await repository.GetOpenAsync(cancellationToken);
         if (request.IncludePendingPaidDeliveries)
             orders = orders.Concat(await repository.GetPendingPaidDeliveriesAsync(cancellationToken))
                 .DistinctBy(o => o.Id).ToArray();
-        return [.. orders.Where(o => o.OrderLineIds.Count > 0).Select(OrderDto.FromDomain)];
+        return [.. orders.Where(o => o.OrderLineIds.Count > 0 ||
+            (request.IncludeEmptyDrafts && o.Status == OrderStatus.Open)).Select(OrderDto.FromDomain)];
     }
 }

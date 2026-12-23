@@ -35,6 +35,7 @@ partial class OrderHistoryView
             new MasterDataColumn("UpdatedAtUtc", "Closed", 160),
         ],
         [
+            new MasterDataListAction<ClosedOrderRow>("View Invoice", ShowInvoiceAsync, row => row.Status == "Completed"),
             new MasterDataListAction<ClosedOrderRow>("Process Refund", ShowRefundDialogAsync, row => row.Status == "Completed"),
             new MasterDataListAction<ClosedOrderRow>("Refund Receipts", ShowRefundReceiptsAsync, row => row.Status == "Completed"),
             new MasterDataListAction<ClosedOrderRow>("Payment History", ShowPaymentHistoryAsync, FeatureOperation: "void"),

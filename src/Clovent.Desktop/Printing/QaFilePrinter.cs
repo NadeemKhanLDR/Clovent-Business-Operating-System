@@ -1,0 +1,31 @@
+#if DEBUG && CBOS_QA_DEBUG
+namespace Clovent.Desktop.Printing;
+
+internal static class QaFilePrinter
+{
+    internal static async Task WriteAsync(string folder, Guid id, string text, CancellationToken token)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        Directory.CreateDirectory(folder);
+        var target = Path.Combine(folder, $"{id:N}.txt");
+        var staging = Path.Combine(folder, $"{Guid.NewGuid():N}.tmp");
+        try
+        {
+            await File.WriteAllTextAsync(staging, text, token).ConfigureAwait(false);
+            try
+            {
+                File.Move(staging, target);
+            }
+            catch (IOException) when (File.Exists(target))
+            {
+                if (await File.ReadAllTextAsync(target, token).ConfigureAwait(false) != text)
+                    throw new InvalidOperationException("QA receipt ID already has different contents.");
+            }
+        }
+        finally
+        {
+            File.Delete(staging);
+        }
+    }
+}
+#endif

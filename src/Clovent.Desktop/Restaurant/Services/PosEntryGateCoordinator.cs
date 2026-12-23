@@ -31,10 +31,21 @@ public sealed class PosEntryGateCoordinator(
     internal static Action<IWin32Window?, string, string, MessageBoxButtons, MessageBoxIcon>? CustomMessageBoxShow { get; set; }
     internal static Func<IWin32Window?, Form, DialogResult>? CustomDialogShow { get; set; }
 
+#if DEBUG && CBOS_QA_DEBUG
+    internal string? StartupConflict { get; private set; }
+#endif
+
     /// <inheritdoc/>
     public async Task<bool> EnsureShiftAndOpenPosAsync(IWin32Window? owner = null)
     {
         owner ??= applicationModeNavigator.CurrentForm;
+#if DEBUG && CBOS_QA_DEBUG
+        StartupConflict = null;
+        var qaSession = currentSession is CurrentSession { IsQaSession: true };
+#else
+        var qaSession = false;
+#endif
+        if (qaSession && attendanceAccessService == null) return false;
 
         // 0. Pre-flight Database Health Check
         if (continuityCoordinator != null)
@@ -42,7 +53,7 @@ public sealed class PosEntryGateCoordinator(
             var isDbUp = await continuityCoordinator.CheckDatabaseHealthAsync();
             if (!isDbUp)
             {
-                return await TryStartContinuityModeAsync(owner, null);
+                return !qaSession && await TryStartContinuityModeAsync(owner, null);
             }
         }
 
@@ -82,32 +93,7 @@ public sealed class PosEntryGateCoordinator(
             var cashierId = currentSession.UserId ?? throw new UnauthorizedAccessException("Sign in before opening POS.");
             var cashierName = Clovent.Desktop.Forms.Base.UserDisplayNameHelper.GetCurrentCashierDisplayName(currentSession);
 
-            // 2. ATTENDANCE GATE: Cashier MUST be punched in before accessing Restaurant POS
-            if (attendanceAccessService != null)
-            {
-                var openAttendance = await attendanceAccessService.GetOpenSessionAsync(cashierId);
-                if (openAttendance == null)
-                {
-                    using var punchInDialog = new Clovent.Desktop.Restaurant.Attendance.PunchInDialog(
-                        mediator,
-                        currentSession,
-                        terminalRes.BranchId ?? Guid.Empty,
-                        terminalRes.BranchName,
-                        terminalRes.TerminalId, terminalRes.WarehouseId, posEntry: true);
-
-                    var punchResult = CustomDialogShow != null
-                        ? CustomDialogShow(owner, punchInDialog)
-                        : (!Application.MessageLoop && owner == null ? DialogResult.Cancel : punchInDialog.ShowDialog(owner));
-                    if (punchResult != DialogResult.OK || !punchInDialog.PunchedIn)
-                    {
-                        // Cancelled Punch In: remain in Back Office, do NOT open shift or POS
-                        return false;
-                    }
-                }
-            }
-
-            // 3. POS CASH SHIFT GATE: Evaluate Shift Access via domain application service
-            var accessRes = await posShiftAccessService.EvaluateAccessAsync(
+            Task<PosShiftAccessResult> CheckRegisterAsync() => posShiftAccessService.EvaluateAccessAsync(
                 cashierId,
                 cashierName,
                 terminalRes.TerminalId.Value,
@@ -117,6 +103,87 @@ public sealed class PosEntryGateCoordinator(
                 terminalRes.BranchName,
                 terminalRes.WarehouseId,
                 terminalRes.WarehouseName);
+
+#if DEBUG && CBOS_QA_DEBUG
+            // Only an actual Back Office transition may open a non-posting draft session.
+            // The shell is hidden on sign-out. A POS choice in the next login is operational.
+            if (owner is Forms.Shell.MainForm { Visible: true } && applicationModeNavigator is ApplicationModeNavigator
+                { QaLogin: { Available: true } qa } navigator && ReferenceEquals(owner, navigator.CurrentForm)
+                && await qa.ApprovedForDraftsAsync())
+            {
+                if (!currentSession.IsAuthenticated || currentSession.UserId != cashierId ||
+                    !ReferenceEquals(owner, navigator.CurrentForm)) return false;
+                return await navigator.OpenQaDraftsAsync((Form)owner);
+            }
+
+            // Check ownership before prompting for a punch that may also open a drawer.
+            if (qaSession)
+            {
+                var check = await CheckRegisterAsync();
+                if (check.Status is not (PosShiftAccessStatus.ShiftRequired or PosShiftAccessStatus.ExistingOwnShift))
+                {
+                    StartupConflict = check.Message ?? "The register is unavailable for this cashier.";
+                    if (owner != null) ShowWarning(owner, StartupConflict, "POS unavailable");
+                    return false;
+                }
+            }
+#endif
+            // 2. ATTENDANCE GATE: Cashier MUST be punched in before accessing Restaurant POS
+            if (attendanceAccessService != null)
+            {
+                var openAttendance = await attendanceAccessService.GetOpenSessionAsync(cashierId);
+                if (openAttendance == null)
+                {
+                    if (qaSession && !Application.MessageLoop && CustomDialogShow == null) return false;
+                    using var punchInDialog = new Clovent.Desktop.Restaurant.Attendance.PunchInDialog(
+                        mediator,
+                        currentSession,
+                        terminalRes.BranchId ?? Guid.Empty,
+                        terminalRes.BranchName,
+                        terminalRes.TerminalId, terminalRes.WarehouseId, posEntry: true);
+
+                    // At startup the login form has closed and there is no owner to
+                    // restore from the taskbar if another application takes focus.
+                    if (owner is null)
+                    {
+                        punchInDialog.ShowInTaskbar = true;
+                        punchInDialog.StartPosition = FormStartPosition.CenterScreen;
+                    }
+
+                    var punchResult = CustomDialogShow != null
+                        ? CustomDialogShow(owner, punchInDialog)
+                        : (!Application.MessageLoop && owner == null ? DialogResult.Cancel : punchInDialog.ShowDialog(owner));
+                    if (punchResult != DialogResult.OK || !punchInDialog.PunchedIn)
+                    {
+                        // Cancelled punch-in must not open a shift or POS.
+                        return false;
+                    }
+                    if (qaSession && await attendanceAccessService.GetOpenSessionAsync(cashierId) == null)
+                        return false;
+                }
+            }
+
+            // 3. POS CASH SHIFT GATE: Evaluate Shift Access via domain application service
+            var accessRes = await CheckRegisterAsync();
+#if DEBUG && CBOS_QA_DEBUG
+            if (qaSession && accessRes.Status == PosShiftAccessStatus.ShiftRequired)
+            {
+                // A QA login alone cannot authorize a financial shift.
+                if ((!Application.MessageLoop && CustomDialogShow == null) ||
+                    terminalRes.BranchId is not Guid branchId || branchId == Guid.Empty ||
+                    terminalRes.WarehouseId is not Guid warehouseId || warehouseId == Guid.Empty ||
+                    currentSession.UserId != cashierId) return false;
+                using var drawer = new OpenShiftDialog(mediator, currentSession, branchId, warehouseId,
+                    terminalRes.TerminalId.Value, terminalRes.TerminalName, terminalRes.BranchName, accessRes.BusinessDate);
+                var choice = CustomDialogShow?.Invoke(owner, drawer) ?? drawer.ShowDialog(owner);
+                if (choice != DialogResult.OK || drawer.OpenedShift == null) return false;
+                accessRes = await CheckRegisterAsync();
+            }
+#endif
+            if (qaSession && (accessRes.Status != PosShiftAccessStatus.ExistingOwnShift ||
+                accessRes.CurrentShift is not { Status: "Open" } active || active.CashierId != cashierId ||
+                active.TerminalId != terminalRes.TerminalId || active.BranchId != terminalRes.BranchId ||
+                active.WarehouseId != terminalRes.WarehouseId)) return false;
 
             switch (accessRes.Status)
             {
@@ -183,7 +250,7 @@ public sealed class PosEntryGateCoordinator(
             // Database connectivity failed during gate resolution; attempt safe continuity mode startup
             if (continuityCoordinator != null)
             {
-                return await TryStartContinuityModeAsync(owner, null);
+                return !qaSession && await TryStartContinuityModeAsync(owner, null);
             }
             throw;
         }
