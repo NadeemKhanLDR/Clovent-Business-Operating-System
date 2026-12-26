@@ -8,6 +8,7 @@ param(
     [switch]$ApproveLocalTestDatabase
 )
 $ErrorActionPreference = 'Stop'
+if ([Environment]::MachineName -ne 'DESKTOP-BPP5KM1') { throw 'QaAutoLogin.ps1 is restricted to the CBOS testing PC (DESKTOP-BPP5KM1).' }
 $desktop = Join-Path $PSScriptRoot '..\src\Clovent.Desktop'
 $source = Join-Path $desktop 'appsettings.Development.json'
 $settings = (Get-Content -LiteralPath $source -Raw | ConvertFrom-Json).QaAutoLogin
@@ -48,7 +49,7 @@ public static class CbosQaVault {
         }
         try {
             Entry e = (Entry)Marshal.PtrToStructure(ptr,typeof(Entry));
-            for(int i=0;i<e.Size;i++) Marshal.WriteByte(e.Blob,i,0);
+            if (e.Blob != IntPtr.Zero) { for(int i=0;i<e.Size;i++) Marshal.WriteByte(e.Blob,i,0); }
             if(e.Comment == null || !e.Comment.StartsWith("CBOS-QA-v1|",StringComparison.Ordinal))
                 throw new InvalidOperationException("Target belongs to another application. Choose another QA key.");
             return String.IsNullOrEmpty(tag) || (e.Size>0 && e.Persistence==2 &&

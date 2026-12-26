@@ -41,7 +41,7 @@ public sealed partial class PriceOverrideDialog : MasterDataEditFormBase
     /// <summary>The entered new unit price.</summary>
     public decimal NewPrice => _newPriceEdit.Value;
 
-    /// <summary>The entered reason, if any - optional, kept for the audit trail when provided.</summary>
+    /// <summary>The entered reason, trimmed and required for audit trail durability.</summary>
     public string Reason => _reasonEdit.Text.Trim();
 
     /// <inheritdoc/>
@@ -50,6 +50,12 @@ public sealed partial class PriceOverrideDialog : MasterDataEditFormBase
         if (NewPrice < 0)
         {
             error = "Enter a price of zero or more.";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(Reason))
+        {
+            error = "Enter a reason for the price override.";
             return false;
         }
 

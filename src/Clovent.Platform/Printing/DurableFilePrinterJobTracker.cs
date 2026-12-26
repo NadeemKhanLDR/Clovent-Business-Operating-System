@@ -83,8 +83,9 @@ public sealed class DurableFilePrinterJobTracker : IPrinterJobTracker
                         // Must NOT be automatically replayed as exactly-once printing; mark as Ambiguous.
                         if (job.Status is PrinterJobStatus.Submitted or PrinterJobStatus.InFlight)
                         {
+                            var wasInFlight = job.Status == PrinterJobStatus.InFlight;
                             job.Status = PrinterJobStatus.Ambiguous;
-                            job.ErrorMessage = job.Status == PrinterJobStatus.InFlight
+                            job.ErrorMessage = wasInFlight
                                 ? "Interrupted across restart during active dispatch. Spooler outcome is uncertain; manual inspection required."
                                 : "Interrupted across restart after spooler submission. Status is ambiguous; manual inspection required.";
                             job.CompletedAtUtc = DateTimeOffset.UtcNow;

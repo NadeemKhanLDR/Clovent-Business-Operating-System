@@ -26,9 +26,11 @@ $scanTargets += $fullPath.Path
 foreach ($extra in $AdditionalPaths) {
     if ([string]::IsNullOrWhiteSpace($extra)) { continue }
     $resolvedExtra = Resolve-Path $extra -ErrorAction SilentlyContinue
-    if ($resolvedExtra -and (Test-Path $resolvedExtra.Path)) {
-        $scanTargets += $resolvedExtra.Path
+    if (-not $resolvedExtra -or -not (Test-Path $resolvedExtra.Path)) {
+        Write-Host "[ERROR] Additional scan target does not exist: $extra" -ForegroundColor Red
+        exit 1
     }
+    $scanTargets += $resolvedExtra.Path
 }
 
 $releasePath = $fullPath.Path
@@ -56,12 +58,16 @@ foreach ($pat in $keyPatterns) {
     }
 }
 
-# 2. Development / non-production settings
+# 2. Development / non-production settings & QA artifacts
 $devSettings = @(Get-ChildItem -Path $targetPath -Filter "*Development*.json" -Recurse -File -ErrorAction SilentlyContinue)
 $devSettings += @(Get-ChildItem -Path $targetPath -Filter "appsettings.Local.json" -Recurse -File -ErrorAction SilentlyContinue)
 $devSettings += @(Get-ChildItem -Path $targetPath -Filter "appsettings.Staging.json" -Recurse -File -ErrorAction SilentlyContinue)
+$devSettings += @(Get-ChildItem -Path $targetPath -Filter "appsettings.QA.json" -Recurse -File -ErrorAction SilentlyContinue)
+$devSettings += @(Get-ChildItem -Path $targetPath -Filter "appsettings.Test.json" -Recurse -File -ErrorAction SilentlyContinue)
+$devSettings += @(Get-ChildItem -Path $targetPath -Filter "appsettings.Debug.json" -Recurse -File -ErrorAction SilentlyContinue)
+$devSettings += @(Get-ChildItem -Path $targetPath -Filter "Clovent.Desktop.QA.exe" -Recurse -File -ErrorAction SilentlyContinue)
 foreach ($f in $devSettings) {
-    $violations += "DEVELOPMENT SETTINGS FILE FOUND: $($f.FullName)"
+    $violations += "DEVELOPMENT/QA ARTIFACT FOUND: $($f.FullName)"
 }
 
 # 3. Development / Test licenses
@@ -103,12 +109,16 @@ foreach ($pat in $dbPatterns) {
 
 # 8. Content inspection for sensitive secrets (Admin123!, plain-text SQL passwords, RSA Private Key markers, dev connection strings)
 $textFiles = Get-ChildItem -Path $targetPath -Recurse -File | Where-Object {
-    $_.Extension -in @(".json", ".config", ".xml", ".txt", ".lic")
+    $_.Extension -in @(".json", ".config", ".xml", ".txt", ".lic", ".ps1", ".env", ".yaml", ".yml")
 }
 
 foreach ($tf in $textFiles) {
     $content = Get-Content $tf.FullName -Raw -ErrorAction SilentlyContinue
     if (-not $content) { continue }
+
+    if ($content -match "CBOS-QA-" -or $content -match "QaAutoLogin") {
+        $violations += "QA AUTO-LOGIN MARKER FOUND IN: $($tf.FullName)"
+    }
 
     if ($content -match "Admin123!") {
         $violations += "DEFAULT TEST PASSWORD (Admin123!) FOUND IN: $($tf.FullName)"

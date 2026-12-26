@@ -61,8 +61,12 @@ public static class BusinessDateFormatter
     {
         if (string.IsNullOrWhiteSpace(timeZoneId) || string.Equals(timeZoneId, "UTC", StringComparison.OrdinalIgnoreCase))
             return TimeZoneInfo.Utc;
-        try { return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId); }
-        catch { return TimeZoneInfo.Utc; }
+        if (TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var tz))
+            return tz;
+        if (TimeZoneInfo.TryConvertIanaIdToWindowsId(timeZoneId, out var windowsId) &&
+            TimeZoneInfo.TryFindSystemTimeZoneById(windowsId, out tz))
+            return tz;
+        return TimeZoneInfo.Utc;
     }
 }
 
@@ -87,8 +91,12 @@ public static class BusinessTimeFormatter
     {
         if (string.IsNullOrWhiteSpace(timeZoneId) || string.Equals(timeZoneId, "UTC", StringComparison.OrdinalIgnoreCase))
             return TimeZoneInfo.Utc;
-        try { return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId); }
-        catch { return TimeZoneInfo.Utc; }
+        if (TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var tz))
+            return tz;
+        if (TimeZoneInfo.TryConvertIanaIdToWindowsId(timeZoneId, out var windowsId) &&
+            TimeZoneInfo.TryFindSystemTimeZoneById(windowsId, out tz))
+            return tz;
+        return TimeZoneInfo.Utc;
     }
 
     /// <summary>Formats a TimeOnly value.</summary>
@@ -126,8 +134,12 @@ public static class BusinessDateTimeFormatter
     {
         if (string.IsNullOrWhiteSpace(timeZoneId) || string.Equals(timeZoneId, "UTC", StringComparison.OrdinalIgnoreCase))
             return TimeZoneInfo.Utc;
-        try { return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId); }
-        catch { return TimeZoneInfo.Utc; }
+        if (TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var tz))
+            return tz;
+        if (TimeZoneInfo.TryConvertIanaIdToWindowsId(timeZoneId, out var windowsId) &&
+            TimeZoneInfo.TryFindSystemTimeZoneById(windowsId, out tz))
+            return tz;
+        return TimeZoneInfo.Utc;
     }
 
     /// <summary>Converts to business timezone and formats both Date and Time.</summary>

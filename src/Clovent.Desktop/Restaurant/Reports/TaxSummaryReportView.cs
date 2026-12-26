@@ -59,6 +59,9 @@ public sealed partial class TaxSummaryReportView : XtraUserControl
         _mediator = new SerializedMediator(_scope.ServiceProvider.GetRequiredService<IMediator>(), _gate);
         _currentSession = currentSession;
 
+        BuildLayout();
+        WireEvents();
+        AppearanceManager.Changed += AppearanceManager_Changed;
         DpiChangedAfterParent += (_, _) => ApplyDpiScaling();
     }
 

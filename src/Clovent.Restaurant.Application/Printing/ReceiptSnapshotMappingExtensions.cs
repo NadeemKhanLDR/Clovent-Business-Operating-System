@@ -33,6 +33,13 @@ public static class ReceiptSnapshotMappingExtensions
             PaymentMethodName: p.PaymentMethodName,
             Amount: p.Amount)).ToList();
 
+        var taxBreakdown = snapshot.TaxBreakdown?
+            .Select(t => new PrintableReceiptTax(
+                TaxName: $"{t.Authority} {t.TaxCode}".Trim(),
+                TaxRate: t.RatePercentage,
+                TaxAmount: t.TaxAmount))
+            .ToList();
+
         return new PrintableReceiptData(
             OrderId: snapshot.OrderId,
             OrderNumber: snapshot.OrderNumber,
@@ -53,6 +60,7 @@ public static class ReceiptSnapshotMappingExtensions
             OrganizationName: organizationName,
             TaxRegistrationNumber: taxRegistrationNumber,
             CustomerNotes: snapshot.CustomerNotes,
-            DeliveryFee: snapshot.DeliveryFee);
+            DeliveryFee: snapshot.DeliveryFee,
+            TaxBreakdown: taxBreakdown);
     }
 }
