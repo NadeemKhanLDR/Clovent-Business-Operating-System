@@ -1,10 +1,12 @@
 using System.Text;
 using Clovent.Desktop.Commissioning.Database;
 using Clovent.Desktop.Commissioning.UI;
+using Clovent.Desktop.Configuration;
 using Xunit;
 
 namespace Clovent.Desktop.Tests.Commissioning;
 
+[Collection("Database configuration file overrides")]
 public sealed class SystemDiagnosticsServiceTests
 {
     [Fact]
@@ -18,6 +20,10 @@ public sealed class SystemDiagnosticsServiceTests
 
         var historyPath = Path.Combine(tempDir, "backup_history.json");
         var cfgPath = Path.Combine(tempDir, "backup_settings.json");
+        var userDbConfigPath = Path.Combine(tempDir, "User", "database.config.json");
+        var machineDbConfigPath = Path.Combine(tempDir, "Machine", "database.config.json");
+
+        DatabaseSecretStore.SetTestingOverrides(userDbConfigPath, machineDbConfigPath);
 
         try
         {
@@ -60,6 +66,7 @@ public sealed class SystemDiagnosticsServiceTests
         }
         finally
         {
+            DatabaseSecretStore.ResetTestingOverrides();
             if (Directory.Exists(tempDir))
             {
                 Directory.Delete(tempDir, recursive: true);

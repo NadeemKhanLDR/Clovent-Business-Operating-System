@@ -49,16 +49,21 @@ public static class DatabaseSecretStore
     /// <summary>
     /// Gets the path to the machine-level database configuration file in %ProgramData%.
     /// </summary>
-    public static string GetMachineConfigFilePath()
+    public static string GetMachineConfigFilePath() => GetMachineConfigFilePathCore(createDirectory: true);
+
+    private static string GetMachineConfigFilePathCore(bool createDirectory)
     {
         lock (SyncLock)
         {
             if (!string.IsNullOrEmpty(_customMachineConfigPath))
             {
-                var customDir = Path.GetDirectoryName(_customMachineConfigPath);
-                if (!string.IsNullOrEmpty(customDir) && !Directory.Exists(customDir))
+                if (createDirectory)
                 {
-                    Directory.CreateDirectory(customDir);
+                    var customDir = Path.GetDirectoryName(_customMachineConfigPath);
+                    if (!string.IsNullOrEmpty(customDir) && !Directory.Exists(customDir))
+                    {
+                        Directory.CreateDirectory(customDir);
+                    }
                 }
                 return _customMachineConfigPath;
             }
@@ -66,7 +71,7 @@ public static class DatabaseSecretStore
 
         var programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
         var dir = Path.Combine(programData, "Clovent", "BusinessOperatingSystem");
-        if (!Directory.Exists(dir))
+        if (createDirectory && !Directory.Exists(dir))
         {
             Directory.CreateDirectory(dir);
         }
@@ -76,16 +81,21 @@ public static class DatabaseSecretStore
     /// <summary>
     /// Gets the path to the local user database configuration file in %LocalAppData%.
     /// </summary>
-    public static string GetUserConfigFilePath()
+    public static string GetUserConfigFilePath() => GetUserConfigFilePathCore(createDirectory: true);
+
+    private static string GetUserConfigFilePathCore(bool createDirectory)
     {
         lock (SyncLock)
         {
             if (!string.IsNullOrEmpty(_customUserConfigPath))
             {
-                var customDir = Path.GetDirectoryName(_customUserConfigPath);
-                if (!string.IsNullOrEmpty(customDir) && !Directory.Exists(customDir))
+                if (createDirectory)
                 {
-                    Directory.CreateDirectory(customDir);
+                    var customDir = Path.GetDirectoryName(_customUserConfigPath);
+                    if (!string.IsNullOrEmpty(customDir) && !Directory.Exists(customDir))
+                    {
+                        Directory.CreateDirectory(customDir);
+                    }
                 }
                 return _customUserConfigPath;
             }
@@ -93,7 +103,7 @@ public static class DatabaseSecretStore
 
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var dir = Path.Combine(localAppData, "Clovent", "Clovent.BusinessOperatingSystem");
-        if (!Directory.Exists(dir))
+        if (createDirectory && !Directory.Exists(dir))
         {
             Directory.CreateDirectory(dir);
         }
@@ -105,8 +115,8 @@ public static class DatabaseSecretStore
     /// </summary>
     public static string GetConfigFilePath()
     {
-        var machinePath = GetMachineConfigFilePath();
-        return File.Exists(machinePath) ? machinePath : GetUserConfigFilePath();
+        var machinePath = GetMachineConfigFilePathCore(createDirectory: false);
+        return File.Exists(machinePath) ? machinePath : GetUserConfigFilePathCore(createDirectory: false);
     }
 
     /// <summary>
@@ -162,7 +172,7 @@ public static class DatabaseSecretStore
     /// </summary>
     public static DatabaseConnectionSettings? Load()
     {
-        var machinePath = GetMachineConfigFilePath();
+        var machinePath = GetMachineConfigFilePathCore(createDirectory: false);
         if (File.Exists(machinePath))
         {
             try
@@ -176,7 +186,7 @@ public static class DatabaseSecretStore
             }
         }
 
-        var userPath = GetUserConfigFilePath();
+        var userPath = GetUserConfigFilePathCore(createDirectory: false);
         if (!File.Exists(userPath))
         {
             return null;
@@ -198,7 +208,7 @@ public static class DatabaseSecretStore
     /// </summary>
     public static void Save(DatabaseConnectionSettings settings, bool? machineLevel = null)
     {
-        var useMachine = machineLevel ?? File.Exists(GetMachineConfigFilePath());
+        var useMachine = machineLevel ?? File.Exists(GetMachineConfigFilePathCore(createDirectory: false));
         var toSave = settings.Clone();
         var scope = useMachine ? DataProtectionScope.LocalMachine : DataProtectionScope.CurrentUser;
 

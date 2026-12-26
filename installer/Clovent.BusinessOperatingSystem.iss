@@ -1,6 +1,15 @@
 ; ==============================================================================
-; Clovent Business Operating System (CBOS) - Production Installer Script
-; Release: 1.2.2 (win-x64)
+; [SUPERSEDED — DO NOT USE FOR 1.3.0+ RELEASES]
+; This script targets legacy release 1.2.2 and is retained for historical
+; reference only. It lacks 1.3.0 security hardening (SQL Express SHA-256 pin,
+; ProgramData NTFS ACLs, pre-upgrade backup exit-code 5 handling, templates,
+; and the {{...}} uninstall registry key fix).
+;
+; AUTHORITATIVE ACTIVE INSTALLER ENTRY POINT (1.3.0+):
+;   installer/legacy/cbos-setup.iss
+; (Invoked by installer/scripts/package_candidate_*.ps1)
+; ==============================================================================
+; Clovent Business Operating System (CBOS) - Legacy Installer Script (1.2.2)
 ; Technology: Inno Setup 6 (Native 64-bit, elevated, prerequisite-chained)
 ; ==============================================================================
 

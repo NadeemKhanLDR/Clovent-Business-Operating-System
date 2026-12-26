@@ -19,13 +19,6 @@ public sealed class DesktopReceiptPrintService : IReceiptPrintService
     private volatile bool _isSimulatingOutage;
 #if DEBUG && CBOS_QA_DEBUG
     private readonly Sessions.ICurrentSession? _session;
-    private static readonly DateTime StartedUtc = GetStartedUtc();
-
-    private static DateTime GetStartedUtc()
-    {
-        using var process = System.Diagnostics.Process.GetCurrentProcess();
-        return process.StartTime.ToUniversalTime();
-    }
 #endif
 
     /// <summary>Initializes a new instance of <see cref="DesktopReceiptPrintService"/>.</summary>
@@ -93,10 +86,12 @@ public sealed class DesktopReceiptPrintService : IReceiptPrintService
 
             var printableData = snapshot.ToPrintable();
 #if DEBUG && CBOS_QA_DEBUG
+            // Route matching QA terminal receipts to the idempotent QA file printer even across
+            // process restarts / replays (snapshot.CompletedAtUtc may precede current process start).
             if (_session is Sessions.CurrentSession { IsQaSession: true } &&
                 Guid.TryParse(Environment.GetEnvironmentVariable("CBOS_QA_FILE_PRINTER_TERMINAL"), out var terminal) &&
                 terminal != Guid.Empty && effectiveTerminalId == terminal &&
-                snapshot.OrderId == payload.OrderId && snapshot.CompletedAtUtc >= StartedUtc)
+                snapshot.OrderId == payload.OrderId)
             {
                 var text = ReceiptSnapshotFormatter.Format(printableData,
                     new ReceiptRenderOptions(HeaderText: "QA SIMULATION - NOT A FISCAL RECEIPT"), instant => Clovent.Desktop.Forms.Base.DateTimeDisplay.Format(instant)).FormattedText;

@@ -408,4 +408,169 @@ public class DesktopReceiptPrintServiceTests : IDisposable
         Assert.Equal(snapshotBranch, _adapter.LastDispatchedJob.BranchId);
         Assert.Equal(snapshotTerminal, _adapter.LastDispatchedJob.TerminalId);
     }
+
+#if DEBUG
+    [Fact]
+    public async Task PrintReceiptAsync_QaSessionAcrossRestart_NoReceiptProfile_RoutesToFilePrinterOnceAndPreservesTotals()
+    {
+        // Arrange: No printer profiles configured for role 'Receipt'
+        var emptyConfigFile = Path.Combine(Path.GetTempPath(), $"empty-receipt-test-{Guid.NewGuid():N}.json");
+        var emptyStore = new WindowsPrinterConfigurationStore(emptyConfigFile);
+        await emptyStore.SaveAsync(new PrinterConfiguration());
+        var emptyRouter = new PrinterRouter(emptyStore);
+        var management = new PrinterManagementService(_queueProvider, emptyStore, emptyRouter, _tracker, _adapter, _auth, _session);
+
+        var qaSession = new CurrentSession();
+        var userId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+        qaSession.SignIn(userId, sessionId, "QA Cashier");
+        qaSession.QaSessionId = sessionId;
+
+        var service = new DesktopReceiptPrintService(management, session: qaSession);
+
+        var qaTerminalId = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+        var outboxMessageId = Guid.NewGuid();
+        var priorCompletedAtUtc = DateTimeOffset.UtcNow.AddDays(-2);
+
+        var snapshot = new ReceiptSnapshot(
+            OrderId: orderId,
+            OrderNumber: "ORD-QA-REPLAY-010",
+            DailySalesNumber: 95,
+            OrderType: "DineIn",
+            CompletedAtUtc: priorCompletedAtUtc,
+            Items:
+            [
+                new ReceiptSnapshotItem(Guid.NewGuid(), "SKU-95", "Naan Combo", 2m, 500m, 1000m, null)
+            ],
+            Subtotal: 1000m,
+            TaxTotal: 160m,
+            DiscountTotal: 50m,
+            ServiceChargeTotal: 0m,
+            GrandTotal: 1110m,
+            Balance: 0m,
+            Payments: [new ReceiptSnapshotPayment(1110m, "Cash")],
+            CashierName: "QA Cashier",
+            TerminalName: "QA-DEC15",
+            CustomerNotes: null,
+            TerminalId: qaTerminalId);
+
+        var payload = new ReceiptPrintPayload(
+            OrderId: orderId,
+            OrderNumber: snapshot.OrderNumber,
+            ReceiptText: "Fallback text",
+            SnapshotJson: JsonSerializer.Serialize(snapshot),
+            OutboxMessageId: outboxMessageId,
+            TerminalId: qaTerminalId);
+
+        var qaFolder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Clovent", "QA-Receipts", qaTerminalId.ToString("N"));
+        var previousEnv = Environment.GetEnvironmentVariable("CBOS_QA_FILE_PRINTER_TERMINAL");
+
+        try
+        {
+            Environment.SetEnvironmentVariable("CBOS_QA_FILE_PRINTER_TERMINAL", qaTerminalId.ToString());
+
+            // Act: First dispatch + replay of same pre-restart job
+            var first = await service.PrintReceiptAsync(payload);
+            var replay = await service.PrintReceiptAsync(payload);
+
+            // Assert: Both succeed via QA file printer without falling through to spooler
+            Assert.Equal(ReceiptPrintStatus.Printed, first.Status);
+            Assert.Equal("QA file printer", first.PrinterName);
+            Assert.Equal(ReceiptPrintStatus.Printed, replay.Status);
+            Assert.Equal("QA file printer", replay.PrinterName);
+            Assert.Equal(0, _adapter.DispatchCount);
+
+            // Assert: Exactly one file keyed by OutboxMessageId and totals preserved
+            var files = Directory.GetFiles(qaFolder);
+            var file = Assert.Single(files);
+            Assert.Equal($"{outboxMessageId:N}.txt", Path.GetFileName(file));
+
+            var text = await File.ReadAllTextAsync(file);
+            Assert.Contains("QA SIMULATION - NOT A FISCAL RECEIPT", text);
+            Assert.Contains("ORD-QA-REPLAY-010", text);
+            Assert.Contains("1,000", text);
+            Assert.Contains("160", text);
+            Assert.Contains("50", text);
+            Assert.Contains("1,110", text);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("CBOS_QA_FILE_PRINTER_TERMINAL", previousEnv);
+            if (Directory.Exists(qaFolder)) Directory.Delete(qaFolder, recursive: true);
+            if (File.Exists(emptyConfigFile)) File.Delete(emptyConfigFile);
+        }
+    }
+
+    [Fact]
+    public async Task PrintReceiptAsync_QaSessionWithMismatchedTerminal_DoesNotRouteToQaFilePrinter()
+    {
+        // Arrange: No printer profiles configured for role 'Receipt'
+        var emptyConfigFile = Path.Combine(Path.GetTempPath(), $"empty-receipt-mismatch-{Guid.NewGuid():N}.json");
+        var emptyStore = new WindowsPrinterConfigurationStore(emptyConfigFile);
+        await emptyStore.SaveAsync(new PrinterConfiguration());
+        var emptyRouter = new PrinterRouter(emptyStore);
+        var management = new PrinterManagementService(_queueProvider, emptyStore, emptyRouter, _tracker, _adapter, _auth, _session);
+
+        var qaSession = new CurrentSession();
+        var userId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+        qaSession.SignIn(userId, sessionId, "QA Cashier");
+        qaSession.QaSessionId = sessionId;
+
+        var service = new DesktopReceiptPrintService(management, session: qaSession);
+
+        var configuredQaTerminalId = Guid.NewGuid();
+        var differentOrderTerminalId = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+
+        var snapshot = new ReceiptSnapshot(
+            OrderId: orderId,
+            OrderNumber: "ORD-OTHER-TERM-011",
+            DailySalesNumber: 96,
+            OrderType: "TakeAway",
+            CompletedAtUtc: DateTimeOffset.UtcNow.AddDays(-1),
+            Items: [new ReceiptSnapshotItem(Guid.NewGuid(), "SKU-96", "Item", 1m, 100m, 100m, null)],
+            Subtotal: 100m, TaxTotal: 0m, DiscountTotal: 0m, ServiceChargeTotal: 0m, GrandTotal: 100m, Balance: 0m,
+            Payments: [new ReceiptSnapshotPayment(100m, "Cash")],
+            CashierName: "Cashier",
+            TerminalName: "OTHER-TERM",
+            CustomerNotes: null,
+            TerminalId: differentOrderTerminalId);
+
+        var payload = new ReceiptPrintPayload(
+            OrderId: orderId,
+            OrderNumber: snapshot.OrderNumber,
+            ReceiptText: "Fallback text",
+            SnapshotJson: JsonSerializer.Serialize(snapshot),
+            OutboxMessageId: Guid.NewGuid(),
+            TerminalId: differentOrderTerminalId);
+
+        var qaFolder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Clovent", "QA-Receipts", configuredQaTerminalId.ToString("N"));
+        var previousEnv = Environment.GetEnvironmentVariable("CBOS_QA_FILE_PRINTER_TERMINAL");
+
+        try
+        {
+            Environment.SetEnvironmentVariable("CBOS_QA_FILE_PRINTER_TERMINAL", configuredQaTerminalId.ToString());
+
+            // Act
+            var result = await service.PrintReceiptAsync(payload);
+
+            // Assert: Must NOT silently route another terminal's receipt to the QA file printer
+            Assert.Equal(ReceiptPrintStatus.PrintFailed, result.Status);
+            Assert.Contains("No printer profiles configured for role 'Receipt'", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.False(Directory.Exists(qaFolder));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("CBOS_QA_FILE_PRINTER_TERMINAL", previousEnv);
+            if (Directory.Exists(qaFolder)) Directory.Delete(qaFolder, recursive: true);
+            if (File.Exists(emptyConfigFile)) File.Delete(emptyConfigFile);
+        }
+    }
+#endif
 }

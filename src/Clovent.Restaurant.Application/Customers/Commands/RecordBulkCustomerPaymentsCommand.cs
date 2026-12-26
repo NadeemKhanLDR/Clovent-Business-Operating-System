@@ -66,9 +66,10 @@ public sealed class RecordBulkCustomerPaymentsCommandHandler(
             if (executionContext.Current?.UserId is not { } userId)
                 throw new UnauthorizedAccessException("An authenticated user session is required to record bulk customer payments.");
 
-            var canView = await authorizationService.HasPermissionAsync(userId, "feature.customerreceivables.view", cancellationToken);
-            var canExport = await authorizationService.HasPermissionAsync(userId, "feature.customerreceivables.export", cancellationToken);
-            if (!canView || !canExport)
+            var hasReceivablesMenu = await authorizationService.HasPermissionAsync(userId, "menu.customerreceivables", cancellationToken);
+            var canCollect = await authorizationService.HasPermissionAsync(userId, "feature.pos.collect", cancellationToken) ||
+                             await authorizationService.HasPermissionAsync(userId, "feature.customers.payment", cancellationToken);
+            if (!hasReceivablesMenu || !canCollect)
                 throw new UnauthorizedAccessException("You do not have permission to perform bulk customer collections.");
         }
 
@@ -127,7 +128,9 @@ public sealed class RecordBulkCustomerPaymentsCommandHandler(
             paymentMethodRepository,
             allocationRepository,
             shiftRepository,
-            companyScope);
+            companyScope,
+            executionContext,
+            authorizationService);
 
         var results = new List<CustomerPaymentResult>();
         decimal totalReceived = 0m;
