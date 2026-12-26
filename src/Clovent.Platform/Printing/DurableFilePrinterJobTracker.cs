@@ -86,7 +86,7 @@ public sealed class DurableFilePrinterJobTracker : IPrinterJobTracker
                             var wasInFlight = job.Status == PrinterJobStatus.InFlight;
                             job.Status = PrinterJobStatus.Ambiguous;
                             job.ErrorMessage = wasInFlight
-                                ? "Interrupted across restart during active dispatch. Spooler outcome is uncertain; manual inspection required."
+                                ? "Interrupted across restart during active dispatch. Spooler outcome is ambiguous; manual inspection required."
                                 : "Interrupted across restart after spooler submission. Status is ambiguous; manual inspection required.";
                             job.CompletedAtUtc = DateTimeOffset.UtcNow;
                             AtomicFileWriter.WriteJsonAtomic(file, job, JsonOpts);
