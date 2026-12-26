@@ -11,13 +11,26 @@ public sealed class UnitOfWork(InventoryDbContext dbContext) : IUnitOfWork
         await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc/>
-    public async Task<TResult> ExecuteStockMovementAtomicallyAsync<TResult>(
+    public Task<TResult> ExecuteStockMovementAtomicallyAsync<TResult>(
         Guid warehouseId,
         Guid productVariantId,
         Func<CancellationToken, Task<TResult>> operation,
         Func<CancellationToken, Task<TResult>> onDuplicateReferenceRecovery,
+        CancellationToken cancellationToken = default) =>
+        ExecuteMultiStockMovementAtomicallyAsync(
+            [(warehouseId, productVariantId)],
+            operation,
+            onDuplicateReferenceRecovery,
+            cancellationToken);
+
+    /// <inheritdoc/>
+    public async Task<TResult> ExecuteMultiStockMovementAtomicallyAsync<TResult>(
+        IReadOnlyCollection<(Guid WarehouseId, Guid ProductVariantId)> stockKeys,
+        Func<CancellationToken, Task<TResult>> operation,
+        Func<CancellationToken, Task<TResult>> onDuplicateReferenceRecovery,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(stockKeys);
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(onDuplicateReferenceRecovery);
 
@@ -28,15 +41,25 @@ public sealed class UnitOfWork(InventoryDbContext dbContext) : IUnitOfWork
             return nestedResult;
         }
 
+        // Acquire locks in deterministic sorted order to prevent deadlocks on concurrent transfers (A->B vs B->A).
+        var orderedKeys = stockKeys
+            .Distinct()
+            .OrderBy(k => k.WarehouseId)
+            .ThenBy(k => k.ProductVariantId)
+            .ToList();
+
         await using var dbTransaction = await dbContext.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (dbContext.Database.IsSqlServer())
             {
-                var lockResource = $"CBOS_INV_STOCK_{warehouseId:N}_{productVariantId:N}";
-                await dbContext.Database.ExecuteSqlInterpolatedAsync(
-                    $"DECLARE @res int; EXEC @res = sp_getapplock @Resource = {lockResource}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000; IF @res < 0 THROW 50001, 'Failed to acquire inventory stock lock.', 1;",
-                    cancellationToken).ConfigureAwait(false);
+                foreach (var (warehouseId, productVariantId) in orderedKeys)
+                {
+                    var lockResource = $"CBOS_INV_STOCK_{warehouseId:N}_{productVariantId:N}";
+                    await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                        $"DECLARE @res int; EXEC @res = sp_getapplock @Resource = {lockResource}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000; IF @res < 0 THROW 50001, 'Failed to acquire inventory stock lock.', 1;",
+                        cancellationToken).ConfigureAwait(false);
+                }
             }
 
             // Clear any stale tracked entities so reads inside the locked transaction reflect the latest committed database state
@@ -61,11 +84,10 @@ public sealed class UnitOfWork(InventoryDbContext dbContext) : IUnitOfWork
         }
     }
 
-    private static bool IsDuplicateReferenceConstraintViolation(DbUpdateException ex)
+    internal static bool IsDuplicateReferenceConstraintViolation(DbUpdateException ex)
     {
         var msg = ex.InnerException?.Message ?? ex.Message;
         return msg.Contains("IX_InventoryTransactions_Reference_Deduplication", StringComparison.OrdinalIgnoreCase) ||
-               msg.Contains("Cannot insert duplicate key", StringComparison.OrdinalIgnoreCase) ||
                msg.Contains("UNIQUE constraint failed: InventoryTransactions.ReferenceType, InventoryTransactions.ReferenceId, InventoryTransactions.WarehouseId, InventoryTransactions.ProductVariantId", StringComparison.OrdinalIgnoreCase);
     }
 }

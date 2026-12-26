@@ -149,4 +149,57 @@ public class InventoryTransactionRepositoryTests : SqliteTestBase
         Assert.Equal(20m, finalStock!.QuantityOnHand);
         Assert.Single(txns);
     }
+
+    [Fact]
+    public async Task ExecuteStockMovementAtomicallyAsync_NonReferenceUniqueViolation_IsNotSwallowed()
+    {
+        var warehouseId = WarehouseId.New();
+        var variantId = ProductVariantId.New();
+
+        await using (var seedContext = CreateContext())
+        {
+            var stockRepo = new WarehouseStockRepository(seedContext);
+            await stockRepo.AddAsync(Clovent.Inventory.WarehouseStocks.WarehouseStock.Create(warehouseId, variantId));
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var raceContext = CreateContext();
+        var uow = new Clovent.Inventory.Infrastructure.Persistence.UnitOfWork(raceContext);
+        var raceStockRepo = new WarehouseStockRepository(raceContext);
+        var recoveryCalled = false;
+
+        await Assert.ThrowsAsync<Microsoft.EntityFrameworkCore.DbUpdateException>(() =>
+            uow.ExecuteStockMovementAtomicallyAsync(
+                warehouseId.Value,
+                variantId.Value,
+                async ct =>
+                {
+                    await raceStockRepo.AddAsync(Clovent.Inventory.WarehouseStocks.WarehouseStock.Create(warehouseId, variantId), ct);
+                    return 0m;
+                },
+                _ =>
+                {
+                    recoveryCalled = true;
+                    return Task.FromResult(0m);
+                }));
+
+        Assert.False(recoveryCalled);
+    }
+
+    [Theory]
+    [InlineData("Cannot insert duplicate key row in object 'Inventory.InventoryTransactions' with unique index 'IX_InventoryTransactions_Reference_Deduplication'.", true)]
+    [InlineData("UNIQUE constraint failed: InventoryTransactions.ReferenceType, InventoryTransactions.ReferenceId, InventoryTransactions.WarehouseId, InventoryTransactions.ProductVariantId", true)]
+    [InlineData("Cannot insert duplicate key row in object 'Inventory.WarehouseStocks' with unique index 'IX_WarehouseStocks_WarehouseId_ProductVariantId'.", false)]
+    [InlineData("Violation of PRIMARY KEY constraint 'PK_InventoryTransactions'. Cannot insert duplicate key in object 'Inventory.InventoryTransactions'.", false)]
+    public void IsDuplicateReferenceConstraintViolation_MatchesOnlyReferenceDeduplicationIndex(string message, bool expected)
+    {
+        var method = typeof(Clovent.Inventory.Infrastructure.Persistence.UnitOfWork)
+            .GetMethod("IsDuplicateReferenceConstraintViolation", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        Assert.NotNull(method);
+
+        var ex = new Microsoft.EntityFrameworkCore.DbUpdateException("update failed", new InvalidOperationException(message));
+        var actual = (bool)method!.Invoke(null, [ex])!;
+
+        Assert.Equal(expected, actual);
+    }
 }

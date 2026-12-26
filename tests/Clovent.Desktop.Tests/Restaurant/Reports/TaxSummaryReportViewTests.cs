@@ -126,4 +126,70 @@ public class TaxSummaryReportViewTests
         Assert.True(refreshBtn.MinimumSize.Width >= expectedButtonW);
         Assert.True(refreshBtn.MinimumSize.Height >= expectedHeight);
     }
+
+    [Fact]
+    public void TaxSummaryReportView_ConstructsControlTree_PopulatesGridColumns_AndWiresEvents()
+    {
+        using var view = CreateView();
+
+        // Catch the RC17 blank-screen regression where BuildLayout() was never invoked.
+        Assert.True(view.Controls.Count > 0, "TaxSummaryReportView must populate its root control hierarchy on construction.");
+
+        var rootLayout = (TableLayoutPanel)typeof(TaxSummaryReportView)
+            .GetField("_rootLayout", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view)!;
+        var filterPanel = (PanelControl)typeof(TaxSummaryReportView)
+            .GetField("_filterPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view)!;
+        var kpiPanel = (PanelControl)typeof(TaxSummaryReportView)
+            .GetField("_kpiPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view)!;
+        var gridControl = (GridControl)typeof(TaxSummaryReportView)
+            .GetField("_gridControl", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view)!;
+        var gridView = (GridView)typeof(TaxSummaryReportView)
+            .GetField("_gridView", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view)!;
+        var periodCombo = (ComboBoxEdit)typeof(TaxSummaryReportView)
+            .GetField("_periodCombo", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view)!;
+        var fromDateEdit = (DateEdit)typeof(TaxSummaryReportView)
+            .GetField("_fromDateEdit", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view)!;
+        var toDateEdit = (DateEdit)typeof(TaxSummaryReportView)
+            .GetField("_toDateEdit", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view)!;
+
+        Assert.Contains(rootLayout, view.Controls.Cast<Control>());
+        Assert.Contains(filterPanel, rootLayout.Controls.Cast<Control>());
+        Assert.Contains(kpiPanel, rootLayout.Controls.Cast<Control>());
+        Assert.Contains(gridControl, rootLayout.Controls.Cast<Control>());
+        Assert.Same(gridView, gridControl.MainView);
+
+        // Verify statutory tax summary columns are configured during construction.
+        var fieldNames = gridView.Columns.Select(c => c.FieldName).ToArray();
+        Assert.Equal(
+            new[]
+            {
+                "Authority",
+                "TaxCode",
+                "RatePercentage",
+                "TaxClassification",
+                "TaxableBase",
+                "TaxCharged",
+                "TaxRefunded",
+                "NetTax"
+            },
+            fieldNames);
+
+        // Verify period and date events are wired.
+        var configurePeriods = typeof(TaxSummaryReportView)
+            .GetMethod("ConfigurePeriods", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        configurePeriods.Invoke(view, null);
+
+        Assert.Equal("Today", periodCombo.SelectedItem);
+        Assert.True(periodCombo.Properties.Items.Count > 1);
+
+        var today = BusinessDateTimeService.Instance.Today;
+        periodCombo.SelectedItem = "Yesterday";
+        var expectedYesterday = today.AddDays(-1).ToDateTime(TimeOnly.MinValue);
+        Assert.Equal(expectedYesterday, fromDateEdit.DateTime.Date);
+        Assert.Equal(expectedYesterday, toDateEdit.DateTime.Date);
+
+        // Changing a date manually must flip the period combo to Custom.
+        fromDateEdit.EditValue = today.AddDays(-3).ToDateTime(TimeOnly.MinValue);
+        Assert.Equal("Custom", periodCombo.SelectedItem);
+    }
 }

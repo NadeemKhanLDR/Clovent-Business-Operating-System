@@ -10,10 +10,24 @@ namespace Clovent.Desktop.Forms.Base;
 /// </summary>
 public sealed class BusinessDateTimeService : IBusinessDateTimeService
 {
-    private TimeZoneInfo _businessTimeZone = TimeZoneInfo.Utc;
-    private string _dateFormatPattern = "dd/MM/yyyy";
-    private string _timeFormatPattern = "HH:mm";
-    private string _dateTimeFormat = "dd/MM/yyyy HH:mm";
+    // Matches Clovent.MasterData.Settings.BusinessSettings.MaxDateFormatLength (20) and DB schema.
+    // Coordinated update across BusinessSettings, MasterData EF migration, and BusinessSettingsManagementView
+    // is required before raising this to accommodate longer patterns such as "dd-MMMM-yyyy hh:mm tt" (21 chars).
+    internal const int MaxCompanyPatternLength = 20;
+
+    private sealed record DateTimeConfiguration(
+        TimeZoneInfo TimeZone,
+        string DateFormatPattern,
+        string TimeFormatPattern,
+        string DateTimeFormat);
+
+    private static readonly DateTimeConfiguration DefaultConfiguration = new(
+        TimeZoneInfo.Utc,
+        "dd/MM/yyyy",
+        "HH:mm",
+        "dd/MM/yyyy HH:mm");
+
+    private volatile DateTimeConfiguration _config = DefaultConfiguration;
 
     /// <summary>Process-wide default instance.</summary>
     public static BusinessDateTimeService Instance { get; } = new();
@@ -23,11 +37,10 @@ public sealed class BusinessDateTimeService : IBusinessDateTimeService
     /// </summary>
     public BusinessDateTimeService(TimeZoneInfo? timeZone = null, string? dateTimeFormat = null)
     {
-        _businessTimeZone = timeZone ?? TimeZoneInfo.Utc;
-        if (!string.IsNullOrWhiteSpace(dateTimeFormat))
-        {
-            ApplyFormat(dateTimeFormat.Trim(), null);
-        }
+        var tz = timeZone ?? TimeZoneInfo.Utc;
+        _config = !string.IsNullOrWhiteSpace(dateTimeFormat)
+            ? BuildConfiguration(tz, dateTimeFormat.Trim(), null, DefaultConfiguration)
+            : DefaultConfiguration with { TimeZone = tz };
     }
 
     /// <inheritdoc/>
@@ -37,25 +50,29 @@ public sealed class BusinessDateTimeService : IBusinessDateTimeService
     public DateTimeOffset UtcNowOffset => DateTimeOffset.UtcNow;
 
     /// <inheritdoc/>
-    public TimeZoneInfo BusinessTimeZone => _businessTimeZone;
+    public TimeZoneInfo BusinessTimeZone => _config.TimeZone;
 
     /// <inheritdoc/>
-    public string DateTimeFormat => _dateTimeFormat;
+    public string DateTimeFormat => _config.DateTimeFormat;
 
     /// <inheritdoc/>
-    public string DateFormatPattern => _dateFormatPattern;
+    public string DateFormatPattern => _config.DateFormatPattern;
 
     /// <inheritdoc/>
-    public string TimeFormatPattern => _timeFormatPattern;
+    public string TimeFormatPattern => _config.TimeFormatPattern;
 
     /// <inheritdoc/>
     public void Configure(TimeZoneInfo timeZone, string dateFormat, string? timeFormat = null)
     {
-        _businessTimeZone = timeZone ?? TimeZoneInfo.Utc;
-        ApplyFormat(dateFormat, timeFormat);
+        var current = _config;
+        _config = BuildConfiguration(timeZone ?? TimeZoneInfo.Utc, dateFormat, timeFormat, current);
     }
 
-    private void ApplyFormat(string dateFormat, string? timeFormat)
+    private static DateTimeConfiguration BuildConfiguration(
+        TimeZoneInfo timeZone,
+        string dateFormat,
+        string? timeFormat,
+        DateTimeConfiguration previous)
     {
         if (string.IsNullOrWhiteSpace(dateFormat))
         {
@@ -67,7 +84,7 @@ public sealed class BusinessDateTimeService : IBusinessDateTimeService
         // Legacy rows contain only a date. New rows carry the clock in the same
         // .NET pattern so other workstations can load it without a migration.
         var clock = ExtractTimeFormatPattern(trimmedDate) ?? timeFormat?.Trim();
-        _timeFormatPattern = clock switch
+        var timePattern = clock switch
         {
             null or "" => "HH:mm",
             "HH:mm" or "HH:mm:ss" or "hh:mm tt" or "hh:mm:ss tt" => clock,
@@ -75,8 +92,17 @@ public sealed class BusinessDateTimeService : IBusinessDateTimeService
             _ => "hh:mm tt"
         };
 
-        _dateFormatPattern = ExtractDateFormatPattern(trimmedDate);
-        _dateTimeFormat = $"{_dateFormatPattern} {_timeFormatPattern}";
+        var datePattern = ExtractDateFormatPattern(trimmedDate);
+        var combined = $"{datePattern} {timePattern}";
+
+        if (ReferenceEquals(timeZone, previous.TimeZone) &&
+            string.Equals(datePattern, previous.DateFormatPattern, StringComparison.Ordinal) &&
+            string.Equals(timePattern, previous.TimeFormatPattern, StringComparison.Ordinal))
+        {
+            return previous;
+        }
+
+        return new DateTimeConfiguration(timeZone, datePattern, timePattern, combined);
     }
 
     /// <inheritdoc/>
@@ -87,13 +113,13 @@ public sealed class BusinessDateTimeService : IBusinessDateTimeService
             utc = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
         }
 
-        return TimeZoneInfo.ConvertTimeFromUtc(utc, _businessTimeZone);
+        return TimeZoneInfo.ConvertTimeFromUtc(utc, _config.TimeZone);
     }
 
     /// <inheritdoc/>
     public DateTimeOffset ConvertUtcToBusinessTime(DateTimeOffset utc)
     {
-        return TimeZoneInfo.ConvertTime(utc, _businessTimeZone);
+        return TimeZoneInfo.ConvertTime(utc, _config.TimeZone);
     }
 
     /// <inheritdoc/>
@@ -109,51 +135,59 @@ public sealed class BusinessDateTimeService : IBusinessDateTimeService
     /// <inheritdoc/>
     public string FormatDate(DateOnly value)
     {
-        return value.ToString(_dateFormatPattern, CultureInfo.InvariantCulture);
+        var config = _config;
+        return value.ToString(config.DateFormatPattern, CultureInfo.InvariantCulture);
     }
 
     /// <summary>Formats the date portion of a DateTimeOffset in the configured business timezone.</summary>
     public string FormatDate(DateTimeOffset? utc)
     {
         if (utc == null) return "-";
-        var localTime = ConvertUtcToBusinessTime(utc.Value);
-        return localTime.ToString(_dateFormatPattern, CultureInfo.InvariantCulture);
+        var config = _config;
+        var localTime = TimeZoneInfo.ConvertTime(utc.Value, config.TimeZone);
+        return localTime.ToString(config.DateFormatPattern, CultureInfo.InvariantCulture);
     }
 
     /// <inheritdoc/>
     public string FormatDateTime(DateTimeOffset? utc)
     {
         if (utc == null) return "-";
-        var localTime = ConvertUtcToBusinessTime(utc.Value);
-        return localTime.ToString(_dateTimeFormat, CultureInfo.InvariantCulture);
+        var config = _config;
+        var localTime = TimeZoneInfo.ConvertTime(utc.Value, config.TimeZone);
+        return localTime.ToString(config.DateTimeFormat, CultureInfo.InvariantCulture);
     }
 
     /// <inheritdoc/>
     public string FormatDateTime(DateTime? utc)
     {
         if (utc == null) return "-";
-        var localTime = ConvertUtcToBusinessTime(utc.Value);
-        return localTime.ToString(_dateTimeFormat, CultureInfo.InvariantCulture);
+        var config = _config;
+        var input = utc.Value.Kind == DateTimeKind.Utc ? utc.Value : DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc);
+        var localTime = TimeZoneInfo.ConvertTimeFromUtc(input, config.TimeZone);
+        return localTime.ToString(config.DateTimeFormat, CultureInfo.InvariantCulture);
     }
 
     /// <inheritdoc/>
     public string FormatTime(DateTimeOffset? utc)
     {
         if (utc == null) return "-";
-        var localTime = ConvertUtcToBusinessTime(utc.Value);
-        return localTime.ToString(_timeFormatPattern, CultureInfo.InvariantCulture);
+        var config = _config;
+        var localTime = TimeZoneInfo.ConvertTime(utc.Value, config.TimeZone);
+        return localTime.ToString(config.TimeFormatPattern, CultureInfo.InvariantCulture);
     }
 
     /// <summary>Formats the time portion of a DateTime in the configured business timezone.</summary>
     public string FormatTime(DateTime? utc)
     {
         if (utc == null) return "-";
-        var localTime = ConvertUtcToBusinessTime(utc.Value);
-        return localTime.ToString(_timeFormatPattern, CultureInfo.InvariantCulture);
+        var config = _config;
+        var input = utc.Value.Kind == DateTimeKind.Utc ? utc.Value : DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc);
+        var localTime = TimeZoneInfo.ConvertTimeFromUtc(input, config.TimeZone);
+        return localTime.ToString(config.TimeFormatPattern, CultureInfo.InvariantCulture);
     }
 
     /// <inheritdoc/>
-    public TimeZoneInfo GetBusinessTimeZone() => _businessTimeZone;
+    public TimeZoneInfo GetBusinessTimeZone() => _config.TimeZone;
 
     private static readonly string[] ClockPatterns = ["hh:mm:ss tt", "hh:mm tt", "HH:mm:ss", "HH:mm"];
 
@@ -176,7 +210,8 @@ public sealed class BusinessDateTimeService : IBusinessDateTimeService
             throw new FormatException("Select a date pattern containing year, month and day.");
         _ = DateOnly.FromDateTime(DateTime.UtcNow).ToString(pattern, CultureInfo.InvariantCulture);
         var combined = pattern + (time.StartsWith("24", StringComparison.Ordinal) || time == "HH:mm" ? " HH:mm" : " hh:mm tt");
-        if (combined.Length > 20) throw new FormatException("The combined date and time format exceeds 20 characters.");
+        if (combined.Length > MaxCompanyPatternLength)
+            throw new FormatException($"The combined date and time format exceeds {MaxCompanyPatternLength} characters.");
         return combined;
     }
 }

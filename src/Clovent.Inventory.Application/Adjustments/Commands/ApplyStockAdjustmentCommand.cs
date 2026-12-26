@@ -23,13 +23,41 @@ public sealed record ApplyStockAdjustmentCommand(Guid StockAdjustmentId) : IRequ
 public sealed class ApplyStockAdjustmentCommandHandler(
     IStockAdjustmentRepository adjustmentRepository,
     IWarehouseStockRepository stockRepository,
-    IInventoryTransactionRepository transactionRepository) : IRequestHandler<ApplyStockAdjustmentCommand, StockAdjustmentDto>
+    IInventoryTransactionRepository transactionRepository,
+    IUnitOfWork? unitOfWork = null) : IRequestHandler<ApplyStockAdjustmentCommand, StockAdjustmentDto>
 {
     /// <inheritdoc/>
     public async Task<StockAdjustmentDto> Handle(ApplyStockAdjustmentCommand request, CancellationToken cancellationToken)
     {
-        var adjustment = await adjustmentRepository.GetByIdAsync(new StockAdjustmentId(request.StockAdjustmentId), cancellationToken)
+        var adjustmentId = new StockAdjustmentId(request.StockAdjustmentId);
+        var initialAdjustment = await adjustmentRepository.GetByIdAsync(adjustmentId, cancellationToken)
             ?? throw new NotFoundException(nameof(StockAdjustment), request.StockAdjustmentId);
+
+        if (unitOfWork is not null)
+        {
+            return await unitOfWork.ExecuteStockMovementAtomicallyAsync(
+                initialAdjustment.WarehouseId.Value,
+                initialAdjustment.ProductVariantId.Value,
+                ct => ApplyAdjustmentCoreAsync(adjustmentId, request.StockAdjustmentId, ct),
+                async ct =>
+                {
+                    var committed = await adjustmentRepository.GetByIdAsync(adjustmentId, ct)
+                        ?? throw new NotFoundException(nameof(StockAdjustment), request.StockAdjustmentId);
+                    return StockAdjustmentDto.FromDomain(committed);
+                },
+                cancellationToken);
+        }
+
+        return await ApplyAdjustmentCoreAsync(adjustmentId, request.StockAdjustmentId, cancellationToken);
+    }
+
+    private async Task<StockAdjustmentDto> ApplyAdjustmentCoreAsync(
+        StockAdjustmentId adjustmentId,
+        Guid rawAdjustmentId,
+        CancellationToken cancellationToken)
+    {
+        var adjustment = await adjustmentRepository.GetByIdAsync(adjustmentId, cancellationToken)
+            ?? throw new NotFoundException(nameof(StockAdjustment), rawAdjustmentId);
 
         var existingStock = await stockRepository.GetByWarehouseAndVariantAsync(adjustment.WarehouseId, adjustment.ProductVariantId, cancellationToken);
         var stock = existingStock ?? WarehouseStock.Create(adjustment.WarehouseId, adjustment.ProductVariantId);

@@ -8,12 +8,12 @@ namespace Clovent.Restaurant.Application.Shifts.Services;
 /// </summary>
 public sealed class BusinessDateProvider : IBusinessDateProvider
 {
-    private TimeZoneInfo _businessTimeZone;
+    private volatile TimeZoneInfo _businessTimeZone;
 
-    /// <summary>Initializes a new instance using the system local timezone or a specified timezone.</summary>
+    /// <summary>Initializes a new instance using UTC by default or a specified business timezone.</summary>
     public BusinessDateProvider(TimeZoneInfo? timeZone = null)
     {
-        _businessTimeZone = timeZone ?? TimeZoneInfo.Local;
+        _businessTimeZone = timeZone ?? TimeZoneInfo.Utc;
     }
 
     /// <summary>Updates the business timezone used for business date calculations.</summary>

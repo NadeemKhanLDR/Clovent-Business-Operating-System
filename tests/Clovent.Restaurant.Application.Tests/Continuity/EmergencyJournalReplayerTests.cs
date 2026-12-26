@@ -446,6 +446,152 @@ public sealed class EmergencyJournalReplayerTests
         Assert.Equal(ReconciliationStatus.Conflict, updatedTx.ReconciliationStatus);
         Assert.Contains("Tamper check failed", updatedTx.ReconciliationDetails);
     }
+
+    [Fact]
+    public async Task ReplayPendingAsync_TransientDatabaseOrNetworkFailure_KeepsPendingReplay()
+    {
+        await SeedCashPaymentMethodAsync();
+
+        var tx = CreateSignedTransaction(sequenceNumber: 10L, grandTotal: 180m);
+        await _journalStore.AppendAsync(tx);
+
+        var failingUnitOfWork = new ThrowingUnitOfWork(new TimeoutException("SQL connection timed out"));
+        var isolatedPaymentRepo = new NonCommittingPaymentRepository(_paymentRepo);
+        var replayer = new EmergencyJournalReplayer(
+            _journalStore,
+            _orderRepo,
+            _lineRepo,
+            isolatedPaymentRepo,
+            _methodRepo,
+            failingUnitOfWork,
+            _outboxRepo);
+
+        var result = await replayer.ReplayPendingAsync();
+
+        Assert.Equal(1, result.TotalProcessed);
+        Assert.Equal(0, result.SuccessCount);
+        Assert.Equal(1, result.FailedCount);
+
+        var updatedTx = (await _journalStore.GetAllAsync()).Single(t => t.TransactionId == tx.TransactionId);
+        Assert.Equal(ReconciliationStatus.PendingReplay, updatedTx.ReconciliationStatus);
+        Assert.Contains("Transient replay failure", updatedTx.ReconciliationDetails);
+    }
+
+    [Fact]
+    public async Task ReplayPendingAsync_PermanentFailure_MarksRequiresManagerReview()
+    {
+        await SeedCashPaymentMethodAsync();
+
+        var tx = CreateSignedTransaction(sequenceNumber: 11L, grandTotal: 220m);
+        await _journalStore.AppendAsync(tx);
+
+        var failingUnitOfWork = new ThrowingUnitOfWork(new InvalidOperationException("Domain invariant violation during commit"));
+        var isolatedPaymentRepo = new NonCommittingPaymentRepository(_paymentRepo);
+        var replayer = new EmergencyJournalReplayer(
+            _journalStore,
+            _orderRepo,
+            _lineRepo,
+            isolatedPaymentRepo,
+            _methodRepo,
+            failingUnitOfWork,
+            _outboxRepo);
+
+        var result = await replayer.ReplayPendingAsync();
+
+        Assert.Equal(1, result.TotalProcessed);
+        Assert.Equal(0, result.SuccessCount);
+        Assert.Equal(1, result.FailedCount);
+
+        var updatedTx = (await _journalStore.GetAllAsync()).Single(t => t.TransactionId == tx.TransactionId);
+        Assert.Equal(ReconciliationStatus.RequiresManagerReview, updatedTx.ReconciliationStatus);
+        Assert.Contains("Replay exception:", updatedTx.ReconciliationDetails);
+    }
+
+    [Fact]
+    public async Task ReplayPendingAsync_IdempotentReplayAndExemptTaxCode_DoesNotDuplicateOrder()
+    {
+        await SeedCashPaymentMethodAsync();
+
+        var tx = CreateSignedTransaction(sequenceNumber: 12L, grandTotal: 150m);
+        await _journalStore.AppendAsync(tx);
+
+        var replayer = CreateReplayer();
+        var first = await replayer.ReplayPendingAsync();
+        Assert.Equal(1, first.SuccessCount);
+        Assert.Equal(0, first.DuplicateIgnoredCount);
+
+        var order = Assert.Single(await _orderRepo.GetAllAsync());
+        Assert.Contains("PK-EXEMPT", order.ReceiptSnapshotJson);
+        Assert.DoesNotContain("PK-TAX-0", order.ReceiptSnapshotJson);
+
+        // Reset status to simulate crash before local journal status update
+        tx.ReconciliationStatus = ReconciliationStatus.PendingReplay;
+        await _journalStore.UpdateAsync(tx);
+
+        var second = await replayer.ReplayPendingAsync();
+        Assert.Equal(0, second.SuccessCount);
+        Assert.Equal(1, second.DuplicateIgnoredCount);
+        Assert.Equal(0, second.FailedCount);
+        Assert.Single(await _orderRepo.GetAllAsync());
+        Assert.Equal(ReconciliationStatus.DuplicateIgnored, tx.ReconciliationStatus);
+    }
+
+    private static EmergencyTransaction CreateSignedTransaction(long sequenceNumber, decimal grandTotal)
+    {
+        var txId = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        var terminalId = "POS-01";
+        var branchId = Guid.NewGuid();
+        var warehouseId = Guid.NewGuid();
+        var cashierName = "Cashier Bob";
+        var paymentType = "Cash";
+
+        var checksum = EmergencyTransaction.ComputeChecksum(
+            txId, sequenceNumber, now, terminalId, branchId, warehouseId, cashierName, grandTotal, paymentType);
+        var hmac = EmergencyTransaction.ComputeHmacSignature(
+            txId, sequenceNumber, EmergencyTransaction.GenesisHash, now, terminalId, branchId, warehouseId, cashierName, grandTotal, paymentType);
+
+        var snapshot = new EmergencyOrderSnapshot(
+            "TakeAway", null, null,
+            [new EmergencyTransactionLine(Guid.NewGuid(), "SKU-EXEMPT", "Exempt Item", 1, grandTotal, grandTotal, null, TaxRatePercentage: 0m, TaxAmount: 0m)],
+            grandTotal, 0m, 0m, 0m, grandTotal, null, null);
+
+        return new EmergencyTransaction
+        {
+            TransactionId = txId,
+            SequenceNumber = sequenceNumber,
+            PreviousTransactionHash = EmergencyTransaction.GenesisHash,
+            TimestampUtc = now,
+            TerminalId = terminalId,
+            BranchId = branchId,
+            WarehouseId = warehouseId,
+            CashierId = Guid.NewGuid(),
+            CashierName = cashierName,
+            OrderSnapshot = snapshot,
+            PaymentType = paymentType,
+            AmountTendered = grandTotal,
+            ChangeGiven = 0m,
+            Checksum = checksum,
+            HmacSignature = hmac,
+            ReconciliationStatus = ReconciliationStatus.PendingReplay
+        };
+    }
+
+    private sealed class ThrowingUnitOfWork(Exception exceptionToThrow) : Clovent.Restaurant.Application.IUnitOfWork
+    {
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromException(exceptionToThrow);
+    }
+
+    private sealed class NonCommittingPaymentRepository(IPaymentRepository inner) : IPaymentRepository
+    {
+        public Task<Payment?> GetByIdAsync(PaymentId id, CancellationToken cancellationToken = default) => inner.GetByIdAsync(id, cancellationToken);
+        public Task<IReadOnlyCollection<Payment>> GetByOrderIdAsync(Clovent.Restaurant.Orders.OrderId orderId, CancellationToken cancellationToken = default) => inner.GetByOrderIdAsync(orderId, cancellationToken);
+        public Task<IReadOnlyCollection<Payment>> GetByShiftIdAsync(Clovent.Restaurant.Shifts.ShiftId shiftId, CancellationToken cancellationToken = default) => inner.GetByShiftIdAsync(shiftId, cancellationToken);
+        public Task<IReadOnlyCollection<Payment>> GetAllAsync(CancellationToken cancellationToken = default) => inner.GetAllAsync(cancellationToken);
+        public Task<Payment?> GetByIdempotencyKeyAsync(string idempotencyKey, CancellationToken cancellationToken = default) => Task.FromResult<Payment?>(null);
+        public Task AddAsync(Payment payment, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task UpdateAsync(Payment payment, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
     private sealed class ReplayScope(Guid warehouseId, Guid branchId) : IContinuityReplayScopeValidator,
         Clovent.Restaurant.Application.Security.IFinancialCompanyScope
     {

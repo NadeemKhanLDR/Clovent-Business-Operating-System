@@ -527,7 +527,17 @@ public sealed class PrinterHardwareHealthControl : XtraUserControl
         }
 
         _lblStatusMessage.Text = "Re-spooling all quarantined jobs...";
-        var summary = await _printerService.ReplayAllQuarantinedJobsAsync();
+        QuarantineReplaySummary summary;
+        try
+        {
+            summary = await _printerService.ReplayAllQuarantinedJobsAsync();
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            _lblStatusMessage.Text = "Access denied.";
+            XtraMessageBox.Show(ex.Message, "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
 
         XtraMessageBox.Show(
             $"Re-spooling Complete:\n\n• Successfully recovered: {summary.SuccessfullyRecovered}\n• Still failing / offline: {summary.StillFailing}\n• Total processed: {summary.TotalAttempted}",
@@ -550,7 +560,17 @@ public sealed class PrinterHardwareHealthControl : XtraUserControl
         }
 
         _lblStatusMessage.Text = $"Retrying job {focused.JobId}...";
-        var result = await _printerService.ReplayQuarantinedJobAsync(focused.JobId);
+        PrintDispatchResult result;
+        try
+        {
+            result = await _printerService.ReplayQuarantinedJobAsync(focused.JobId);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            _lblStatusMessage.Text = "Access denied.";
+            XtraMessageBox.Show(ex.Message, "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
 
         if (result.Success)
         {
@@ -585,8 +605,16 @@ public sealed class PrinterHardwareHealthControl : XtraUserControl
 
         if (confirm == DialogResult.Yes)
         {
-            await _printerService.DeleteQuarantinedJobAsync(focused.JobId);
-            await RefreshAllDataAsync();
+            try
+            {
+                await _printerService.DeleteQuarantinedJobAsync(focused.JobId);
+                await RefreshAllDataAsync();
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                _lblStatusMessage.Text = "Access denied.";
+                XtraMessageBox.Show(ex.Message, "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
     }
 

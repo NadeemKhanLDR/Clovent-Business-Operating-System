@@ -15,7 +15,7 @@ internal static class OperatorGrants
         var area = feature.Split('.')[0];
         return area switch
         {
-            "roles" or "users" or "businesssettings" => codes.Contains("menu." + area),
+            "roles" or "users" or "businesssettings" or "paymentmethods" => codes.Contains("menu." + area),
             "pos" => codes.Contains("menu.pos") ||
                      feature == "pos.collect" && codes.Contains("menu.customerreceivables"),
             _ => true
@@ -35,11 +35,24 @@ internal static class OperatorGrants
         "AssignUserBranchCommand" => "users.assignbranch",
         "AssignUserCompanyCommand" => "users.assigncompany",
         "CreateBusinessSettingsCommand" or "UpdateBusinessSettingsCommand" => "businesssettings.edit",
+        "CreatePaymentMethodCommand" => "paymentmethods.create",
+        "RenamePaymentMethodCommand" => "paymentmethods.edit",
+        "ActivatePaymentMethodCommand" => "paymentmethods.activate",
+        "DeactivatePaymentMethodCommand" => "paymentmethods.deactivate",
         "OverrideOrderLinePriceCommand" => "pos.priceoverride",
         "ApplyDiscountToOrderCommand" or "RemoveDiscountFromOrderCommand" => "pos.discount",
+        "ApplyServiceChargeToOrderCommand" or "RemoveServiceChargeFromOrderCommand" => "pos.servicecharge",
         "RemoveOrderLineCommand" or "VoidOrderLineCommand" or "UnvoidOrderLineCommand" or "VoidOrderCommand" or "VoidPaymentCommand" => "pos.void",
+        "CancelOrderCommand" => "pos.cancel",
+        "SplitOrderCommand" => "pos.splitbill",
+        "TransferOrderTableCommand" => "pos.transfertable",
+        "MergeTablesCommand" => "pos.mergetables",
         "ReopenOrderCommand" => "pos.reopen",
         "CompleteOrderCommand" or "AdvanceDeliveryCommand" => "pos.complete",
+        "OpenShiftCommand" => "shifts.open",
+        "CloseShiftCommand" => "shifts.close",
+        "RecordCashMovementCommand" => "shifts.cashmovement",
+        "CloseBusinessDayCommand" => "endofday.close",
         _ => null
     };
 }

@@ -224,4 +224,34 @@ public class DurableFilePrinterJobTrackerTests
         var unresolved = tracker.GetUnresolvedJobs();
         Assert.Equal(2, unresolved.Count);
     }
+
+    [Fact]
+    public void RestartRecovery_InFlightJob_UsesActiveDispatchRecoveryMessageDistinctFromSubmitted()
+    {
+        using var tempDir = new TempDirectory();
+        var inFlightJob = PrinterJob.Create("CustomerReceipt", Guid.NewGuid(), "POS-80", "InFlight payload");
+        var submittedJob = PrinterJob.Create("CustomerReceipt", Guid.NewGuid(), "POS-80", "Submitted payload");
+
+        {
+            var tracker1 = new DurableFilePrinterJobTracker(tempDir.Path);
+            tracker1.RecordJob(inFlightJob);
+            tracker1.MarkInFlight(inFlightJob.JobId);
+            tracker1.RecordJob(submittedJob);
+            tracker1.MarkSubmitted(submittedJob.JobId);
+        }
+
+        {
+            var tracker2 = new DurableFilePrinterJobTracker(tempDir.Path);
+            var recoveredInFlight = tracker2.GetJob(inFlightJob.JobId)!;
+            var recoveredSubmitted = tracker2.GetJob(submittedJob.JobId)!;
+
+            Assert.Equal(PrinterJobStatus.Ambiguous, recoveredInFlight.Status);
+            Assert.Contains("active dispatch", recoveredInFlight.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("manual inspection", recoveredInFlight.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+
+            Assert.Equal(PrinterJobStatus.Ambiguous, recoveredSubmitted.Status);
+            Assert.Contains("after spooler submission", recoveredSubmitted.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.NotEqual(recoveredInFlight.ErrorMessage, recoveredSubmitted.ErrorMessage);
+        }
+    }
 }

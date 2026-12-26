@@ -43,17 +43,33 @@ public sealed class OutboxRepository(RestaurantDbContext dbContext) : IOutboxRep
         var pendingStatus = OutboxMessageStatus.Pending;
         var retryStatus = OutboxMessageStatus.RetryScheduled;
 
-        var allEligible = await dbContext.OutboxMessages
-            .Where(m => m.Status == pendingStatus || m.Status == retryStatus)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
-
-        var candidates = allEligible
-            .Where(m => m.AvailableAtUtc <= now)
-            .OrderByDescending(m => m.Priority)
-            .ThenBy(m => m.AvailableAtUtc)
-            .Take(batchSize)
-            .ToList();
+        var isSqlServer = dbContext.Database.ProviderName?.Contains("SqlServer", StringComparison.OrdinalIgnoreCase) == true;
+        List<OutboxMessage> candidates;
+        if (isSqlServer)
+        {
+            candidates = await dbContext.OutboxMessages
+                .Where(m => (m.Status == pendingStatus || m.Status == retryStatus) &&
+                            ((m.NextRetryAtUtc != null && m.NextRetryAtUtc <= now) ||
+                             (m.NextRetryAtUtc == null && m.CreatedAtUtc <= now)))
+                .OrderByDescending(m => m.Priority)
+                .ThenBy(m => m.CreatedAtUtc)
+                .Take(batchSize)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        else
+        {
+            var raw = await dbContext.OutboxMessages
+                .Where(m => m.Status == pendingStatus || m.Status == retryStatus)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            candidates = raw
+                .Where(m => m.AvailableAtUtc <= now)
+                .OrderByDescending(m => m.Priority)
+                .ThenBy(m => m.AvailableAtUtc)
+                .Take(batchSize)
+                .ToList();
+        }
 
         if (candidates.Count == 0)
         {
@@ -162,16 +178,15 @@ public sealed class OutboxRepository(RestaurantDbContext dbContext) : IOutboxRep
     /// <inheritdoc/>
     public async Task<IReadOnlyList<OutboxMessage>> GetUncompletedMessagesByTypeAsync(string messageType, int maxCount = 100, CancellationToken cancellationToken = default)
     {
-        var allByType = await dbContext.OutboxMessages
-            .Where(m => m.MessageType == messageType)
+        var completedStatus = OutboxMessageStatus.Completed;
+
+        var results = await dbContext.OutboxMessages
+            .Where(m => m.MessageType == messageType && m.Status != completedStatus)
             .OrderBy(m => m.CreatedAtUtc)
+            .Take(maxCount)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        return allByType
-            .Where(m => m.Status != OutboxMessageStatus.Completed)
-            .Take(maxCount)
-            .ToList()
-            .AsReadOnly();
+        return results.AsReadOnly();
     }
 }

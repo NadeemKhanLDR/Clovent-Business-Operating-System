@@ -72,6 +72,18 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
         var duplicateCount = 0;
         var failedCount = 0;
         var errors = new List<string>();
+        var seenBatchIds = new HashSet<Guid>();
+
+        try
+        {
+            EmergencyTransaction.ValidateChain(pending);
+        }
+        catch (ContinuityTamperException chainEx)
+        {
+            _logger?.LogWarning(chainEx,
+                "Emergency journal chain validation detected a discontinuity or integrity issue across {Count} pending transaction(s); verifying each record individually.",
+                pending.Count);
+        }
 
         var paymentMethods = await _paymentMethodRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
         var cashMethod = paymentMethods.FirstOrDefault(p => p.Name.Value.Equals("Cash", StringComparison.OrdinalIgnoreCase))
@@ -84,12 +96,23 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
             return new EmergencyReplayResult(pending.Count, 0, 0, pending.Count, new[] { msg });
         }
 
+        EmergencyTransaction? previousValidTx = null;
         foreach (var tx in pending)
         {
             var scopeAuthorized = false;
             var idempotencyKey = $"emergency:{tx.TransactionId}";
             try
             {
+                if (!seenBatchIds.Add(tx.TransactionId))
+                {
+                    tx.ReconciliationStatus = ReconciliationStatus.Conflict;
+                    tx.ReconciliationDetails = "Tamper check failed: Duplicate transaction identity detected within pending replay batch.";
+                    await _journalStore.UpdateAsync(tx, cancellationToken).ConfigureAwait(false);
+                    failedCount++;
+                    errors.Add($"Transaction {tx.TransactionId} rejected: Duplicate transaction identity in pending batch.");
+                    continue;
+                }
+
                 // Step 1: Verify cryptographic checksum and HMAC signature
                 if (!tx.VerifyChecksum() || string.IsNullOrWhiteSpace(tx.HmacSignature) || !tx.VerifyHmacSignature())
                 {
@@ -100,6 +123,18 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                     errors.Add($"Transaction {tx.TransactionId} rejected: Cryptographic verification mismatch.");
                     continue;
                 }
+
+                if (previousValidTx != null && string.Equals(previousValidTx.TerminalId, tx.TerminalId, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (tx.SequenceNumber != previousValidTx.SequenceNumber + 1 ||
+                        !string.Equals(tx.PreviousTransactionHash, previousValidTx.HmacSignature, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _logger?.LogWarning(
+                            "Journal continuity warning for terminal {TerminalId}: expected seq {ExpectedSeq} / prev hash {ExpectedHash}, found seq {ActualSeq} for transaction {TransactionId}.",
+                            tx.TerminalId, previousValidTx.SequenceNumber + 1, previousValidTx.HmacSignature, tx.SequenceNumber, tx.TransactionId);
+                    }
+                }
+                previousValidTx = tx;
 
                 if (_replayScope is not null)
                     await _replayScope.ValidateAsync(tx.WarehouseId, tx.BranchId, cancellationToken).ConfigureAwait(false);
@@ -203,7 +238,7 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                         l.LineTotal,
                         l.Notes,
                         l.TaxRatePercentage > 0m ? "Taxable" : "Exempt",
-                        $"PK-TAX-{l.TaxRatePercentage:0.##}",
+                        l.TaxRatePercentage > 0m ? $"PK-TAX-{l.TaxRatePercentage:0.##}" : "PK-EXEMPT",
                         l.TaxRatePercentage,
                         l.TaxIsInclusive,
                         l.TaxIsInclusive ? l.LineTotal - l.DiscountAmount - l.TaxAmount : l.LineTotal - l.DiscountAmount,
@@ -366,10 +401,22 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
 
                 failedCount++;
                 errors.Add($"Failed to replay {tx.TransactionId}: {ex.Message}");
-                _logger?.LogError(ex, "Failed to replay emergency transaction {TransactionId}", tx.TransactionId);
 
-                tx.ReconciliationStatus = ReconciliationStatus.RequiresManagerReview;
-                tx.ReconciliationDetails = $"Replay exception: {ex.Message}";
+                if (IsTransientReplayException(ex, cancellationToken))
+                {
+                    _logger?.LogWarning(ex,
+                        "Transient failure while replaying emergency transaction {TransactionId}; keeping status as PendingReplay for retry.",
+                        tx.TransactionId);
+                    tx.ReconciliationStatus = ReconciliationStatus.PendingReplay;
+                    tx.ReconciliationDetails = $"Transient replay failure (will retry): {ex.Message}";
+                }
+                else
+                {
+                    _logger?.LogError(ex, "Permanent failure while replaying emergency transaction {TransactionId}", tx.TransactionId);
+                    tx.ReconciliationStatus = ReconciliationStatus.RequiresManagerReview;
+                    tx.ReconciliationDetails = $"Replay exception: {ex.Message}";
+                }
+
                 await _journalStore.UpdateAsync(tx, cancellationToken).ConfigureAwait(false);
             }
         }
@@ -393,5 +440,38 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
             throw new Clovent.Platform.Execution.ScopeMismatchException(
                 "Replay identity belongs to a different warehouse or does not represent a completed matching payment.");
         await _replayScope.ValidateAsync(order.WarehouseId.Value, tx.BranchId, ct).ConfigureAwait(false);
+    }
+
+    private static bool IsTransientReplayException(Exception ex, CancellationToken callerToken)
+    {
+        Exception? current = ex;
+        for (var depth = 0; current is not null && depth < 6; depth++, current = current.InnerException)
+        {
+            if (current is TimeoutException
+                or IOException
+                or System.Net.Http.HttpRequestException
+                or System.Net.Sockets.SocketException
+                or Clovent.Platform.Sync.NetworkOfflineException)
+            {
+                return true;
+            }
+
+            if (current is OperationCanceledException && !callerToken.IsCancellationRequested)
+            {
+                return true;
+            }
+
+            if (current is System.Data.Common.DbException dbEx && dbEx.IsTransient)
+            {
+                return true;
+            }
+
+            if (string.Equals(current.GetType().Name, "DbUpdateConcurrencyException", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

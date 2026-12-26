@@ -190,6 +190,8 @@ public sealed class DurableFilePrinterJobTracker : IPrinterJobTracker
         {
             job.Status = PrinterJobStatus.Submitted;
             job.SubmittedAtUtc = DateTimeOffset.UtcNow;
+            job.CompletedAtUtc = null;
+            job.ErrorMessage = null;
             job.AttemptCount++;
             PersistJob(job);
         }

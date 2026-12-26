@@ -23,8 +23,8 @@ if (-not $fullPath -or -not (Test-Path $ReleaseDir)) {
 }
 $scanTargets += $fullPath.Path
 
+$AdditionalPaths = @($AdditionalPaths | ForEach-Object { $_ -split ',' } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 foreach ($extra in $AdditionalPaths) {
-    if ([string]::IsNullOrWhiteSpace($extra)) { continue }
     $resolvedExtra = Resolve-Path $extra -ErrorAction SilentlyContinue
     if (-not $resolvedExtra -or -not (Test-Path $resolvedExtra.Path)) {
         Write-Host "[ERROR] Additional scan target does not exist: $extra" -ForegroundColor Red
@@ -46,28 +46,55 @@ $violations = @()
 $totalFilesInspected = 0
 
 foreach ($targetPath in $scanTargets) {
-$totalFilesInspected += (Get-ChildItem -Path $targetPath -Recurse -File).Count
+$targetFiles = @(Get-ChildItem -Path $targetPath -Recurse -File -ErrorAction SilentlyContinue)
+$totalFilesInspected += $targetFiles.Count
 
 # 1. Private signing keys & certificates
 $keyPatterns = @("*.privatekey", "*.pfx", "*.pem", "*.key", "*.snk", "*private_key*.xml", "*vendor_private_key*")
 foreach ($pat in $keyPatterns) {
-    $found = Get-ChildItem -Path $targetPath -Filter $pat -Recurse -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -notlike "System.Private.*" }
+    $found = @(Get-ChildItem -Path $targetPath -Filter $pat -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notlike "System.Private.*" })
     foreach ($f in $found) {
         $violations += "FORBIDDEN KEY FILE: $($f.FullName)"
     }
 }
 
 # 2. Development / non-production settings & QA artifacts
-$devSettings = @(Get-ChildItem -Path $targetPath -Filter "*Development*.json" -Recurse -File -ErrorAction SilentlyContinue)
-$devSettings += @(Get-ChildItem -Path $targetPath -Filter "appsettings.Local.json" -Recurse -File -ErrorAction SilentlyContinue)
-$devSettings += @(Get-ChildItem -Path $targetPath -Filter "appsettings.Staging.json" -Recurse -File -ErrorAction SilentlyContinue)
-$devSettings += @(Get-ChildItem -Path $targetPath -Filter "appsettings.QA.json" -Recurse -File -ErrorAction SilentlyContinue)
-$devSettings += @(Get-ChildItem -Path $targetPath -Filter "appsettings.Test.json" -Recurse -File -ErrorAction SilentlyContinue)
-$devSettings += @(Get-ChildItem -Path $targetPath -Filter "appsettings.Debug.json" -Recurse -File -ErrorAction SilentlyContinue)
-$devSettings += @(Get-ChildItem -Path $targetPath -Filter "Clovent.Desktop.QA.exe" -Recurse -File -ErrorAction SilentlyContinue)
+$devPatterns = @(
+    "*Development*.json",
+    "appsettings.Local.json",
+    "appsettings.Staging.json",
+    "appsettings.QA.json",
+    "appsettings.Test.json",
+    "appsettings.Debug.json",
+    "Clovent.Desktop.QA.exe",
+    "*QaAutoLogin*",
+    "*CBOS-QA-*",
+    "Start-CbosQA*"
+)
+$devSettings = @()
+foreach ($pat in $devPatterns) {
+    $devSettings += @(Get-ChildItem -Path $targetPath -Filter $pat -Recurse -File -ErrorAction SilentlyContinue)
+}
+$devSettings = @($devSettings | Sort-Object -Property FullName -Unique)
 foreach ($f in $devSettings) {
     $violations += "DEVELOPMENT/QA ARTIFACT FOUND: $($f.FullName)"
+}
+
+# 2b. Unapproved environment files and scripts
+$unapprovedEnvFiles = @($targetFiles | Where-Object {
+    $_.Name -ieq ".env" -or $_.Name -ilike ".env.*" -or $_.Extension -ieq ".env"
+})
+foreach ($f in $unapprovedEnvFiles) {
+    $violations += "UNAPPROVED ENVIRONMENT FILE FOUND: $($f.FullName)"
+}
+
+$scriptExtensions = @(".ps1", ".psm1", ".psd1", ".bat", ".cmd", ".sh", ".vbs")
+$unapprovedScriptFiles = @($targetFiles | Where-Object {
+    $scriptExtensions -contains $_.Extension.ToLowerInvariant()
+})
+foreach ($f in $unapprovedScriptFiles) {
+    $violations += "UNAPPROVED SCRIPT FILE FOUND: $($f.FullName)"
 }
 
 # 3. Development / Test licenses
@@ -78,7 +105,7 @@ foreach ($f in $devLicenses) {
 }
 
 # 4. Universal / Wildcard license in generic release
-$genericLicense = Get-ChildItem -Path $targetPath -Filter "clovent.lic" -Recurse -File -ErrorAction SilentlyContinue
+$genericLicense = @(Get-ChildItem -Path $targetPath -Filter "clovent.lic" -Recurse -File -ErrorAction SilentlyContinue)
 foreach ($f in $genericLicense) {
     $violations += "UNIVERSAL/UNAUTHORIZED LICENSE IN GENERIC RELEASE: $($f.FullName) (Generic production release must NOT bundle an active license)"
 }
@@ -86,14 +113,14 @@ foreach ($f in $genericLicense) {
 # 5. Source code files (*.cs, *.csproj, *.sln, *.slnx)
 $sourcePatterns = @("*.cs", "*.csproj", "*.sln", "*.slnx", "*.vb", "*.fs")
 foreach ($pat in $sourcePatterns) {
-    $found = Get-ChildItem -Path $targetPath -Filter $pat -Recurse -File -ErrorAction SilentlyContinue
+    $found = @(Get-ChildItem -Path $targetPath -Filter $pat -Recurse -File -ErrorAction SilentlyContinue)
     foreach ($f in $found) {
         $violations += "SOURCE CODE FILE FOUND: $($f.FullName)"
     }
 }
 
 # 6. PDB debug symbol files
-$pdbs = Get-ChildItem -Path $targetPath -Filter "*.pdb" -Recurse -File -ErrorAction SilentlyContinue
+$pdbs = @(Get-ChildItem -Path $targetPath -Filter "*.pdb" -Recurse -File -ErrorAction SilentlyContinue)
 foreach ($f in $pdbs) {
     $violations += "PDB DEBUG SYMBOL FOUND: $($f.FullName)"
 }
@@ -101,16 +128,17 @@ foreach ($f in $pdbs) {
 # 7. Database backup and data files (*.bak, *.mdf, *.ldf, *.sqlite, *.db)
 $dbPatterns = @("*.bak", "*.mdf", "*.ldf", "*.ndf", "*.sqlite", "*.db")
 foreach ($pat in $dbPatterns) {
-    $found = Get-ChildItem -Path $targetPath -Filter $pat -Recurse -File -ErrorAction SilentlyContinue
+    $found = @(Get-ChildItem -Path $targetPath -Filter $pat -Recurse -File -ErrorAction SilentlyContinue)
     foreach ($f in $found) {
         $violations += "DATABASE/BACKUP FILE FOUND: $($f.FullName)"
     }
 }
 
 # 8. Content inspection for sensitive secrets (Admin123!, plain-text SQL passwords, RSA Private Key markers, dev connection strings)
-$textFiles = Get-ChildItem -Path $targetPath -Recurse -File | Where-Object {
-    $_.Extension -in @(".json", ".config", ".xml", ".txt", ".lic", ".ps1", ".env", ".yaml", ".yml")
-}
+$textExtensions = @(".json", ".config", ".xml", ".txt", ".lic", ".ps1", ".env", ".yaml", ".yml", ".ini", ".cfg", ".properties", ".toml")
+$textFiles = @($targetFiles | Where-Object {
+    $textExtensions -contains $_.Extension.ToLowerInvariant() -or $_.Name -ieq ".env" -or $_.Name -ilike ".env.*"
+})
 
 foreach ($tf in $textFiles) {
     $content = Get-Content $tf.FullName -Raw -ErrorAction SilentlyContinue
@@ -135,6 +163,11 @@ foreach ($tf in $textFiles) {
 # Report results
 Write-Host "Scan completed." -ForegroundColor Gray
 Write-Host "Total files inspected: $totalFilesInspected" -ForegroundColor Gray
+
+if ($totalFilesInspected -eq 0) {
+    Write-Host "`n[ERROR] No files found in scan target(s). An empty release package cannot pass the security gate." -ForegroundColor Red
+    exit 1
+}
 
 if ($violations.Count -gt 0) {
     Write-Host "`n[SECURITY VIOLATIONS DETECTED: $($violations.Count)]" -ForegroundColor Red

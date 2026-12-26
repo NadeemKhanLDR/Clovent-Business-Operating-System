@@ -211,5 +211,10 @@ public sealed partial class KitchenTicketViewerView : XtraUserControl
         string WaitDisplay,
         DateTimeOffset CreatedAtUtc,
         DateTimeOffset? StartedAtUtc,
-        DateTimeOffset? ReadyAtUtc);
+        DateTimeOffset? ReadyAtUtc)
+    {
+        public string CreatedAtDisplay => DateTimeDisplay.Format(CreatedAtUtc);
+        public string StartedAtDisplay => StartedAtUtc.HasValue ? DateTimeDisplay.Format(StartedAtUtc) : "-";
+        public string ReadyAtDisplay => ReadyAtUtc.HasValue ? DateTimeDisplay.Format(ReadyAtUtc) : "-";
+    }
 }

@@ -186,4 +186,48 @@ public sealed class PrinterHealthAndQuarantineTests : IDisposable
         Assert.Equal("Thermal cutter blade blocked", tracked.ErrorMessage);
         Assert.NotNull(tracked.CompletedAtUtc);
     }
+
+    [Fact]
+    public void InMemoryPrinterJobTracker_ReplayFromQuarantinedToSubmitted_ClearsStaleErrorAndCompletedAt()
+    {
+        var tracker = new InMemoryPrinterJobTracker();
+        var job = PrinterJob.Create("CustomerReceipt", Guid.NewGuid(), "POS-80", "Receipt Text");
+        tracker.RecordJob(job);
+        tracker.MarkQueued(job.JobId);
+        tracker.MarkQuarantined(job.JobId, "Paper out");
+
+        tracker.MarkQueued(job.JobId);
+        tracker.MarkInFlight(job.JobId);
+        tracker.MarkSubmitted(job.JobId);
+
+        var tracked = tracker.GetJob(job.JobId);
+        Assert.NotNull(tracked);
+        Assert.Equal(PrinterJobStatus.Submitted, tracked.Status);
+        Assert.Null(tracked.ErrorMessage);
+        Assert.Null(tracked.CompletedAtUtc);
+        Assert.NotNull(tracked.SubmittedAtUtc);
+        Assert.Equal(1, tracked.AttemptCount);
+    }
+
+    [Fact]
+    public void DurableFilePrinterJobTracker_ReplayFromQuarantinedToSubmitted_PersistsCleanState()
+    {
+        var tracker = new DurableFilePrinterJobTracker(_tempQuarantineDir);
+        var job = PrinterJob.Create("CustomerReceipt", Guid.NewGuid(), "POS-80", "Receipt Text");
+        tracker.RecordJob(job);
+        tracker.MarkQueued(job.JobId);
+        tracker.MarkQuarantined(job.JobId, "Cover open");
+
+        tracker.MarkQueued(job.JobId);
+        tracker.MarkInFlight(job.JobId);
+        tracker.MarkSubmitted(job.JobId);
+
+        var tracked = tracker.GetJob(job.JobId);
+        Assert.NotNull(tracked);
+        Assert.Equal(PrinterJobStatus.Submitted, tracked.Status);
+        Assert.Null(tracked.ErrorMessage);
+        Assert.Null(tracked.CompletedAtUtc);
+        Assert.NotNull(tracked.SubmittedAtUtc);
+        Assert.Equal(1, tracked.AttemptCount);
+    }
 }

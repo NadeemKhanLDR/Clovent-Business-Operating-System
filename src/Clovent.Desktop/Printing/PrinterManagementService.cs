@@ -681,6 +681,8 @@ public sealed class PrinterManagementService
         Guid jobId,
         CancellationToken cancellationToken = default)
     {
+        await EnsurePermissionAsync("feature.printers.manage", "replay quarantined print jobs").ConfigureAwait(false);
+
         var quarantinedJob = await _quarantineStore.GetJobAsync(jobId, cancellationToken).ConfigureAwait(false);
         if (quarantinedJob == null)
         {
@@ -721,7 +723,16 @@ public sealed class PrinterManagementService
             quarantinedJob.IsReprint,
             quarantinedJob.ReprintCount,
             quarantinedJob.ReprintReason,
-            quarantinedJob.CorrelationId);
+            quarantinedJob.CorrelationId,
+            jobId: quarantinedJob.JobId);
+
+        if (_jobTracker.GetJob(quarantinedJob.JobId) == null)
+        {
+            _jobTracker.RecordJob(job);
+        }
+
+        _jobTracker.MarkQueued(job.JobId);
+        _jobTracker.MarkInFlight(job.JobId);
 
         try
         {
@@ -735,15 +746,28 @@ public sealed class PrinterManagementService
             }
             else
             {
+                var errorMessage = dispatchResult.ErrorMessage ?? "Replay dispatch failed.";
+                _jobTracker.MarkQuarantined(job.JobId, errorMessage);
                 quarantinedJob.RetryCount++;
                 quarantinedJob.LastRetryAtUtc = DateTimeOffset.UtcNow;
-                quarantinedJob.LastRetryError = dispatchResult.ErrorMessage;
+                quarantinedJob.LastRetryError = errorMessage;
                 await _quarantineStore.UpdateJobAsync(quarantinedJob, cancellationToken).ConfigureAwait(false);
                 return dispatchResult;
             }
         }
+        catch (OperationCanceledException)
+        {
+            const string cancelReason = "Replay dispatch operation cancelled or timed out before spooler confirmation.";
+            _jobTracker.MarkAmbiguous(job.JobId, cancelReason);
+            quarantinedJob.RetryCount++;
+            quarantinedJob.LastRetryAtUtc = DateTimeOffset.UtcNow;
+            quarantinedJob.LastRetryError = cancelReason;
+            await _quarantineStore.UpdateJobAsync(quarantinedJob, cancellationToken).ConfigureAwait(false);
+            return PrintDispatchResult.Ambiguous(profile.SystemPrinterName, "Replay dispatch timed out; spooler acceptance uncertain.");
+        }
         catch (Exception ex)
         {
+            _jobTracker.MarkQuarantined(job.JobId, ex.Message);
             quarantinedJob.RetryCount++;
             quarantinedJob.LastRetryAtUtc = DateTimeOffset.UtcNow;
             quarantinedJob.LastRetryError = ex.Message;
@@ -758,6 +782,8 @@ public sealed class PrinterManagementService
     public async Task<QuarantineReplaySummary> ReplayAllQuarantinedJobsAsync(
         CancellationToken cancellationToken = default)
     {
+        await EnsurePermissionAsync("feature.printers.manage", "replay all quarantined print jobs").ConfigureAwait(false);
+
         var quarantinedJobs = await _quarantineStore.GetQuarantinedJobsAsync(cancellationToken).ConfigureAwait(false);
         int successCount = 0;
         int failureCount = 0;
@@ -779,8 +805,11 @@ public sealed class PrinterManagementService
     }
 
     /// <summary>Deletes a quarantined job from storage without printing.</summary>
-    public Task<bool> DeleteQuarantinedJobAsync(Guid jobId, CancellationToken cancellationToken = default) =>
-        _quarantineStore.DeleteJobAsync(jobId, cancellationToken);
+    public async Task<bool> DeleteQuarantinedJobAsync(Guid jobId, CancellationToken cancellationToken = default)
+    {
+        await EnsurePermissionAsync("feature.printers.manage", "delete quarantined print jobs").ConfigureAwait(false);
+        return await _quarantineStore.DeleteJobAsync(jobId, cancellationToken).ConfigureAwait(false);
+    }
 
     /// <summary>Lists all currently quarantined print jobs.</summary>
     public Task<IReadOnlyList<QuarantinedPrintJob>> GetQuarantinedJobsAsync(CancellationToken cancellationToken = default) =>

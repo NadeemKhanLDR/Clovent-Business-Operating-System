@@ -202,4 +202,56 @@ public class ReceiptSnapshotFormatterTests
         Assert.Contains("Signature Line:", testSlip);
         Assert.Contains("Enabled", testSlip);
     }
+
+    [Fact]
+    public void Format_WithTaxBreakdown_RendersIndividualTaxLines()
+    {
+        var data = CreateSampleData() with
+        {
+            TaxBreakdown =
+            [
+                new PrintableReceiptTax("GST 16%", 16m, 200.00m),
+                new PrintableReceiptTax("PRA 5%", 5m, 33.60m)
+            ]
+        };
+
+        var result = ReceiptSnapshotFormatter.Format(data, new ReceiptRenderOptions(PaperWidth.Width80mm, CharactersPerLine: 42));
+
+        Assert.Contains("Tax (GST 16%):", result.FormattedText);
+        Assert.Contains("200.00", result.FormattedText);
+        Assert.Contains("Tax (PRA 5%):", result.FormattedText);
+        Assert.Contains("33.60", result.FormattedText);
+        Assert.DoesNotContain("\nTax:", result.FormattedText);
+    }
+
+    [Fact]
+    public void Format_WithEmptyTaxBreakdown_FallsBackToTaxTotalLine()
+    {
+        var data = CreateSampleData() with { TaxBreakdown = [] };
+
+        var result = ReceiptSnapshotFormatter.Format(data, new ReceiptRenderOptions(PaperWidth.Width80mm, CharactersPerLine: 42));
+
+        Assert.Contains("Tax:", result.FormattedText);
+        Assert.Contains("233.60", result.FormattedText);
+    }
+
+    [Theory]
+    [InlineData(PaperWidth.Width58mm, 32)]
+    [InlineData(PaperWidth.Width80mm, 42)]
+    public void Format_LongProductName_PlacesNameOnOwnLineAndPreservesQtyPriceAndTotal(PaperWidth paperWidth, int columns)
+    {
+        const string longName = "Chargrilled Peri Peri Chicken Platter With Garlic Herb Rice";
+        var data = CreateSampleData(itemName: longName);
+        var options = new ReceiptRenderOptions(paperWidth, CharactersPerLine: columns);
+
+        var result = ReceiptSnapshotFormatter.Format(data, options);
+        var lines = result.FormattedText.Split('\n', StringSplitOptions.TrimEntries);
+
+        var nameIndex = Array.IndexOf(lines, longName);
+        Assert.True(nameIndex >= 0, $"Expected full product name '{longName}' on its own line for {paperWidth}.");
+        Assert.True(nameIndex + 1 < lines.Length);
+        var detailLine = lines[nameIndex + 1];
+        Assert.Contains("x2 @ 650.00", detailLine);
+        Assert.Contains("1,300.00", detailLine);
+    }
 }

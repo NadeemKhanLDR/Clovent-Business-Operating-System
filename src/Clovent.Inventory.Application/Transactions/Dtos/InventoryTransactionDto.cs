@@ -14,6 +14,15 @@ public sealed record InventoryTransactionDto(
     string? Notes,
     DateTimeOffset OccurredAtUtc)
 {
+    /// <summary>
+    /// Signed effect of this movement on <c>WarehouseStock.QuantityOnHand</c>.
+    /// Positive for inbound movements and legacy unqualified adjustments; negative for
+    /// outbound movements and <see cref="InventoryTransactionType.Adjustment"/> entries marked <c>:Decrease</c>.
+    /// </summary>
+    public decimal SignedQuantity => Enum.TryParse<InventoryTransactionType>(TransactionType, ignoreCase: true, out var parsed)
+        ? InventoryTransaction.ComputeSignedQuantity(parsed, Quantity, ReferenceType)
+        : Quantity;
+
     /// <summary>Projects a domain <see cref="InventoryTransaction"/> into its DTO.</summary>
     public static InventoryTransactionDto FromDomain(InventoryTransaction transaction) => new(
         transaction.Id.Value,

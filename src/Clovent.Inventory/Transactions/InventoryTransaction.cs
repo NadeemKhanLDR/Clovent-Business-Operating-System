@@ -32,13 +32,23 @@ public sealed class InventoryTransaction : AggregateRoot<InventoryTransactionId>
     /// Positive for inbound movements, negative for outbound movements and
     /// <see cref="InventoryTransactionType.Adjustment"/> entries marked <c>:Decrease</c>.
     /// </summary>
-    public decimal SignedQuantity => TransactionType switch
-    {
-        InventoryTransactionType.Issue or InventoryTransactionType.TransferOut => -Quantity,
-        InventoryTransactionType.Adjustment when ReferenceType is not null &&
-            ReferenceType.EndsWith(":Decrease", StringComparison.OrdinalIgnoreCase) => -Quantity,
-        _ => Quantity
-    };
+    public decimal SignedQuantity => ComputeSignedQuantity(TransactionType, Quantity, ReferenceType);
+
+    /// <summary>
+    /// Computes the signed effect of a stock movement on <c>WarehouseStock.QuantityOnHand</c>.
+    /// Positive for inbound movements and legacy unqualified adjustments; negative for
+    /// <see cref="InventoryTransactionType.Issue"/>, <see cref="InventoryTransactionType.TransferOut"/>,
+    /// and <see cref="InventoryTransactionType.Adjustment"/> entries whose <paramref name="referenceType"/>
+    /// ends with <c>:Decrease</c>.
+    /// </summary>
+    public static decimal ComputeSignedQuantity(InventoryTransactionType transactionType, decimal quantity, string? referenceType) =>
+        transactionType switch
+        {
+            InventoryTransactionType.Issue or InventoryTransactionType.TransferOut => -quantity,
+            InventoryTransactionType.Adjustment when referenceType is not null &&
+                referenceType.EndsWith(":Decrease", StringComparison.OrdinalIgnoreCase) => -quantity,
+            _ => quantity
+        };
 
     /// <summary>The kind of record this movement traces back to (e.g. <c>"StockAdjustment"</c>, <c>"StockTransfer"</c>), if any.</summary>
     public string? ReferenceType { get; }

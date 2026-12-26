@@ -14,13 +14,43 @@ namespace Clovent.Inventory.Application.WarehouseStocks.Commands;
 public sealed record ReceiveStockCommand(Guid WarehouseStockId, decimal Quantity, string? Notes = null) : IRequest<WarehouseStockDto>;
 
 /// <summary>Handles <see cref="ReceiveStockCommand"/>.</summary>
-public sealed class ReceiveStockCommandHandler(IWarehouseStockRepository stockRepository, IInventoryTransactionRepository transactionRepository)
+public sealed class ReceiveStockCommandHandler(
+    IWarehouseStockRepository stockRepository,
+    IInventoryTransactionRepository transactionRepository,
+    IUnitOfWork? unitOfWork = null)
     : IRequestHandler<ReceiveStockCommand, WarehouseStockDto>
 {
     /// <inheritdoc/>
     public async Task<WarehouseStockDto> Handle(ReceiveStockCommand request, CancellationToken cancellationToken)
     {
-        var stock = await stockRepository.GetByIdAsync(new WarehouseStockId(request.WarehouseStockId), cancellationToken)
+        var stockId = new WarehouseStockId(request.WarehouseStockId);
+        var initialStock = await stockRepository.GetByIdAsync(stockId, cancellationToken)
+            ?? throw new NotFoundException(nameof(WarehouseStock), request.WarehouseStockId);
+
+        if (unitOfWork is not null)
+        {
+            return await unitOfWork.ExecuteStockMovementAtomicallyAsync(
+                initialStock.WarehouseId.Value,
+                initialStock.ProductVariantId.Value,
+                ct => ReceiveStockCoreAsync(stockId, request, ct),
+                async ct =>
+                {
+                    var committed = await stockRepository.GetByIdAsync(stockId, ct)
+                        ?? throw new NotFoundException(nameof(WarehouseStock), request.WarehouseStockId);
+                    return WarehouseStockDto.FromDomain(committed);
+                },
+                cancellationToken);
+        }
+
+        return await ReceiveStockCoreAsync(stockId, request, cancellationToken);
+    }
+
+    private async Task<WarehouseStockDto> ReceiveStockCoreAsync(
+        WarehouseStockId stockId,
+        ReceiveStockCommand request,
+        CancellationToken cancellationToken)
+    {
+        var stock = await stockRepository.GetByIdAsync(stockId, cancellationToken)
             ?? throw new NotFoundException(nameof(WarehouseStock), request.WarehouseStockId);
 
         stock.Receive(request.Quantity);

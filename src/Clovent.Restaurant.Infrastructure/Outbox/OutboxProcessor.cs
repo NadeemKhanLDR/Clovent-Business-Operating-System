@@ -1,6 +1,7 @@
 using Clovent.Platform.CircuitBreakers;
 using Clovent.Restaurant.Application.Outbox;
 using Clovent.Restaurant.Outbox;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -118,13 +119,24 @@ public sealed class OutboxProcessor : IOutboxProcessor, IHostedService, IDisposa
         if (stale.Count == 0) return 0;
 
         _logger.LogWarning("Found {Count} stale processing outbox messages left behind by crash/termination. Resetting for recovery.", stale.Count);
+        var recoveredCount = 0;
         foreach (var message in stale)
         {
-            message.ResetForRecovery();
-            await repository.UpdateAsync(message, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                message.ResetForRecovery();
+                await repository.UpdateAsync(message, cancellationToken).ConfigureAwait(false);
+                recoveredCount++;
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                _logger.LogWarning(ex,
+                    "Skipping stale outbox message {Id} during recovery because another worker updated it concurrently.",
+                    message.Id);
+            }
         }
 
-        return stale.Count;
+        return recoveredCount;
     }
 
     /// <inheritdoc/>

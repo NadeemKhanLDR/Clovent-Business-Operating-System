@@ -17,4 +17,16 @@ public interface IUnitOfWork
         Func<CancellationToken, Task<TResult>> onDuplicateReferenceRecovery,
         CancellationToken cancellationToken = default) =>
         operation(cancellationToken);
+
+    /// <summary>
+    /// Executes a multi-key stock movement (such as a warehouse transfer) atomically inside a database
+    /// transaction, acquiring exclusive per-(WarehouseId, ProductVariantId) locks in deterministic sorted
+    /// order to prevent deadlocks, with unique-constraint deduplication recovery.
+    /// </summary>
+    Task<TResult> ExecuteMultiStockMovementAtomicallyAsync<TResult>(
+        IReadOnlyCollection<(Guid WarehouseId, Guid ProductVariantId)> stockKeys,
+        Func<CancellationToken, Task<TResult>> operation,
+        Func<CancellationToken, Task<TResult>> onDuplicateReferenceRecovery,
+        CancellationToken cancellationToken = default) =>
+        operation(cancellationToken);
 }

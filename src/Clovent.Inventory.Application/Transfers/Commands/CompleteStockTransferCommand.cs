@@ -22,13 +22,46 @@ public sealed record CompleteStockTransferCommand(Guid StockTransferId) : IReque
 public sealed class CompleteStockTransferCommandHandler(
     IStockTransferRepository transferRepository,
     IWarehouseStockRepository stockRepository,
-    IInventoryTransactionRepository transactionRepository) : IRequestHandler<CompleteStockTransferCommand, StockTransferDto>
+    IInventoryTransactionRepository transactionRepository,
+    IUnitOfWork? unitOfWork = null) : IRequestHandler<CompleteStockTransferCommand, StockTransferDto>
 {
     /// <inheritdoc/>
     public async Task<StockTransferDto> Handle(CompleteStockTransferCommand request, CancellationToken cancellationToken)
     {
-        var transfer = await transferRepository.GetByIdAsync(new StockTransferId(request.StockTransferId), cancellationToken)
+        var transferId = new StockTransferId(request.StockTransferId);
+        var initialTransfer = await transferRepository.GetByIdAsync(transferId, cancellationToken)
             ?? throw new NotFoundException(nameof(StockTransfer), request.StockTransferId);
+
+        if (unitOfWork is not null)
+        {
+            var stockKeys = new[]
+            {
+                (initialTransfer.SourceWarehouseId.Value, initialTransfer.ProductVariantId.Value),
+                (initialTransfer.DestinationWarehouseId.Value, initialTransfer.ProductVariantId.Value)
+            };
+
+            return await unitOfWork.ExecuteMultiStockMovementAtomicallyAsync(
+                stockKeys,
+                ct => CompleteTransferCoreAsync(transferId, request.StockTransferId, ct),
+                async ct =>
+                {
+                    var committed = await transferRepository.GetByIdAsync(transferId, ct)
+                        ?? throw new NotFoundException(nameof(StockTransfer), request.StockTransferId);
+                    return StockTransferDto.FromDomain(committed);
+                },
+                cancellationToken);
+        }
+
+        return await CompleteTransferCoreAsync(transferId, request.StockTransferId, cancellationToken);
+    }
+
+    private async Task<StockTransferDto> CompleteTransferCoreAsync(
+        StockTransferId transferId,
+        Guid rawTransferId,
+        CancellationToken cancellationToken)
+    {
+        var transfer = await transferRepository.GetByIdAsync(transferId, cancellationToken)
+            ?? throw new NotFoundException(nameof(StockTransfer), rawTransferId);
 
         var sourceStock = await stockRepository.GetByWarehouseAndVariantAsync(transfer.SourceWarehouseId, transfer.ProductVariantId, cancellationToken)
             ?? throw new NotFoundException(nameof(WarehouseStock), $"{transfer.SourceWarehouseId}/{transfer.ProductVariantId}");

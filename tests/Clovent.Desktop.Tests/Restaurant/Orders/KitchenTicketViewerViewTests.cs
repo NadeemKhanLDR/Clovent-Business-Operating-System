@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Clovent.Desktop.Forms.Base;
 using Clovent.Desktop.Restaurant.Orders;
 using Clovent.Restaurant.Application;
 using Clovent.Restaurant.Application.KitchenTickets.Dtos;
@@ -74,5 +75,43 @@ public class KitchenTicketViewerViewTests
         Assert.Equal(active, Assert.Single(display.OrderLineIds));
         Assert.Equal(2, ticket.OrderLineIds.Count);
         Assert.Equal("InProgress", display.Status);
+    }
+
+    [Fact]
+    public void KitchenTicketRow_FormatsTimestampsInBusinessTimeZone_NotUtc()
+    {
+        var previousTimeZone = DateTimeDisplay.BusinessTimeZone;
+        var previousDateFormat = DateTimeDisplay.DateFormatPattern;
+        var previousTimeFormat = DateTimeDisplay.TimeFormatPattern;
+
+        try
+        {
+            var pkt = TimeZoneInfo.CreateCustomTimeZone("PKT", TimeSpan.FromHours(5), "Pakistan Standard Time", "PKT");
+            DateTimeDisplay.Configure(pkt, "dd-MMM-yyyy", "HH:mm");
+
+            var createdUtc = new DateTimeOffset(2026, 12, 26, 10, 15, 0, TimeSpan.Zero);
+            var readyUtc = new DateTimeOffset(2026, 12, 26, 10, 40, 0, TimeSpan.Zero);
+
+            var row = new KitchenTicketViewerView.KitchenTicketRow(
+                Guid.NewGuid(),
+                "ORD-1001",
+                "DineIn",
+                "T1",
+                2,
+                "-",
+                "Ready",
+                "25m",
+                createdUtc,
+                StartedAtUtc: null,
+                ReadyAtUtc: readyUtc);
+
+            Assert.Equal("26-Dec-2026 15:15", row.CreatedAtDisplay);
+            Assert.Equal("-", row.StartedAtDisplay);
+            Assert.Equal("26-Dec-2026 15:40", row.ReadyAtDisplay);
+        }
+        finally
+        {
+            DateTimeDisplay.Configure(previousTimeZone, previousDateFormat, previousTimeFormat);
+        }
     }
 }

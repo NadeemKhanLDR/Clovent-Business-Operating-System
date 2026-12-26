@@ -161,7 +161,9 @@ public sealed class BranchSyncStatusControl : XtraUserControl
         {
             if (IsHandleCreated && !IsDisposed)
             {
-                try { BeginInvoke(new Action(LoadMetricsAsync)); } catch { }
+                try { BeginInvoke(new Action(LoadMetricsAsync)); }
+                catch (ObjectDisposedException) { }
+                catch (InvalidOperationException) { }
             }
         };
 
@@ -169,7 +171,9 @@ public sealed class BranchSyncStatusControl : XtraUserControl
         {
             if (IsHandleCreated && !IsDisposed)
             {
-                try { BeginInvoke(new Action(LoadMetricsAsync)); } catch { }
+                try { BeginInvoke(new Action(LoadMetricsAsync)); }
+                catch (ObjectDisposedException) { }
+                catch (InvalidOperationException) { }
             }
         };
 
@@ -611,9 +615,9 @@ public sealed class BranchSyncStatusControl : XtraUserControl
                 });
             }
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Suppress non-critical monitor background exceptions
+            System.Diagnostics.Trace.TraceWarning($"[BranchSyncStatusControl] Failed to refresh sync metrics: {ex.Message}");
         }
     }
 
@@ -680,11 +684,11 @@ public sealed class BranchSyncStatusControl : XtraUserControl
             TerminalName = "Drive-Thru / Takeaway",
             TerminalRole = "Secondary Till",
             OutboxQueueDepth = 0,
-            LastHandshake = linkStatus,
-            LastAckReceived = isConnected ? "Synchronized" : "None",
-            CircuitBreakerState = "Closed",
-            ReplicationMode = localMode,
-            HealthStatus = isConnected ? "Healthy" : "Autonomous-Offline"
+            LastHandshake = "No remote telemetry",
+            LastAckReceived = "No remote telemetry",
+            CircuitBreakerState = "Unknown",
+            ReplicationMode = "Unmonitored (Local Only)",
+            HealthStatus = "Unknown"
         });
 
         _terminalsData.Add(new TerminalSyncDisplayItem
@@ -693,11 +697,11 @@ public sealed class BranchSyncStatusControl : XtraUserControl
             TerminalName = "Patio / Mobile Terminal",
             TerminalRole = "Mobile POS",
             OutboxQueueDepth = 0,
-            LastHandshake = linkStatus,
-            LastAckReceived = isConnected ? "Synchronized" : "None",
-            CircuitBreakerState = "Closed",
-            ReplicationMode = localMode,
-            HealthStatus = isConnected ? "Healthy" : "Autonomous-Offline"
+            LastHandshake = "No remote telemetry",
+            LastAckReceived = "No remote telemetry",
+            CircuitBreakerState = "Unknown",
+            ReplicationMode = "Unmonitored (Local Only)",
+            HealthStatus = "Unknown"
         });
 
         _terminalsView.RefreshData();

@@ -24,10 +24,23 @@ public sealed class StartSessionCommandHandler(
         var now = timeProvider.GetUtcNow();
 
         // Automatically transition genuinely overdue active sessions through the domain lifecycle.
+        // Guard against concurrent login/logout/touch races so a session transitioned by another
+        // request never blocks a legitimate sign-in or triggers duplicate termination cascades.
         var overdueSessions = await sessionRepository.GetExpiredActiveAsync(now, cancellationToken);
         foreach (var overdue in overdueSessions)
         {
-            overdue.Expire(now);
+            if (overdue.Status != SessionStatus.Active || now < overdue.ExpiresAtUtc)
+                continue;
+
+            try
+            {
+                overdue.Expire(now);
+            }
+            catch (AuthenticationDomainException)
+            {
+                continue;
+            }
+
             if (cascade is not null)
                 await cascade.ApplyAsync(overdue.Id, now, cancellationToken);
         }

@@ -30,9 +30,9 @@ partial class KitchenTicketViewerView
             new MasterDataColumn("NotesSummary", "Kitchen Notes", 180),
             new MasterDataColumn("Status", "Status", 90),
             new MasterDataColumn("WaitDisplay", "Wait", 100),
-            new MasterDataColumn("CreatedAtUtc", "Sent (UTC)", 145),
-            new MasterDataColumn("StartedAtUtc", "Started (UTC)", 145),
-            new MasterDataColumn("ReadyAtUtc", "Ready (UTC)", 145),
+            new MasterDataColumn("CreatedAtDisplay", "Sent", 145),
+            new MasterDataColumn("StartedAtDisplay", "Started", 145),
+            new MasterDataColumn("ReadyAtDisplay", "Ready", 145),
         ],
         [
             new MasterDataListAction<KitchenTicketRow>("Start", row => _mediator.Send(new StartKitchenTicketCommand(row.KitchenTicketId)),
