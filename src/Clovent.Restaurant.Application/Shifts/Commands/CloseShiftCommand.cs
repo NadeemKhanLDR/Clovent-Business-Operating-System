@@ -32,7 +32,8 @@ public sealed class CloseShiftCommandHandler(
     Clovent.Restaurant.Outbox.IOutboxRepository? outboxRepository = null,
     Clovent.Restaurant.Refunds.IRefundRepository? refundRepository = null,
     IDrawerAccess? access = null,
-    Clovent.Restaurant.Orders.IOrderRepository? orders = null) : IRequestHandler<CloseShiftCommand, ShiftSummaryDto>
+    Clovent.Restaurant.Orders.IOrderRepository? orders = null,
+    Microsoft.Extensions.Options.IOptions<Clovent.Platform.Sync.SyncTransportOptions>? syncOptions = null) : IRequestHandler<CloseShiftCommand, ShiftSummaryDto>
 {
     /// <inheritdoc/>
     public async Task<ShiftSummaryDto> Handle(CloseShiftCommand request, CancellationToken cancellationToken)
@@ -93,7 +94,11 @@ public sealed class CloseShiftCommandHandler(
 
         var movementDtos = shift.CashMovements.Select(CashMovementDto.FromDomain).ToList();
 
-        if (outboxRepository != null)
+        var shouldEnqueueShiftSync = outboxRepository != null &&
+            (syncOptions?.Value is not { } sync ||
+             (sync.DeploymentMode == Clovent.Platform.Sync.SyncDeploymentMode.Connected && sync.Enabled));
+
+        if (shouldEnqueueShiftSync && outboxRepository != null)
         {
             var syncPayload = new Clovent.Restaurant.Application.Outbox.Dtos.ShiftSummaryDeltaSyncPayload(
                 TerminalId: shift.TerminalId.Value,

@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Clovent.Platform.Sync;
 
@@ -8,7 +10,7 @@ public static class SyncServiceCollectionExtensions
 {
     /// <summary>
     /// Registers production platform synchronization with authenticated HTTP transport,
-    /// scope verification, network probing, and circuit breakers.
+    /// deployment-mode options validation, scope verification, network probing, and circuit breakers.
     /// In-memory transport and stores are never silently resolved in production.
     /// </summary>
     public static IServiceCollection AddPlatformSync(this IServiceCollection services, IConfiguration? configuration = null)
@@ -22,8 +24,19 @@ public static class SyncServiceCollectionExtensions
             services.Configure<SyncTransportOptions>(configuration.GetSection("Replication:Transport"));
         }
 
+        services.AddSingleton<IValidateOptions<SyncTransportOptions>, SyncTransportOptionsValidator>();
         services.AddSingleton<HttpDeltaSyncSender>();
-        services.AddSingleton<IDeltaSyncTransport>(sp => sp.GetRequiredService<HttpDeltaSyncSender>());
+        services.AddSingleton<IDeltaSyncTransport>(sp =>
+        {
+            var options = sp.GetRequiredService<IOptions<SyncTransportOptions>>().Value;
+            if (options.DeploymentMode == SyncDeploymentMode.Standalone || !options.Enabled)
+            {
+                var logger = sp.GetRequiredService<ILogger<StandaloneDeltaSyncTransport>>();
+                return new StandaloneDeltaSyncTransport(options.DeploymentMode, options.Enabled, logger);
+            }
+
+            return sp.GetRequiredService<HttpDeltaSyncSender>();
+        });
         services.AddSingleton<ISyncPacketDispatcher, DeltaSyncDispatcher>();
         services.AddScoped<ISyncIngestionEngine, SyncIngestionEngine>();
 
@@ -42,5 +55,43 @@ public static class SyncServiceCollectionExtensions
         services.AddScoped<ISyncIngestionEngine, SyncIngestionEngine>();
 
         return services;
+    }
+
+    private sealed class SyncTransportOptionsValidator : IValidateOptions<SyncTransportOptions>
+    {
+        public ValidateOptionsResult Validate(string? name, SyncTransportOptions options)
+        {
+            return options.Validate(out var errors)
+                ? ValidateOptionsResult.Success
+                : ValidateOptionsResult.Fail(errors);
+        }
+    }
+
+    private sealed class StandaloneDeltaSyncTransport(
+        SyncDeploymentMode deploymentMode,
+        bool enabled,
+        ILogger<StandaloneDeltaSyncTransport> logger) : IDeltaSyncTransport
+    {
+        public Task<SyncTransportResult> SendPacketAsync(SyncPacket packet, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(packet);
+            logger.LogDebug(
+                "Remote delta-sync skipped for packet {PacketId}: DeploymentMode={DeploymentMode}, Enabled={Enabled}.",
+                packet.PacketId,
+                deploymentMode,
+                enabled);
+            return Task.FromResult(SyncTransportResult.Succeeded(0));
+        }
+
+        public Task<SyncTransportResult> SendBatchAsync(IReadOnlyList<SyncPacket> packets, CancellationToken cancellationToken = default)
+        {
+            var count = packets?.Count ?? 0;
+            logger.LogDebug(
+                "Remote delta-sync skipped for batch of {PacketCount} packet(s): DeploymentMode={DeploymentMode}, Enabled={Enabled}.",
+                count,
+                deploymentMode,
+                enabled);
+            return Task.FromResult(SyncTransportResult.Succeeded(0));
+        }
     }
 }
