@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using DevExpress.Images;
+using DevExpress.Utils.Svg;
 using DevExpress.XtraEditors;
 
 namespace Clovent.Desktop.Forms.Base;
@@ -104,6 +106,8 @@ public static class DesktopIcons
         };
     }
 
+    private static readonly ConcurrentDictionary<(string Uri, int Size), Image?> _menuImageCache = new();
+
     /// <summary>Assigns <paramref name="imageUri"/> to <paramref name="button"/> - a no-op visually if the gallery cannot resolve it.</summary>
     public static void Apply(SimpleButton button, string imageUri)
     {
@@ -112,5 +116,31 @@ public static class DesktopIcons
         {
             button.ImageOptions.SvgImage = ImageResourceCache.Default.GetSvgImage(imageUri);
         }
+    }
+
+    /// <summary>
+    /// Renders and caches a crisp vector gallery icon for a WinForms <see cref="ToolStripMenuItem"/>.
+    /// Safe to call repeatedly; returns <see langword="null"/> if the URI cannot be resolved.
+    /// </summary>
+    public static Image? GetMenuImage(string imageUri, int size = 16)
+    {
+        if (string.IsNullOrWhiteSpace(imageUri) || size <= 0)
+            return null;
+
+        return _menuImageCache.GetOrAdd((imageUri, size), static key =>
+        {
+            var svg = ImageResourceCache.Default.GetSvgImage(key.Uri);
+            if (svg is null)
+                return null;
+
+            return SvgBitmap.Create(svg).Render(new Size(key.Size, key.Size), null);
+        });
+    }
+
+    /// <summary>Assigns a cached DevExpress SVG gallery icon to <paramref name="menuItem"/>.</summary>
+    public static void Apply(ToolStripMenuItem menuItem, string imageUri, int size = 16)
+    {
+        menuItem.Image = GetMenuImage(imageUri, size);
+        menuItem.ImageScaling = ToolStripItemImageScaling.None;
     }
 }

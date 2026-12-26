@@ -44,7 +44,10 @@ public class StockAdjustmentHandlerTests
         Assert.Equal(15m, stock!.QuantityOnHand);
         var transactions = await transactionRepository.GetByWarehouseIdAsync(warehouseId);
         Assert.Single(transactions);
-        Assert.Equal(Clovent.Inventory.Transactions.InventoryTransactionType.Adjustment, transactions.Single().TransactionType);
+        var tx = transactions.Single();
+        Assert.Equal(Clovent.Inventory.Transactions.InventoryTransactionType.Adjustment, tx.TransactionType);
+        Assert.Equal("StockAdjustment:Increase", tx.ReferenceType);
+        Assert.Equal(15m, tx.SignedQuantity);
     }
 
     [Fact]
@@ -65,6 +68,42 @@ public class StockAdjustmentHandlerTests
         await handler.Handle(new ApplyStockAdjustmentCommand(adjustment.Id.Value), CancellationToken.None);
 
         Assert.Equal(15m, stock.QuantityOnHand);
+        var tx = (await transactionRepository.GetByWarehouseIdAsync(warehouseId)).Single();
+        Assert.Equal("StockAdjustment:Decrease", tx.ReferenceType);
+        Assert.Equal(-5m, tx.SignedQuantity);
+    }
+
+    [Fact]
+    public async Task WarehouseReconciliation_SignedAdjustmentSum_MatchesQuantityOnHand()
+    {
+        var adjustmentRepository = new FakeStockAdjustmentRepository();
+        var stockRepository = new FakeWarehouseStockRepository();
+        var transactionRepository = new FakeInventoryTransactionRepository();
+        var warehouseA = WarehouseId.New();
+        var warehouseB = WarehouseId.New();
+        var variantId = ProductVariantId.New();
+
+        var inc = StockAdjustment.Create(warehouseA, variantId, StockAdjustmentType.Increase, 20, "Opening count");
+        var dec = StockAdjustment.Create(warehouseA, variantId, StockAdjustmentType.Decrease, 7, "Damaged");
+        var other = StockAdjustment.Create(warehouseB, variantId, StockAdjustmentType.Increase, 12, "Warehouse B");
+        adjustmentRepository.Add(inc);
+        adjustmentRepository.Add(dec);
+        adjustmentRepository.Add(other);
+
+        var handler = new ApplyStockAdjustmentCommandHandler(adjustmentRepository, stockRepository, transactionRepository);
+        await handler.Handle(new ApplyStockAdjustmentCommand(inc.Id.Value), CancellationToken.None);
+        await handler.Handle(new ApplyStockAdjustmentCommand(dec.Id.Value), CancellationToken.None);
+        await handler.Handle(new ApplyStockAdjustmentCommand(other.Id.Value), CancellationToken.None);
+
+        var stockA = await stockRepository.GetByWarehouseAndVariantAsync(warehouseA, variantId);
+        var txA = await transactionRepository.GetByWarehouseIdAsync(warehouseA);
+        var stockB = await stockRepository.GetByWarehouseAndVariantAsync(warehouseB, variantId);
+        var txB = await transactionRepository.GetByWarehouseIdAsync(warehouseB);
+
+        Assert.Equal(stockA!.QuantityOnHand, txA.Sum(t => t.SignedQuantity));
+        Assert.Equal(13m, stockA.QuantityOnHand);
+        Assert.Equal(stockB!.QuantityOnHand, txB.Sum(t => t.SignedQuantity));
+        Assert.Equal(12m, stockB.QuantityOnHand);
     }
 
     [Fact]

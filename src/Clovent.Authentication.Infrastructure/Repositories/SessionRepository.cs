@@ -19,6 +19,12 @@ public sealed class SessionRepository(AuthenticationDbContext dbContext) : ISess
             .ToListAsync(cancellationToken);
 
     /// <inheritdoc/>
+    public async Task<IReadOnlyCollection<Session>> GetExpiredActiveAsync(DateTimeOffset nowUtc, CancellationToken cancellationToken = default) =>
+        await dbContext.Sessions
+            .Where(s => s.Status == SessionStatus.Active && s.ExpiresAtUtc <= nowUtc)
+            .ToListAsync(cancellationToken);
+
+    /// <inheritdoc/>
     public async Task AddAsync(Session session, CancellationToken cancellationToken = default) =>
         await dbContext.Sessions.AddAsync(session, cancellationToken);
 }

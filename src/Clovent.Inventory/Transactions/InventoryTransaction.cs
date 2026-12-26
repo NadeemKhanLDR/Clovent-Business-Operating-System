@@ -24,8 +24,21 @@ public sealed class InventoryTransaction : AggregateRoot<InventoryTransactionId>
     /// <summary>What kind of movement this is.</summary>
     public InventoryTransactionType TransactionType { get; }
 
-    /// <summary>The quantity moved - always positive; direction is implied by <see cref="TransactionType"/>.</summary>
+    /// <summary>The quantity moved - always positive; direction is implied by <see cref="TransactionType"/> (and <see cref="ReferenceType"/> suffix for adjustments).</summary>
     public decimal Quantity { get; }
+
+    /// <summary>
+    /// Signed effect of this movement on <c>WarehouseStock.QuantityOnHand</c>.
+    /// Positive for inbound movements, negative for outbound movements and
+    /// <see cref="InventoryTransactionType.Adjustment"/> entries marked <c>:Decrease</c>.
+    /// </summary>
+    public decimal SignedQuantity => TransactionType switch
+    {
+        InventoryTransactionType.Issue or InventoryTransactionType.TransferOut => -Quantity,
+        InventoryTransactionType.Adjustment when ReferenceType is not null &&
+            ReferenceType.EndsWith(":Decrease", StringComparison.OrdinalIgnoreCase) => -Quantity,
+        _ => Quantity
+    };
 
     /// <summary>The kind of record this movement traces back to (e.g. <c>"StockAdjustment"</c>, <c>"StockTransfer"</c>), if any.</summary>
     public string? ReferenceType { get; }

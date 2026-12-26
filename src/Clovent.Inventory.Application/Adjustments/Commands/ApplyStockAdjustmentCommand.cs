@@ -49,12 +49,16 @@ public sealed class ApplyStockAdjustmentCommandHandler(
             stock.Issue(adjustment.Quantity);
         }
 
+        var referenceType = adjustment.AdjustmentType == StockAdjustmentType.Increase
+            ? $"{nameof(StockAdjustment)}:Increase"
+            : $"{nameof(StockAdjustment)}:Decrease";
+
         var transaction = InventoryTransaction.Create(
             adjustment.WarehouseId,
             adjustment.ProductVariantId,
             InventoryTransactionType.Adjustment,
             adjustment.Quantity,
-            referenceType: nameof(StockAdjustment),
+            referenceType: referenceType,
             referenceId: adjustment.Id.Value,
             notes: adjustment.Reason);
         await transactionRepository.AddAsync(transaction, cancellationToken);

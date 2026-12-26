@@ -206,14 +206,39 @@ public sealed class PosEntryGateCoordinator(
                     return true;
 
                 case PosShiftAccessStatus.ShiftRequired:
-                    // Already punched in without a drawer. POS assignment starts at zero.
+                    // Prompt for opening cash when entering POS without an open shift.
                     if (terminalRes.BranchId is not Guid branch || terminalRes.WarehouseId is not Guid warehouse ||
                         branch == Guid.Empty || warehouse == Guid.Empty)
                         throw new InvalidOperationException("Configure the terminal branch and warehouse before starting POS.");
-                    var opened = await mediator.Send(new Clovent.Restaurant.Application.Shifts.Commands.OpenShiftCommand(
-                        branch, warehouse, terminalRes.TerminalId.Value, cashierId, cashierName, 0m));
-                    await OpenPosWithShiftAsync(opened);
-                    return true;
+                    using (var openShiftDialog = new OpenShiftDialog(
+                        mediator,
+                        currentSession,
+                        branch,
+                        warehouse,
+                        terminalRes.TerminalId.Value,
+                        terminalRes.TerminalName,
+                        terminalRes.BranchName,
+                        accessRes.BusinessDate))
+                    {
+                        // At startup the login form has closed and there is no owner to
+                        // restore from the taskbar if another application takes focus.
+                        if (owner is null)
+                        {
+                            openShiftDialog.ShowInTaskbar = true;
+                            openShiftDialog.StartPosition = FormStartPosition.CenterScreen;
+                        }
+
+                        var openResult = CustomDialogShow != null
+                            ? CustomDialogShow(owner, openShiftDialog)
+                            : (!Application.MessageLoop && owner == null ? DialogResult.Cancel : openShiftDialog.ShowDialog(owner));
+                        if (openResult != DialogResult.OK || openShiftDialog.OpenedShift == null)
+                        {
+                            return false;
+                        }
+
+                        await OpenPosWithShiftAsync(openShiftDialog.OpenedShift);
+                        return true;
+                    }
 
                 case PosShiftAccessStatus.TerminalOccupiedByAnotherUser:
                     ShowWarning(

@@ -15,6 +15,9 @@ public interface ISessionRepository
     /// <summary>Retrieves every currently-active session for a user.</summary>
     Task<IReadOnlyCollection<Session>> GetActiveByUserIdAsync(UserId userId, CancellationToken cancellationToken = default);
 
+    /// <summary>Retrieves every currently-active session whose <see cref="Session.ExpiresAtUtc"/> has elapsed at or before <paramref name="nowUtc"/>.</summary>
+    Task<IReadOnlyCollection<Session>> GetExpiredActiveAsync(DateTimeOffset nowUtc, CancellationToken cancellationToken = default);
+
     /// <summary>Adds a newly-started session.</summary>
     Task AddAsync(Session session, CancellationToken cancellationToken = default);
 }

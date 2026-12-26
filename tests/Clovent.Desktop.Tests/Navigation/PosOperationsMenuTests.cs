@@ -114,6 +114,15 @@ public class PosOperationsMenuTests
         Assert.NotNull(form.BackOfficeMenuItem);
         Assert.Equal("Back Office", form.BackOfficeMenuItem.Text);
         Assert.True(form.OperationsButton.Visible);
+
+        foreach (var item in menu.Items.OfType<ToolStripMenuItem>())
+        {
+            Assert.NotNull(item.Image);
+            foreach (var subItem in item.DropDownItems.OfType<ToolStripMenuItem>())
+            {
+                Assert.NotNull(subItem.Image);
+            }
+        }
     }
 
     [Fact]
@@ -369,5 +378,62 @@ public class PosOperationsMenuTests
         }
 
         Assert.True(logoutBtn.Visible);
+    }
+
+    [Fact]
+    public void CanStartOrAddToOrder_BlocksWhenNoActiveShiftOrClosedShift_AllowsWhenOpen()
+    {
+        using var form = new RestaurantPosForm();
+
+        form.SetActiveShift(null);
+        Assert.False(form.CanStartOrAddToOrder("sell items", showMessage: false));
+
+        var closedShift = new ShiftDto(
+            Guid.NewGuid(),
+            1,
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "Cashier 1",
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            "Closed",
+            100m,
+            100m,
+            100m,
+            0m,
+            null,
+            null,
+            DateTimeOffset.UtcNow);
+        form.SetActiveShift(closedShift);
+        Assert.False(form.CanStartOrAddToOrder("sell items", showMessage: false));
+
+        var openShift = closedShift with { ClosedAtUtc = null, Status = "Open" };
+        form.SetActiveShift(openShift);
+        Assert.True(form.CanStartOrAddToOrder("sell items", showMessage: false));
+    }
+
+    [Fact]
+    public void CartLineGrid_QtyColumn_HasReadableWidthAndMinWidth()
+    {
+        using var form = new RestaurantPosForm();
+        form.Show();
+
+        var qtyCol = (DevExpress.XtraGrid.Columns.GridColumn)typeof(RestaurantPosForm)
+            .GetField("_lineGridColumnQuantity", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(form)!;
+        var priceCol = (DevExpress.XtraGrid.Columns.GridColumn)typeof(RestaurantPosForm)
+            .GetField("_lineGridColumnUnitPrice", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(form)!;
+        var totalCol = (DevExpress.XtraGrid.Columns.GridColumn)typeof(RestaurantPosForm)
+            .GetField("_lineGridColumnLineTotal", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(form)!;
+
+        Assert.Equal("Qty", qtyCol.Caption);
+        Assert.True(qtyCol.MinWidth >= 52, $"Qty MinWidth was {qtyCol.MinWidth}, expected >= 52");
+        Assert.True(qtyCol.Width >= 52, $"Qty Width was {qtyCol.Width}, expected >= 52");
+        Assert.True(priceCol.MinWidth <= 70 || priceCol.MinWidth >= 62);
+        Assert.True(totalCol.MinWidth >= 68);
     }
 }

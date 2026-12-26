@@ -57,16 +57,16 @@ foreach ($pat in $keyPatterns) {
 }
 
 # 2. Development / non-production settings
-$devSettings = Get-ChildItem -Path $targetPath -Filter "*Development*.json" -Recurse -File -ErrorAction SilentlyContinue
-$devSettings += Get-ChildItem -Path $targetPath -Filter "appsettings.Local.json" -Recurse -File -ErrorAction SilentlyContinue
-$devSettings += Get-ChildItem -Path $targetPath -Filter "appsettings.Staging.json" -Recurse -File -ErrorAction SilentlyContinue
+$devSettings = @(Get-ChildItem -Path $targetPath -Filter "*Development*.json" -Recurse -File -ErrorAction SilentlyContinue)
+$devSettings += @(Get-ChildItem -Path $targetPath -Filter "appsettings.Local.json" -Recurse -File -ErrorAction SilentlyContinue)
+$devSettings += @(Get-ChildItem -Path $targetPath -Filter "appsettings.Staging.json" -Recurse -File -ErrorAction SilentlyContinue)
 foreach ($f in $devSettings) {
     $violations += "DEVELOPMENT SETTINGS FILE FOUND: $($f.FullName)"
 }
 
 # 3. Development / Test licenses
-$devLicenses = Get-ChildItem -Path $targetPath -Filter "*development*.lic" -Recurse -File -ErrorAction SilentlyContinue
-$devLicenses += Get-ChildItem -Path $targetPath -Filter "*test*.lic" -Recurse -File -ErrorAction SilentlyContinue
+$devLicenses = @(Get-ChildItem -Path $targetPath -Filter "*development*.lic" -Recurse -File -ErrorAction SilentlyContinue)
+$devLicenses += @(Get-ChildItem -Path $targetPath -Filter "*test*.lic" -Recurse -File -ErrorAction SilentlyContinue)
 foreach ($f in $devLicenses) {
     $violations += "DEVELOPMENT/TEST LICENSE FOUND: $($f.FullName)"
 }

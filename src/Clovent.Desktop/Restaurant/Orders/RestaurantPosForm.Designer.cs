@@ -1219,12 +1219,12 @@ partial class RestaurantPosForm
         _lineGridColumnName.AppearanceHeader.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Near;
         _lineGridColumnName.Caption = "Item";
         _lineGridColumnName.FieldName = "Name";
-        _lineGridColumnName.MinWidth = 30;
+        _lineGridColumnName.MinWidth = 70;
         _lineGridColumnName.Name = "_lineGridColumnName";
         _lineGridColumnName.OptionsColumn.ReadOnly = true;
         _lineGridColumnName.Visible = true;
         _lineGridColumnName.VisibleIndex = 0;
-        _lineGridColumnName.Width = 160;
+        _lineGridColumnName.Width = 140;
         // 
         // _lineGridColumnQuantity
         // 
@@ -1234,12 +1234,12 @@ partial class RestaurantPosForm
         _lineGridColumnQuantity.AppearanceHeader.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
         _lineGridColumnQuantity.Caption = "Qty";
         _lineGridColumnQuantity.FieldName = "Quantity";
-        _lineGridColumnQuantity.MinWidth = 26;
+        _lineGridColumnQuantity.MinWidth = 52;
         _lineGridColumnQuantity.Name = "_lineGridColumnQuantity";
         _lineGridColumnQuantity.OptionsColumn.ReadOnly = true;
         _lineGridColumnQuantity.Visible = true;
         _lineGridColumnQuantity.VisibleIndex = 1;
-        _lineGridColumnQuantity.Width = 38;
+        _lineGridColumnQuantity.Width = 58;
         // 
         // _lineGridColumnUnitPrice
         // 
@@ -1249,12 +1249,12 @@ partial class RestaurantPosForm
         _lineGridColumnUnitPrice.AppearanceHeader.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
         _lineGridColumnUnitPrice.Caption = "Price";
         _lineGridColumnUnitPrice.FieldName = "UnitPrice";
-        _lineGridColumnUnitPrice.MinWidth = 30;
+        _lineGridColumnUnitPrice.MinWidth = 62;
         _lineGridColumnUnitPrice.Name = "_lineGridColumnUnitPrice";
         _lineGridColumnUnitPrice.OptionsColumn.ReadOnly = true;
         _lineGridColumnUnitPrice.Visible = true;
         _lineGridColumnUnitPrice.VisibleIndex = 2;
-        _lineGridColumnUnitPrice.Width = 56;
+        _lineGridColumnUnitPrice.Width = 66;
         // 
         // _lineGridColumnLineTotal
         // 
@@ -1264,12 +1264,12 @@ partial class RestaurantPosForm
         _lineGridColumnLineTotal.AppearanceHeader.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
         _lineGridColumnLineTotal.Caption = "Total";
         _lineGridColumnLineTotal.FieldName = "LineTotal";
-        _lineGridColumnLineTotal.MinWidth = 30;
+        _lineGridColumnLineTotal.MinWidth = 68;
         _lineGridColumnLineTotal.Name = "_lineGridColumnLineTotal";
         _lineGridColumnLineTotal.OptionsColumn.ReadOnly = true;
         _lineGridColumnLineTotal.Visible = true;
         _lineGridColumnLineTotal.VisibleIndex = 3;
-        _lineGridColumnLineTotal.Width = 60;
+        _lineGridColumnLineTotal.Width = 72;
         // 
         // _lineGridColumnNotes
         // 

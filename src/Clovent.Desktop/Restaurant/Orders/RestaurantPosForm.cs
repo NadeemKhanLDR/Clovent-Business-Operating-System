@@ -390,9 +390,10 @@ public sealed partial class RestaurantPosForm : XtraForm
             Clovent.Desktop.Forms.Base.DesktopDpi.Scale(1024, this),
             Clovent.Desktop.Forms.Base.DesktopDpi.Scale(700, this));
 
-        // Leave room for grouped currency even when the scrollbar is visible.
-        _lineGridColumnUnitPrice.MinWidth = DesktopDpi.Scale(76, this);
-        _lineGridColumnLineTotal.MinWidth = DesktopDpi.Scale(78, this);
+        // Keep Qty, Price, and Total columns legible even when the scrollbar is visible.
+        _lineGridColumnQuantity.MinWidth = DesktopDpi.Scale(52, this);
+        _lineGridColumnUnitPrice.MinWidth = DesktopDpi.Scale(62, this);
+        _lineGridColumnLineTotal.MinWidth = DesktopDpi.Scale(68, this);
         var kitchen = new ToolStripMenuItem("Send to Kitchen", null, SendToKitchenButton_Click);
         _moreActionsMenu.Items.Insert(0, kitchen);
         var byCode = new ToolStripMenuItem("Select Customer by Code", null,
@@ -1789,6 +1790,11 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task ProductTileTappedAsync(Guid variantId)
     {
+        if (!CanStartOrAddToOrder("sell items"))
+        {
+            return;
+        }
+
         if (_variantsById.TryGetValue(variantId, out var variantInfo)
             && !ProductSaleAvailability.CanSell(variantInfo.Status, variantInfo.ProductStatus, variantInfo.IsAvailable))
         {
@@ -2025,6 +2031,11 @@ public sealed partial class RestaurantPosForm : XtraForm
             return;
         }
 
+        await PerformLogoutAsync();
+    }
+
+    private async Task PerformLogoutAsync()
+    {
         var outgoingUserDisplayName = _currentSession.DisplayName ?? "Unknown";
 
         try
@@ -3594,6 +3605,11 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task NewDineInAsync()
     {
+        if (!CanStartOrAddToOrder("start a new order"))
+        {
+            return;
+        }
+
         var warehouseId = await EnsureWarehouseSelectedAsync();
         if (warehouseId is not { } effectiveWarehouseId)
         {
@@ -3626,6 +3642,11 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task NewTakeAwayAsync()
     {
+        if (!CanStartOrAddToOrder("start a new order"))
+        {
+            return;
+        }
+
         var warehouseId = await EnsureWarehouseSelectedAsync();
         if (warehouseId is not { } effectiveWarehouseId)
         {
@@ -3652,6 +3673,11 @@ public sealed partial class RestaurantPosForm : XtraForm
 
     private async Task NewDeliveryAsync()
     {
+        if (!CanStartOrAddToOrder("start a new order"))
+        {
+            return;
+        }
+
         if (_continuityCoordinator?.IsContinuityModeActive == true)
         {
             XtraMessageBox.Show(this, "Delivery orders requiring customer lookups are restricted during offline Continuity Mode. Please use Dine-In or Take-Away with Cash tender.", "Continuity Mode Restriction", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -4203,6 +4229,11 @@ public sealed partial class RestaurantPosForm : XtraForm
     {
         var value = _barcodeEdit.Text.Trim();
         if (string.IsNullOrEmpty(value))
+        {
+            return;
+        }
+
+        if (!CanStartOrAddToOrder("sell items"))
         {
             return;
         }
@@ -4974,7 +5005,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
 #endif
         if(_continuityCoordinator?.IsContinuityModeActive!=true && BranchMenus is {} store && store.Read().Manage)
-            _operationsMenu.Items.Add(new ToolStripMenuItem("Today's Menu",null,async (_,_)=>await TryRunAsync(async ()=>{
+            _operationsMenu.Items.Add(new ToolStripMenuItem("Today's Menu", DesktopIcons.GetMenuImage("svgimages/business%20objects/bo_product.svg"), async (_,_)=>await TryRunAsync(async ()=>{
                 using var dialog=new TodaysMenu(store);
                 dialog.ShowDialog(this);
                 await ReloadMenuItemsAsync();
@@ -4982,10 +5013,10 @@ public sealed partial class RestaurantPosForm : XtraForm
             },"manage today's menu")));
 
         // 1. Shift Submenu
-        _shiftMenuItem = new ToolStripMenuItem("Shift");
-        _openShiftMenuItem = new ToolStripMenuItem("Open Shift", null, async (s, e) => await HandleOpenShiftAsync());
-        _currentShiftMenuItem = new ToolStripMenuItem("Current Shift / Shift Details", null, async (s, e) => await HandleCurrentShiftAsync());
-        _closeShiftMenuItem = new ToolStripMenuItem("Close Shift", null, async (s, e) => await HandleCloseShiftAsync());
+        _shiftMenuItem = new ToolStripMenuItem("Shift", DesktopIcons.GetMenuImage("svgimages/scheduling/time.svg"));
+        _openShiftMenuItem = new ToolStripMenuItem("Open Shift", DesktopIcons.GetMenuImage(DesktopIcons.Add), async (s, e) => await HandleOpenShiftAsync());
+        _currentShiftMenuItem = new ToolStripMenuItem("Current Shift / Shift Details", DesktopIcons.GetMenuImage("svgimages/business%20objects/bo_report.svg"), async (s, e) => await HandleCurrentShiftAsync());
+        _closeShiftMenuItem = new ToolStripMenuItem("Close Shift", DesktopIcons.GetMenuImage(DesktopIcons.CancelIcon), async (s, e) => await HandleCloseShiftAsync());
 
         _shiftMenuItem.DropDownItems.Add(_openShiftMenuItem);
         _shiftMenuItem.DropDownItems.Add(_currentShiftMenuItem);
@@ -4993,22 +5024,22 @@ public sealed partial class RestaurantPosForm : XtraForm
         _operationsMenu.Items.Add(_shiftMenuItem);
 
         // 2. Cash Movement
-        _cashMovementMenuItem = new ToolStripMenuItem("Cash Movement", null, async (s, e) => await HandleCashMovementAsync());
+        _cashMovementMenuItem = new ToolStripMenuItem("Cash Movement", DesktopIcons.GetMenuImage("svgimages/business%20objects/bo_sale.svg"), async (s, e) => await HandleCashMovementAsync());
         _operationsMenu.Items.Add(_cashMovementMenuItem);
         if (_canOpenCustomerCollections)
         {
-            _operationsMenu.Items.Add(new ToolStripMenuItem("Customer Collections", null,
+            _operationsMenu.Items.Add(new ToolStripMenuItem("Customer Collections", DesktopIcons.GetMenuImage("svgimages/business%20objects/bo_customer.svg"),
                 async (_, _) => await TryRunAsync(OpenCustomerCollectionsAsync, "open customer collections")));
         }
 
         // 3. Print Last Receipt
-        _printLastReceiptMenuItem = new ToolStripMenuItem("Print Last Receipt", null, async (s, e) => await HandlePrintLastReceiptAsync());
+        _printLastReceiptMenuItem = new ToolStripMenuItem("Print Last Receipt", DesktopIcons.GetMenuImage("svgimages/print/print.svg"), async (s, e) => await HandlePrintLastReceiptAsync());
         _operationsMenu.Items.Add(_printLastReceiptMenuItem);
 
         // 4. Refund / Return
         if (_canPerformRefund)
         {
-            var refundItem = new ToolStripMenuItem("Refund / Return", null, async (s, e) => await HandleRefundReturnAsync());
+            var refundItem = new ToolStripMenuItem("Refund / Return", DesktopIcons.GetMenuImage(DesktopIcons.Refresh), async (s, e) => await HandleRefundReturnAsync());
             _operationsMenu.Items.Add(refundItem);
         }
 
@@ -5016,20 +5047,20 @@ public sealed partial class RestaurantPosForm : XtraForm
         _operationsMenu.Items.Add(new ToolStripSeparator());
 
         // 4. End of Day
-        _endOfDayMenuItem = new ToolStripMenuItem("End of Day", null, async (s, e) => await HandleEndOfDayAsync());
+        _endOfDayMenuItem = new ToolStripMenuItem("End of Day", DesktopIcons.GetMenuImage("svgimages/dashboards/chart.svg"), async (s, e) => await HandleEndOfDayAsync());
         _operationsMenu.Items.Add(_endOfDayMenuItem);
 
         // Separator
         _operationsMenu.Items.Add(new ToolStripSeparator());
 
-        _backOfficeMenuItem = new ToolStripMenuItem("Back Office", null, async (s, e) => await RequestNavigateToBackOfficeAsync());
+        _backOfficeMenuItem = new ToolStripMenuItem("Back Office", DesktopIcons.GetMenuImage("svgimages/business%20objects/bo_organization.svg"), async (s, e) => await RequestNavigateToBackOfficeAsync());
         _operationsMenu.Items.Add(_backOfficeMenuItem);
 
         // Separator
         _operationsMenu.Items.Add(new ToolStripSeparator());
 
         // 6. Queue Rush Mode
-        var rushModeItem = new ToolStripMenuItem("Queue Rush Mode", null, (s, e) =>
+        var rushModeItem = new ToolStripMenuItem("Queue Rush Mode", DesktopIcons.GetMenuImage(DesktopIcons.Idea), (s, e) =>
         {
             var newState = !QueueRushModeStore.IsEnabled();
             QueueRushModeStore.SetEnabled(newState);
@@ -5042,7 +5073,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         _operationsMenu.Items.Add(rushModeItem);
 
         // 7. Operations Health & Continuity Center
-        var healthItem = new ToolStripMenuItem("Operations Health & Continuity...", null, (s, e) =>
+        var healthItem = new ToolStripMenuItem("Operations Health & Continuity...", DesktopIcons.GetMenuImage(DesktopIcons.Operations), (s, e) =>
         {
             ShowOperationsHealthCenter();
         });
@@ -5274,10 +5305,12 @@ public sealed partial class RestaurantPosForm : XtraForm
                 $"Counted Cash: {CurrencyDisplay.Format(summary.CountedCash)}\n" +
                 $"Variance: {summary.BalanceStatus} {CurrencyDisplay.Format(summary.Variance)}\n" +
                 $"Handed to owner: {CurrencyDisplay.Format(summary.HandedOver)}\n\n" +
-                "You can now run End of Day, open a new shift, switch to Back Office, or log out.",
+                "You will now be logged out of POS.",
                 "Shift Closed",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
+
+            await PerformLogoutAsync();
         }
     }
 
@@ -5478,7 +5511,11 @@ public sealed partial class RestaurantPosForm : XtraForm
         }
 
         using var dialog = new Clovent.Desktop.Restaurant.EndOfDay.EndOfDayCloseDialog(_mediator, _currentSession, branchId, branchName, businessDate);
-        dialog.ShowDialog(this);
+        if (dialog.ShowDialog(this) == DialogResult.OK && dialog.ClosedResult != null)
+        {
+            SetActiveShift(null);
+            await PerformLogoutAsync();
+        }
     }
 
     /// <summary>
@@ -6959,6 +6996,32 @@ public sealed partial class RestaurantPosForm : XtraForm
     private sealed record CustomerPickerRow(Guid CustomerId, string CustomerCode, string Name, string Phone, string CreditAllowedDisplay, string BalanceDisplay);
 
     private Clovent.Restaurant.Application.Shifts.Dtos.ShiftDto? _activeShift;
+
+    internal bool CanStartOrAddToOrder(string actionDescription = "sell items", bool showMessage = true)
+    {
+        if (_activeShift is { } activeShift &&
+            string.Equals(activeShift.Status, "Open", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (_continuityCoordinator?.IsContinuityModeActive == true)
+        {
+            return true;
+        }
+
+        if (showMessage)
+        {
+            XtraMessageBox.Show(
+                this,
+                $"No active shift is currently open.\nPlease open a shift before you can {actionDescription}.",
+                "Shift Closed",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+        }
+
+        return false;
+    }
 
     private async Task<bool> EnsureShiftActiveOrPromptAsync()
     {

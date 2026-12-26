@@ -355,4 +355,50 @@ public class PosEntryGateCoordinatorTests
         Assert.False(result);
         Assert.Equal(0, _navigator.OpenPosCallCount);
     }
+
+    [Fact]
+    public async Task EnsureShiftAndOpenPosAsync_WhenShiftRequired_ShowsOpenShiftDialog_AndBlocksWhenCancelled()
+    {
+        _terminalService.ResultToReturn = new(
+            IsConfigured: true,
+            TerminalId: _terminalId,
+            TerminalName: "Main POS",
+            TerminalCode: "TERM-01",
+            BranchId: _branchId,
+            BranchName: "Main Branch",
+            WarehouseId: _warehouseId,
+            WarehouseName: "Main WH");
+
+        _shiftAccessService.ResultToReturn = new(
+            Status: PosShiftAccessStatus.ShiftRequired);
+
+        Form? shownDialog = null;
+        var previousShow = PosEntryGateCoordinator.CustomDialogShow;
+        try
+        {
+            PosEntryGateCoordinator.CustomDialogShow = (_, dlg) =>
+            {
+                shownDialog = dlg;
+                return DialogResult.Cancel;
+            };
+
+            var coordinator = new PosEntryGateCoordinator(
+                _terminalService,
+                _shiftAccessService,
+                _navigator,
+                _mediator,
+                _session,
+                _attendanceService);
+
+            var result = await coordinator.EnsureShiftAndOpenPosAsync();
+
+            Assert.IsType<Clovent.Desktop.Restaurant.Shifts.OpenShiftDialog>(shownDialog);
+            Assert.False(result);
+            Assert.Equal(0, _navigator.OpenPosCallCount);
+        }
+        finally
+        {
+            PosEntryGateCoordinator.CustomDialogShow = previousShow;
+        }
+    }
 }

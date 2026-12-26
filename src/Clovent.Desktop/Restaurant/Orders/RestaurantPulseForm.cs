@@ -62,9 +62,13 @@ public sealed class RestaurantPulseForm : XtraForm
     {
         Text = "Restaurant Pulse";
         StartPosition = FormStartPosition.CenterParent;
-        Size = new Size(880, 560);
-        MinimizeBox = false;
+        AutoScaleMode = AutoScaleMode.Font;
         BackColor = PageBack;
+        MinimizeBox = false;
+        Size = new Size(DesktopDpi.Scale(920, this), DesktopDpi.Scale(580, this));
+        MinimumSize = new Size(DesktopDpi.Scale(760, this), DesktopDpi.Scale(480, this));
+
+        int s(int value) => DesktopDpi.Scale(value, this);
 
         var root = new TableLayoutPanel
         {
@@ -72,66 +76,88 @@ public sealed class RestaurantPulseForm : XtraForm
             ColumnCount = 1,
             RowCount = 3,
             Margin = new Padding(0),
+            Padding = new Padding(s(16), s(16), s(16), s(12)),
             BackColor = PageBack
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));  // hero
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F)); // tiles
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));  // status bar
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // hero
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));  // tiles
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // status bar
 
         var hero = new DevExpress.XtraEditors.PanelControl
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(16, 16, 16, 8),
-            Padding = new Padding(20, 14, 20, 14),
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Margin = new Padding(0, 0, 0, s(12)),
+            Padding = new Padding(s(22), s(16), s(22), s(16)),
             BackColor = Dark
         };
         hero.Appearance.BackColor = Dark;
         hero.Appearance.Options.UseBackColor = true;
         hero.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
 
+        var heroLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            RowCount = 2,
+            Margin = new Padding(0),
+            BackColor = Dark
+        };
+        heroLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        heroLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        heroLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
         _heroLabel = new LabelControl
         {
             Text = "Loading today's pulse…",
-            Dock = DockStyle.Top,
-            AutoSizeMode = LabelAutoSizeMode.Vertical
+            Dock = DockStyle.Fill,
+            AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Margin = new Padding(0, 0, 0, s(4))
         };
         _heroLabel.Appearance.Font = new Font("Segoe UI", 20F, FontStyle.Bold);
         _heroLabel.Appearance.ForeColor = Color.White;
         _heroLabel.Appearance.Options.UseFont = true;
         _heroLabel.Appearance.Options.UseForeColor = true;
+        _heroLabel.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
+        _heroLabel.Appearance.Options.UseTextOptions = true;
 
         _heroSubLabel = new LabelControl
         {
             Text = string.Empty,
             Dock = DockStyle.Fill,
-            AutoSizeMode = LabelAutoSizeMode.Vertical
+            AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Margin = new Padding(0)
         };
-        _heroSubLabel.Appearance.Font = new Font("Segoe UI", 10F);
+        _heroSubLabel.Appearance.Font = new Font("Segoe UI", 9.5F);
         _heroSubLabel.Appearance.ForeColor = Color.FromArgb(203, 213, 225);
         _heroSubLabel.Appearance.Options.UseFont = true;
         _heroSubLabel.Appearance.Options.UseForeColor = true;
-        _heroSubLabel.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        _heroSubLabel.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
         _heroSubLabel.Appearance.Options.UseTextOptions = true;
 
-        hero.Controls.Add(_heroSubLabel);
-        hero.Controls.Add(_heroLabel);
+        heroLayout.Controls.Add(_heroLabel, 0, 0);
+        heroLayout.Controls.Add(_heroSubLabel, 0, 1);
+        hero.Controls.Add(heroLayout);
 
         _tiles = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 3,
-            RowCount = 3,
-            Margin = new Padding(12, 4, 12, 4),
+            RowCount = 2,
+            Margin = new Padding(0, 0, 0, s(12)),
             BackColor = PageBack
         };
         for (int c = 0; c < 3; c++)
         {
-            _tiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
+            _tiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3333F));
         }
-        for (int r = 0; r < 3; r++)
+        for (int r = 0; r < 2; r++)
         {
-            _tiles.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33F));
+            _tiles.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
         }
 
         _statusLabel = new LabelControl
@@ -139,28 +165,43 @@ public sealed class RestaurantPulseForm : XtraForm
             Text = "Restaurant Pulse refreshes each time it is opened.",
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.Vertical,
-            Padding = new Padding(16, 0, 0, 0)
+            Margin = new Padding(0, s(4), s(12), s(4))
         };
         _statusLabel.Appearance.Font = new Font("Segoe UI", 8.5F);
         _statusLabel.Appearance.ForeColor = Muted;
         _statusLabel.Appearance.Options.UseFont = true;
         _statusLabel.Appearance.Options.UseForeColor = true;
+        _statusLabel.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
         _statusLabel.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
         _statusLabel.Appearance.Options.UseTextOptions = true;
 
         var refreshButton = new SimpleButton
         {
             Text = "Refresh",
-            Dock = DockStyle.Right,
-            Width = 100,
-            Margin = new Padding(8, 6, 16, 6),
+            AutoSize = true,
+            MinimumSize = new Size(s(100), s(34)),
+            Padding = new Padding(s(12), s(4), s(12), s(4)),
+            Anchor = AnchorStyles.Right | AnchorStyles.Top | AnchorStyles.Bottom,
+            Margin = new Padding(0),
             Cursor = Cursors.Hand
         };
         refreshButton.Click += async (_, _) => await LoadPulseAsync();
 
-        var statusPanel = new Panel { Dock = DockStyle.Fill, BackColor = PageBack, Margin = new Padding(0) };
-        statusPanel.Controls.Add(_statusLabel);
-        statusPanel.Controls.Add(refreshButton);
+        var statusPanel = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = PageBack,
+            Margin = new Padding(0)
+        };
+        statusPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        statusPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        statusPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        statusPanel.Controls.Add(_statusLabel, 0, 0);
+        statusPanel.Controls.Add(refreshButton, 1, 0);
 
         root.Controls.Add(hero, 0, 0);
         root.Controls.Add(_tiles, 0, 1);
@@ -244,11 +285,13 @@ public sealed class RestaurantPulseForm : XtraForm
 
     private void AddTile(int column, int row, string caption, string value, string? footnote)
     {
+        int s(int v) => DesktopDpi.Scale(v, this);
+
         var tile = new DevExpress.XtraEditors.PanelControl
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(6),
-            Padding = new Padding(14, 10, 14, 10),
+            Margin = new Padding(s(6)),
+            Padding = new Padding(s(16), s(14), s(16), s(14)),
             BackColor = TileBack
         };
         tile.Appearance.BackColor = TileBack;
@@ -257,45 +300,67 @@ public sealed class RestaurantPulseForm : XtraForm
         tile.Appearance.Options.UseBorderColor = true;
         tile.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple;
 
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 3,
+            Margin = new Padding(0),
+            BackColor = TileBack
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
         var lblCaption = new LabelControl
         {
             Text = caption,
-            Dock = DockStyle.Top,
-            AutoSizeMode = LabelAutoSizeMode.Vertical
+            Dock = DockStyle.Fill,
+            AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Margin = new Padding(0, 0, 0, s(6))
         };
         lblCaption.Appearance.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
         lblCaption.Appearance.ForeColor = Muted;
         lblCaption.Appearance.Options.UseFont = true;
         lblCaption.Appearance.Options.UseForeColor = true;
+        lblCaption.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
+        lblCaption.Appearance.Options.UseTextOptions = true;
+
+        var lblValue = new LabelControl
+        {
+            Text = value,
+            Dock = DockStyle.Fill,
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Margin = new Padding(0, 0, 0, s(6))
+        };
+        lblValue.Appearance.Font = new Font("Segoe UI", 13.5F, FontStyle.Bold);
+        lblValue.Appearance.ForeColor = Accent;
+        lblValue.Appearance.Options.UseFont = true;
+        lblValue.Appearance.Options.UseForeColor = true;
+        lblValue.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
+        lblValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        lblValue.Appearance.Options.UseTextOptions = true;
 
         var lblFootnote = new LabelControl
         {
             Text = footnote ?? string.Empty,
-            Dock = DockStyle.Bottom,
+            Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Margin = new Padding(0),
             Visible = footnote is not null
         };
         lblFootnote.Appearance.Font = new Font("Segoe UI", 8.5F);
         lblFootnote.Appearance.ForeColor = Muted;
         lblFootnote.Appearance.Options.UseFont = true;
         lblFootnote.Appearance.Options.UseForeColor = true;
+        lblFootnote.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
+        lblFootnote.Appearance.Options.UseTextOptions = true;
 
-        var lblValue = new LabelControl
-        {
-            Text = value,
-            Dock = DockStyle.Fill,
-            AutoSizeMode = LabelAutoSizeMode.Vertical
-        };
-        lblValue.Appearance.Font = new Font("Segoe UI", 14F, FontStyle.Bold);
-        lblValue.Appearance.ForeColor = Accent;
-        lblValue.Appearance.Options.UseFont = true;
-        lblValue.Appearance.Options.UseForeColor = true;
-        lblValue.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-        lblValue.Appearance.Options.UseTextOptions = true;
-
-        tile.Controls.Add(lblValue);
-        tile.Controls.Add(lblFootnote);
-        tile.Controls.Add(lblCaption);
+        layout.Controls.Add(lblCaption, 0, 0);
+        layout.Controls.Add(lblValue, 0, 1);
+        layout.Controls.Add(lblFootnote, 0, 2);
+        tile.Controls.Add(layout);
 
         _tiles.Controls.Add(tile, column, row);
     }

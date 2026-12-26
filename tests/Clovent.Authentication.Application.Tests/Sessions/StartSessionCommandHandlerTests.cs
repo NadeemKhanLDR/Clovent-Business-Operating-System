@@ -51,4 +51,27 @@ public class StartSessionCommandHandlerTests
         await Assert.ThrowsAsync<ArgumentException>(() =>
             handler.Handle(new StartSessionCommand(Guid.NewGuid(), IpAddress: "not-an-ip"), CancellationToken.None));
     }
+
+    [Fact]
+    public async Task Handle_AutomaticallyExpiresOverdueActiveSessions_WithoutAffectingValidOnes()
+    {
+        var repository = new FakeSessionRepository();
+        var overdue = Clovent.Authentication.Sessions.Session.Start(
+            new Clovent.Identity.Users.UserId(Guid.NewGuid()),
+            TimeSpan.FromMinutes(30),
+            Now.AddHours(-2));
+        var stillValid = Clovent.Authentication.Sessions.Session.Start(
+            new Clovent.Identity.Users.UserId(Guid.NewGuid()),
+            TimeSpan.FromMinutes(30),
+            Now.AddMinutes(-5));
+        await repository.AddAsync(overdue);
+        await repository.AddAsync(stillValid);
+
+        var handler = new StartSessionCommandHandler(repository, new FakeTimeProvider(Now));
+        var dto = await handler.Handle(new StartSessionCommand(Guid.NewGuid()), CancellationToken.None);
+
+        Assert.Equal(Clovent.Authentication.Sessions.SessionStatus.Expired, overdue.Status);
+        Assert.Equal(Clovent.Authentication.Sessions.SessionStatus.Active, stillValid.Status);
+        Assert.Equal("Active", dto.Status);
+    }
 }
