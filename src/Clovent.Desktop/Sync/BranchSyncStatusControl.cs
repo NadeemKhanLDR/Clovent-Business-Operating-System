@@ -13,6 +13,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraTab;
+using Microsoft.Extensions.Options;
 
 namespace Clovent.Desktop.Sync;
 
@@ -96,8 +97,13 @@ public sealed class BranchSyncStatusControl : XtraUserControl
     private readonly INetworkConnectivityProbe? _connectivityProbe;
     private readonly ISyncIngestionEngine? _ingestionEngine;
     private readonly ICurrentSession? _currentSession;
+    private readonly SyncTransportOptions? _transportOptions;
     private readonly EventHandler<int> _onBatchCompleted;
     private readonly EventHandler<bool> _onConnectivityChanged;
+
+    private bool IsStandaloneMode =>
+        _transportOptions != null &&
+        (_transportOptions.DeploymentMode == SyncDeploymentMode.Standalone || !_transportOptions.Enabled);
 
     private readonly TableLayoutPanel _mainLayout = new();
     private readonly PanelControl _headerPanel = new();
@@ -133,7 +139,7 @@ public sealed class BranchSyncStatusControl : XtraUserControl
 
     /// <summary>Parameterless constructor for Visual Studio Designer safety.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public BranchSyncStatusControl() : this(null, null, null, null, null, null, null, null)
+    public BranchSyncStatusControl() : this(null, null, null, null, null, null, null, null, null)
     {
     }
 
@@ -146,7 +152,8 @@ public sealed class BranchSyncStatusControl : XtraUserControl
         ISyncConflictStagingStore? conflictStagingStore = null,
         INetworkConnectivityProbe? connectivityProbe = null,
         ISyncIngestionEngine? ingestionEngine = null,
-        ICurrentSession? currentSession = null)
+        ICurrentSession? currentSession = null,
+        IOptions<SyncTransportOptions>? transportOptions = null)
     {
         _syncDispatcher = syncDispatcher;
         _outboxRepository = outboxRepository;
@@ -156,6 +163,7 @@ public sealed class BranchSyncStatusControl : XtraUserControl
         _connectivityProbe = connectivityProbe;
         _ingestionEngine = ingestionEngine;
         _currentSession = currentSession;
+        _transportOptions = transportOptions?.Value;
 
         _onBatchCompleted = (_, _) =>
         {
@@ -275,9 +283,9 @@ public sealed class BranchSyncStatusControl : XtraUserControl
         }
 
         _kpiCardLayout.Controls.Add(CreateKpiCard("PENDING OUTBOX", _kpiOutboxPendingVal, "0"), 0, 0);
-        _kpiCardLayout.Controls.Add(CreateKpiCard("CIRCUIT BREAKER", _kpiCircuitVal, "CLOSED"), 1, 0);
-        _kpiCardLayout.Controls.Add(CreateKpiCard("LAST HANDSHAKE", _kpiHandshakeVal, "Online"), 2, 0);
-        _kpiCardLayout.Controls.Add(CreateKpiCard("REPLICATION MODE", _kpiModeVal, "Autonomous"), 3, 0);
+        _kpiCardLayout.Controls.Add(CreateKpiCard("CIRCUIT BREAKER", _kpiCircuitVal, IsStandaloneMode ? "N/A" : "CLOSED"), 1, 0);
+        _kpiCardLayout.Controls.Add(CreateKpiCard("LAST HANDSHAKE", _kpiHandshakeVal, IsStandaloneMode ? "Local Only" : "Online"), 2, 0);
+        _kpiCardLayout.Controls.Add(CreateKpiCard("REPLICATION MODE", _kpiModeVal, IsStandaloneMode ? "Standalone (Local Only)" : "Autonomous"), 3, 0);
         _kpiCardLayout.Controls.Add(CreateKpiCard("STAGED CONFLICTS", _kpiConflictsVal, "0"), 4, 0);
     }
 
@@ -625,6 +633,18 @@ public sealed class BranchSyncStatusControl : XtraUserControl
     {
         _kpiOutboxPendingVal.Text = pendingCount.ToString();
 
+        if (IsStandaloneMode)
+        {
+            _kpiCircuitVal.Text = "N/A";
+            _kpiCircuitVal.ForeColor = Color.FromArgb(127, 140, 141);
+            _kpiHandshakeVal.Text = "Local Only";
+            _kpiModeVal.Text = "Standalone (Local Only)";
+            _kpiModeVal.ForeColor = Color.FromArgb(127, 140, 141);
+            _kpiConflictsVal.Text = conflictCount.ToString();
+            _kpiConflictsVal.ForeColor = conflictCount == 0 ? Color.Black : Color.FromArgb(192, 57, 43);
+            return;
+        }
+
         var cbState = handshake?.CircuitBreakerState ?? "Closed";
         _kpiCircuitVal.Text = cbState.ToUpperInvariant();
         _kpiCircuitVal.ForeColor = cbState.Equals("Closed", StringComparison.OrdinalIgnoreCase)
@@ -656,14 +676,22 @@ public sealed class BranchSyncStatusControl : XtraUserControl
     {
         _terminalsData.Clear();
 
-        var localCircuit = handshake?.CircuitBreakerState ?? "Closed";
-        var localMode = isConnected ? "Online Delta Push" : "Autonomous Offline";
-        var localHealth = isConnected && localCircuit.Equals("Closed", StringComparison.OrdinalIgnoreCase)
-            ? "Healthy"
-            : !isConnected ? "Autonomous-Offline" : "Degraded";
+        var localCircuit = IsStandaloneMode ? "N/A" : handshake?.CircuitBreakerState ?? "Closed";
+        var localMode = IsStandaloneMode
+            ? "Standalone (Local Only)"
+            : isConnected ? "Online Delta Push" : "Autonomous Offline";
+        var localHealth = IsStandaloneMode
+            ? "Local Only"
+            : isConnected && localCircuit.Equals("Closed", StringComparison.OrdinalIgnoreCase)
+                ? "Healthy"
+                : !isConnected ? "Autonomous-Offline" : "Degraded";
 
-        var linkStatus = isConnected ? "Connected (Local Link)" : "Offline (Link Down)";
-        var lastAckStr = handshake?.LastHandshakeUtc is { } ack ? BusinessTimeFormatter.Format(ack) : (isConnected ? "Pending" : "None");
+        var linkStatus = IsStandaloneMode
+            ? "Standalone (Local Only)"
+            : isConnected ? "Connected (Local Link)" : "Offline (Link Down)";
+        var lastAckStr = IsStandaloneMode
+            ? "N/A (Local Only)"
+            : handshake?.LastHandshakeUtc is { } ack ? BusinessTimeFormatter.Format(ack) : (isConnected ? "Pending" : "None");
 
         _terminalsData.Add(new TerminalSyncDisplayItem
         {
