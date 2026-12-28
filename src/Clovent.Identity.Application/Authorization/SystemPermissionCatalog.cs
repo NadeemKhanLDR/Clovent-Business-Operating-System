@@ -59,6 +59,7 @@ public static class SystemPermissionCatalog
         "quickordertemplates",
         "upsellperformance",
         "branchsync",
+        "backgroundjobs",
         "quickbooks",
         "printers",
         "printerhealth",
@@ -155,7 +156,7 @@ public static class SystemPermissionCatalog
         {
             "dashboard", "pos", "runningorders", "holdorders", "orderhistory", "kitchentickets",
             "endofday", "shifts", "customers", "customerreceivables", "recommendationrules",
-            "smartcombos", "quickordertemplates", "upsellperformance", "branchsync", "quickbooks",
+            "smartcombos", "quickordertemplates", "upsellperformance", "branchsync", "backgroundjobs", "quickbooks",
             "printers", "printerhealth", "auditanalytics", "audit.analytics", "taxsummary", "refundreports"
         };
 

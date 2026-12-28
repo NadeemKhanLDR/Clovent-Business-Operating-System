@@ -421,7 +421,7 @@ public static class NavigationRegistry
             RibbonPage: NavigationPage.ManagerPanel,
             RibbonGroup: "Operations / Controls",
             IconUri: "svgimages/scheduling/time.svg",
-            Permission: "feature.branchsync.view",
+            Permission: "menu.backgroundjobs",
             Order: 645,
             IsPrimaryAction: false,
             Description: "Monitor, filter, inspect, retry, archive, and export background outbox and synchronization jobs"),

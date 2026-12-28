@@ -198,7 +198,7 @@ public sealed class EmergencyJournalReplayStressIntegrationTests : SqliteTestBas
         Assert.Equal(transactionCount, dbOrders.Count);
         Assert.Equal(transactionCount * 2, dbOrderLines.Count);
         Assert.Equal(transactionCount, dbPayments.Count);
-        Assert.Equal(transactionCount * 4, dbOutbox.Count); // 4 outbox events per completed order
+        Assert.Equal(transactionCount * 6, dbOutbox.Count); // 6 outbox events per completed order
 
         // Verify absolute zero ledger drift (Mathematical Invariant)
         var actualTotalPayments = dbPayments.Sum(p => p.Amount);

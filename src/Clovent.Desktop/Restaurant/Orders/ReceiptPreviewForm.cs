@@ -9,7 +9,18 @@ public sealed partial class ReceiptPreviewForm : DevExpress.XtraEditors.XtraForm
     private const string PlacementKey = nameof(ReceiptPreviewForm);
 
     private readonly string _receiptText;
+    private Func<CancellationToken, Task<bool>>? _simulatedPrintHandler;
+    private CancellationTokenSource? _printCts;
+    private bool _isPrinting;
+
+    internal bool DidPrintSucceed { get; private set; }
     internal string AuditAction { get; private set; } = "Receipt Preview";
+    internal string? LastPrintError { get; private set; }
+
+    internal void SetSimulatedPrintHandler(Func<CancellationToken, Task<bool>>? simulatedPrintHandler)
+    {
+        _simulatedPrintHandler = simulatedPrintHandler;
+    }
 
     internal static ReceiptPreviewForm ForInvoice(string number, string text)
     {
@@ -62,22 +73,125 @@ public sealed partial class ReceiptPreviewForm : DevExpress.XtraEditors.XtraForm
     }
     private void ReceiptPreviewForm_FormClosed(object? sender, FormClosedEventArgs e)
     {
+        try
+        {
+            _printCts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
         if (Clovent.Desktop.Forms.Base.DesignModeHelper.IsInDesignMode)
             return;
         WindowPlacementStore.Save(this, PlacementKey);
     }
 
-    private void PrintButton_Click(object? sender, EventArgs e) => Print();
+    private async void PrintButton_Click(object? sender, EventArgs e) => await PrintAsync();
 
-    private void Print()
+    internal async Task PrintAsync(CancellationToken cancellationToken = default)
     {
-        using var document = new ReceiptPrintDocument(_receiptText);
-        _printDialog.Document = document;
+        if (_isPrinting || !_printButton.Enabled)
+            return;
 
-        if (_printDialog.ShowDialog(this) == DialogResult.OK)
+        _isPrinting = true;
+        SetPrintButtonEnabled(false);
+        using var printCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _printCts = printCts;
+
+        try
         {
-            document.Print();
-            AuditAction = "Print Submitted";
+            var simulatedHandler = _simulatedPrintHandler;
+            if (simulatedHandler is not null)
+            {
+                var succeeded = await simulatedHandler(printCts.Token);
+                if (succeeded)
+                {
+                    DidPrintSucceed = true;
+                    AuditAction = "Print Submitted";
+                    LastPrintError = null;
+                    ShowStatus("Print submitted to simulated printer.", Color.DarkGreen);
+                }
+                else
+                {
+                    if (!DidPrintSucceed)
+                        AuditAction = "Print Cancelled";
+                    LastPrintError = null;
+                    ShowStatus("Print cancelled.", SystemColors.GrayText);
+                }
+
+                return;
+            }
+
+            using var document = new ReceiptPrintDocument(_receiptText);
+            _printDialog.Document = document;
+
+            if (_printDialog.ShowDialog(this) == DialogResult.OK)
+            {
+                document.Print();
+                DidPrintSucceed = true;
+                AuditAction = "Print Submitted";
+                LastPrintError = null;
+                ShowStatus("Print submitted.", Color.DarkGreen);
+            }
+            else
+            {
+                if (!DidPrintSucceed)
+                    AuditAction = "Print Cancelled";
+                LastPrintError = null;
+                ShowStatus("Print cancelled.", SystemColors.GrayText);
+            }
         }
+        catch (OperationCanceledException)
+        {
+            if (!DidPrintSucceed)
+                AuditAction = "Print Cancelled";
+            LastPrintError = null;
+            ShowStatus("Print cancelled.", SystemColors.GrayText);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (!DidPrintSucceed)
+                AuditAction = "Print Failed";
+            LastPrintError = ex.Message;
+            ShowStatus($"Print failed: {ex.Message}", Color.Firebrick);
+        }
+        finally
+        {
+            if (ReferenceEquals(_printCts, printCts))
+                _printCts = null;
+
+            _isPrinting = false;
+            SetPrintButtonEnabled(true);
+        }
+    }
+
+    private void ShowStatus(string message, Color color)
+    {
+        if (IsDisposed || Disposing)
+            return;
+
+        if (IsHandleCreated && InvokeRequired)
+        {
+            BeginInvoke(() => ShowStatus(message, color));
+            return;
+        }
+
+        _statusLabel.Text = message;
+        _statusLabel.Appearance.ForeColor = color;
+        _statusLabel.Visible = true;
+    }
+
+    private void SetPrintButtonEnabled(bool enabled)
+    {
+        if (IsDisposed || Disposing)
+            return;
+
+        if (IsHandleCreated && InvokeRequired)
+        {
+            BeginInvoke(() => SetPrintButtonEnabled(enabled));
+            return;
+        }
+
+        _printButton.Enabled = enabled;
     }
 }

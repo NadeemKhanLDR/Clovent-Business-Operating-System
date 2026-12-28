@@ -17,6 +17,8 @@ public sealed class EmergencyJournalReplayerTests
     private readonly FakePaymentRepository _paymentRepo = new();
     private readonly FakePaymentMethodRepository _methodRepo = new();
     private readonly FakeOutboxRepository _outboxRepo = new();
+    private readonly FakeDiscountRepository _discountRepo = new();
+    private readonly FakeServiceChargeRepository _serviceChargeRepo = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
 
     private EmergencyJournalReplayer CreateReplayer(IContinuityReplayScopeValidator? replayScope = null)
@@ -28,7 +30,11 @@ public sealed class EmergencyJournalReplayerTests
             _paymentRepo,
             _methodRepo,
             _unitOfWork,
-            _outboxRepo, replayScope: replayScope, financialScope: replayScope as ReplayScope);
+            _outboxRepo,
+            replayScope: replayScope,
+            financialScope: replayScope as ReplayScope,
+            discountRepository: _discountRepo,
+            serviceChargeRepository: _serviceChargeRepo);
     }
 
     private async Task SeedCashPaymentMethodAsync()
@@ -534,6 +540,533 @@ public sealed class EmergencyJournalReplayerTests
         Assert.Equal(0, second.FailedCount);
         Assert.Single(await _orderRepo.GetAllAsync());
         Assert.Equal(ReconciliationStatus.DuplicateIgnored, tx.ReconciliationStatus);
+    }
+
+    [Fact]
+    public async Task ReplayPendingAsync_EnqueuesAllSixOutboxTypesWithRoutingMetadataAndIsIdempotent()
+    {
+        await SeedCashPaymentMethodAsync();
+
+        var txId = Guid.NewGuid();
+        var seq = 30L;
+        var now = DateTimeOffset.UtcNow;
+        var terminalName = "POS-TERM-07";
+        var orgId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var terminalEntityId = Guid.NewGuid();
+        var warehouseId = Guid.NewGuid();
+        var variantA = Guid.NewGuid();
+        var variantB = Guid.NewGuid();
+        var cashierName = "Cashier Sara";
+        var grandTotal = 350m;
+        var paymentType = "Cash";
+
+        var checksum = EmergencyTransaction.ComputeChecksum(
+            txId, seq, now, terminalName, branchId, warehouseId, cashierName, grandTotal, paymentType);
+        var hmac = EmergencyTransaction.ComputeHmacSignature(
+            txId, seq, EmergencyTransaction.GenesisHash, now, terminalName, branchId, warehouseId, cashierName, grandTotal, paymentType,
+            organizationId: orgId, terminalEntityId: terminalEntityId);
+
+        var snapshot = new EmergencyOrderSnapshot(
+            "TakeAway", null, null,
+            [
+                new EmergencyTransactionLine(variantA, "SKU-A", "Item A", 1, 200m, 200m, null),
+                new EmergencyTransactionLine(variantB, "SKU-B", "Item B", 1, 150m, 150m, null)
+            ],
+            350m, 0m, 0m, 0m, grandTotal, null, "No onions");
+
+        var tx = new EmergencyTransaction
+        {
+            TransactionId = txId,
+            SequenceNumber = seq,
+            PreviousTransactionHash = EmergencyTransaction.GenesisHash,
+            TimestampUtc = now,
+            TerminalId = terminalName,
+            BranchId = branchId,
+            OrganizationId = orgId,
+            TerminalEntityId = terminalEntityId,
+            WarehouseId = warehouseId,
+            CashierId = Guid.NewGuid(),
+            CashierName = cashierName,
+            OrderSnapshot = snapshot,
+            PaymentType = paymentType,
+            AmountTendered = 400m,
+            ChangeGiven = 50m,
+            Checksum = checksum,
+            HmacSignature = hmac,
+            ReconciliationStatus = ReconciliationStatus.PendingReplay
+        };
+        await _journalStore.AppendAsync(tx);
+
+        var replayer = CreateReplayer();
+        var first = await replayer.ReplayPendingAsync();
+
+        Assert.Equal(1, first.SuccessCount);
+        Assert.Equal(0, first.FailedCount);
+        Assert.Equal(6, _outboxRepo.AllMessages.Count);
+
+        var order = Assert.Single(await _orderRepo.GetAllAsync());
+        var expectedTypes = new[]
+        {
+            OutboxMessageType.InventoryPosting,
+            OutboxMessageType.QuickBooksSync,
+            OutboxMessageType.CloudSync,
+            OutboxMessageType.AnalyticsEvent,
+            OutboxMessageType.ReceiptPrint,
+            OutboxMessageType.RecommendationLearning
+        };
+        foreach (var type in expectedTypes)
+        {
+            Assert.Single(_outboxRepo.AllMessages, m => m.MessageType == type);
+        }
+
+        var printMsg = Assert.Single(_outboxRepo.AllMessages, m => m.MessageType == OutboxMessageType.ReceiptPrint);
+        Assert.Equal($"print-{order.Id.Value}", printMsg.IdempotencyKey);
+        var printPayload = System.Text.Json.JsonSerializer.Deserialize<Clovent.Restaurant.Application.Outbox.Dtos.ReceiptPrintPayload>(printMsg.Payload);
+        Assert.NotNull(printPayload);
+        Assert.Equal(order.Id.Value, printPayload!.OrderId);
+        Assert.Equal(order.OrderNumber.Value, printPayload.OrderNumber);
+        Assert.Equal(orgId, printPayload.OrganizationId);
+        Assert.Equal(branchId, printPayload.BranchId);
+        Assert.Equal(terminalEntityId, printPayload.TerminalId);
+        Assert.NotNull(printPayload.SnapshotJson);
+
+        var printedSnapshot = System.Text.Json.JsonSerializer.Deserialize<Clovent.Restaurant.Orders.ReceiptSnapshot>(printPayload.SnapshotJson!);
+        Assert.NotNull(printedSnapshot);
+        Assert.Equal(order.Id.Value, printedSnapshot!.OrderId);
+        Assert.Equal(order.OrderNumber.Value, printedSnapshot.OrderNumber);
+        Assert.Equal(orgId, printedSnapshot.OrganizationId);
+        Assert.Equal(branchId, printedSnapshot.BranchId);
+        Assert.Equal(terminalEntityId, printedSnapshot.TerminalId);
+        Assert.Equal(terminalName, printedSnapshot.TerminalName);
+        Assert.True(Clovent.Restaurant.Orders.ReceiptSnapshotValidationExtensions.IsValid(printedSnapshot, out var err), err);
+
+        var recMsg = Assert.Single(_outboxRepo.AllMessages, m => m.MessageType == OutboxMessageType.RecommendationLearning);
+        Assert.Equal($"rec-{order.Id.Value}", recMsg.IdempotencyKey);
+        var recPayload = System.Text.Json.JsonSerializer.Deserialize<Clovent.Restaurant.Application.Outbox.Dtos.RecommendationLearningPayload>(recMsg.Payload);
+        Assert.NotNull(recPayload);
+        Assert.Equal(order.Id.Value, recPayload!.OrderId);
+        Assert.Equal(new[] { variantA, variantB }, recPayload.ProductVariantIds);
+        Assert.Equal(now, recPayload.TimestampUtc);
+
+        // Repeat replay must be idempotent with zero duplicate orders, payments, or outbox messages.
+        tx.ReconciliationStatus = ReconciliationStatus.PendingReplay;
+        await _journalStore.UpdateAsync(tx);
+        var second = await replayer.ReplayPendingAsync();
+        Assert.Equal(0, second.SuccessCount);
+        Assert.Equal(1, second.DuplicateIgnoredCount);
+        Assert.Equal(0, second.FailedCount);
+        Assert.Single(await _orderRepo.GetAllAsync());
+        Assert.Single(await _paymentRepo.GetAllAsync());
+        Assert.Equal(6, _outboxRepo.AllMessages.Count);
+    }
+
+    [Fact]
+    public async Task ReplayPendingAsync_WithDiscountsAndServiceCharges_PersistsEntitiesAndMatchesTotals()
+    {
+        await SeedCashPaymentMethodAsync();
+
+        var txId = Guid.NewGuid();
+        var seq = 31L;
+        var now = DateTimeOffset.UtcNow;
+        var terminalName = "POS-01";
+        var orgId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var terminalEntityId = Guid.NewGuid();
+        var warehouseId = Guid.NewGuid();
+        var variantId = Guid.NewGuid();
+        var cashierName = "Cashier Ali";
+
+        // 2 * 500 = 1000 subtotal; 10% discount = 100; taxable base = 900; 16% exclusive tax = 144;
+        // 5% service charge on subtotal = 50; grand total = 1000 - 100 + 50 + 144 = 1094.
+        var lineDtos = new[]
+        {
+            new Clovent.Restaurant.Application.OrderLines.Dtos.OrderLineDto(
+                OrderLineId: Guid.NewGuid(),
+                OrderId: Guid.NewGuid(),
+                ProductVariantId: variantId,
+                Quantity: 2m,
+                UnitPrice: 500m,
+                OriginalUnitPrice: 500m,
+                IsPriceOverridden: false,
+                PriceOverrideReason: null,
+                PriceOverriddenBy: null,
+                PriceOverriddenAtUtc: null,
+                TaxRatePercentage: 16m,
+                TaxIsInclusive: false,
+                Notes: null,
+                IsVoided: false,
+                LineTotal: 1000m,
+                CreatedAtUtc: now,
+                TaxClassification: "Taxable",
+                TaxAuthority: "PRA",
+                TaxCode: "PK-TAX-16")
+        };
+        var discountDtos = new[]
+        {
+            new Clovent.Restaurant.Application.Discounts.Dtos.DiscountDto(Guid.NewGuid(), Guid.NewGuid(), "Percentage", 10m, "Promo 10%", now)
+        };
+        var chargeDtos = new[]
+        {
+            new Clovent.Restaurant.Application.ServiceCharges.Dtos.ServiceChargeDto(Guid.NewGuid(), Guid.NewGuid(), "Percentage", 5m, "Dine-in SC", now)
+        };
+        var expectedTotals = Clovent.Restaurant.Application.Orders.OrderTotalsCalculator.Calculate(
+            lineDtos, discountDtos, chargeDtos, []);
+
+        var discounts = new[]
+        {
+            new EmergencyDiscountSnapshot("Percentage", 10m, "Promo 10%")
+        };
+        var serviceCharges = new[]
+        {
+            new EmergencyServiceChargeSnapshot("Percentage", 5m, "Dine-in SC")
+        };
+
+        var checksum = EmergencyTransaction.ComputeChecksum(
+            txId, seq, now, terminalName, branchId, warehouseId, cashierName, expectedTotals.GrandTotal, "Cash");
+        var hmac = EmergencyTransaction.ComputeHmacSignature(
+            txId, seq, EmergencyTransaction.GenesisHash, now, terminalName, branchId, warehouseId, cashierName, expectedTotals.GrandTotal, "Cash",
+            organizationId: orgId, terminalEntityId: terminalEntityId, discounts: discounts, serviceCharges: serviceCharges);
+
+        var lineTax = expectedTotals.LineTaxSnapshots![0];
+        var snapshot = new EmergencyOrderSnapshot(
+            "DineIn", Guid.NewGuid(), "T-04",
+            [new EmergencyTransactionLine(variantId, "SKU-STEAK", "Steak", 2m, 500m, 1000m, null, 16m, lineTax.TaxAmount, false, lineTax.TotalDiscountAmount)],
+            expectedTotals.Subtotal,
+            expectedTotals.TaxTotal,
+            expectedTotals.DiscountTotal,
+            expectedTotals.ServiceChargeTotal,
+            expectedTotals.GrandTotal,
+            null,
+            null,
+            Discounts: discounts,
+            ServiceCharges: serviceCharges);
+
+        var tx = new EmergencyTransaction
+        {
+            TransactionId = txId,
+            SequenceNumber = seq,
+            PreviousTransactionHash = EmergencyTransaction.GenesisHash,
+            TimestampUtc = now,
+            TerminalId = terminalName,
+            BranchId = branchId,
+            OrganizationId = orgId,
+            TerminalEntityId = terminalEntityId,
+            WarehouseId = warehouseId,
+            CashierId = Guid.NewGuid(),
+            CashierName = cashierName,
+            OrderSnapshot = snapshot,
+            PaymentType = "Cash",
+            AmountTendered = 1200m,
+            ChangeGiven = 106m,
+            Checksum = checksum,
+            HmacSignature = hmac,
+            ReconciliationStatus = ReconciliationStatus.PendingReplay
+        };
+        await _journalStore.AppendAsync(tx);
+
+        var replayer = CreateReplayer();
+        var result = await replayer.ReplayPendingAsync();
+        Assert.Equal(1, result.SuccessCount);
+        Assert.Equal(0, result.FailedCount);
+
+        var order = Assert.Single(await _orderRepo.GetAllAsync());
+        Assert.Single(order.DiscountIds);
+        Assert.Single(order.ServiceChargeIds);
+
+        var savedDiscounts = await _discountRepo.GetByOrderIdAsync(order.Id);
+        var savedDiscount = Assert.Single(savedDiscounts);
+        Assert.Equal(Clovent.Restaurant.Discounts.DiscountType.Percentage, savedDiscount.DiscountType);
+        Assert.Equal(10m, savedDiscount.Value);
+        Assert.Equal("Promo 10%", savedDiscount.Reason);
+
+        var savedCharges = await _serviceChargeRepo.GetByOrderIdAsync(order.Id);
+        var savedCharge = Assert.Single(savedCharges);
+        Assert.Equal(Clovent.Restaurant.ServiceCharges.ServiceChargeType.Percentage, savedCharge.ServiceChargeType);
+        Assert.Equal(5m, savedCharge.Value);
+        Assert.Equal("Dine-in SC", savedCharge.Reason);
+
+        var receipt = System.Text.Json.JsonSerializer.Deserialize<Clovent.Restaurant.Orders.ReceiptSnapshot>(order.ReceiptSnapshotJson!);
+        Assert.NotNull(receipt);
+        Assert.Equal(1000m, receipt!.Subtotal);
+        Assert.Equal(100m, receipt.DiscountTotal);
+        Assert.Equal(50m, receipt.ServiceChargeTotal);
+        Assert.Equal(144m, receipt.TaxTotal);
+        Assert.Equal(900m, receipt.TotalTaxableBase);
+        Assert.Equal(1094m, receipt.GrandTotal);
+        Assert.Equal(0m, receipt.Balance);
+        Assert.Equal(orgId, receipt.OrganizationId);
+        Assert.Equal(branchId, receipt.BranchId);
+        Assert.Equal(terminalEntityId, receipt.TerminalId);
+    }
+
+    [Fact]
+    public async Task ReplayPendingAsync_LegacyJournalWithoutOptionalFields_VerifiesAndReplaysCleanly()
+    {
+        await SeedCashPaymentMethodAsync();
+
+        var txId = Guid.NewGuid();
+        var seq = 32L;
+        var now = DateTimeOffset.Parse("2026-12-01T10:00:00+00:00");
+        var terminalId = "LEGACY-POS";
+        var branchId = Guid.NewGuid();
+        var warehouseId = Guid.NewGuid();
+        var cashierName = "Legacy Cashier";
+        var grandTotal = 250m;
+        var checksum = EmergencyTransaction.ComputeChecksum(
+            txId, seq, now, terminalId, branchId, warehouseId, cashierName, grandTotal, "Cash");
+        var hmac = EmergencyTransaction.ComputeHmacSignature(
+            txId, seq, EmergencyTransaction.GenesisHash, now, terminalId, branchId, warehouseId, cashierName, grandTotal, "Cash");
+
+        // JSON serialized before Discounts, ServiceCharges, OrganizationId, TerminalEntityId existed.
+        var legacyJson = $$"""
+        {
+          "TransactionId": "{{txId}}",
+          "SequenceNumber": {{seq}},
+          "TimestampUtc": "{{now:O}}",
+          "TerminalId": "{{terminalId}}",
+          "BranchId": "{{branchId}}",
+          "WarehouseId": "{{warehouseId}}",
+          "CashierId": "{{Guid.NewGuid()}}",
+          "CashierName": "{{cashierName}}",
+          "OrderSnapshot": {
+            "OrderType": "TakeAway",
+            "TableId": null,
+            "TableCode": null,
+            "Lines": [
+              {
+                "ProductVariantId": "{{Guid.NewGuid()}}",
+                "Sku": "SKU-LEG",
+                "Name": "Legacy Item",
+                "Quantity": 1,
+                "UnitPrice": 250,
+                "LineTotal": 250,
+                "Notes": null
+              }
+            ],
+            "Subtotal": 250,
+            "TaxTotal": 0,
+            "DiscountTotal": 0,
+            "ServiceChargeTotal": 0,
+            "GrandTotal": 250,
+            "Notes": null,
+            "CustomerNotes": null
+          },
+          "PaymentType": "Cash",
+          "AmountTendered": 250,
+          "ChangeGiven": 0,
+          "ReconciliationStatus": 0,
+          "PreviousTransactionHash": "{{EmergencyTransaction.GenesisHash}}",
+          "HmacSignature": "{{hmac}}",
+          "Checksum": "{{checksum}}"
+        }
+        """;
+
+        var tx = System.Text.Json.JsonSerializer.Deserialize<EmergencyTransaction>(legacyJson)!;
+        Assert.Null(tx.OrganizationId);
+        Assert.Null(tx.TerminalEntityId);
+        Assert.Null(tx.OrderSnapshot.Discounts);
+        Assert.Null(tx.OrderSnapshot.ServiceCharges);
+        Assert.True(tx.VerifyChecksum());
+        Assert.True(tx.VerifyHmacSignature());
+
+        // WhenWritingNull omits new optional properties from re-serialized legacy transactions.
+        var reserialized = System.Text.Json.JsonSerializer.Serialize(tx);
+        Assert.DoesNotContain("\"OrganizationId\"", reserialized);
+        Assert.DoesNotContain("\"TerminalEntityId\"", reserialized);
+        Assert.DoesNotContain("\"Discounts\"", reserialized);
+        Assert.DoesNotContain("\"ServiceCharges\"", reserialized);
+
+        await _journalStore.AppendAsync(tx);
+        var result = await CreateReplayer().ReplayPendingAsync();
+        Assert.Equal(1, result.SuccessCount);
+        Assert.Equal(0, result.FailedCount);
+        Assert.Equal(6, _outboxRepo.AllMessages.Count);
+
+        var order = Assert.Single(await _orderRepo.GetAllAsync());
+        Assert.Empty(order.DiscountIds);
+        Assert.Empty(order.ServiceChargeIds);
+        var receipt = System.Text.Json.JsonSerializer.Deserialize<Clovent.Restaurant.Orders.ReceiptSnapshot>(order.ReceiptSnapshotJson!);
+        Assert.NotNull(receipt);
+        Assert.Null(receipt!.OrganizationId);
+        Assert.Equal(branchId, receipt.BranchId);
+        Assert.Null(receipt.TerminalId);
+    }
+
+    [Theory]
+    [InlineData("Credit Card")]
+    [InlineData("Debit Card")]
+    [InlineData("On Account")]
+    [InlineData("Customer Credit")]
+    public async Task ReplayPendingAsync_ForbiddenOfflinePaymentType_RejectsAndMarksConflict(string forbiddenPaymentType)
+    {
+        await SeedCashPaymentMethodAsync();
+
+        var txId = Guid.NewGuid();
+        var seq = 40L;
+        var now = DateTimeOffset.UtcNow;
+        var terminalId = "POS-01";
+        var branchId = Guid.NewGuid();
+        var warehouseId = Guid.NewGuid();
+        var cashierName = "Cashier Bob";
+        var grandTotal = 200m;
+
+        var checksum = EmergencyTransaction.ComputeChecksum(
+            txId, seq, now, terminalId, branchId, warehouseId, cashierName, grandTotal, forbiddenPaymentType);
+        var hmac = EmergencyTransaction.ComputeHmacSignature(
+            txId, seq, EmergencyTransaction.GenesisHash, now, terminalId, branchId, warehouseId, cashierName, grandTotal, forbiddenPaymentType);
+
+        var snapshot = new EmergencyOrderSnapshot(
+            "TakeAway", null, null,
+            [new EmergencyTransactionLine(Guid.NewGuid(), "SKU-1", "Item", 1, grandTotal, grandTotal, null)],
+            grandTotal, 0m, 0m, 0m, grandTotal, null, null);
+
+        var tx = new EmergencyTransaction
+        {
+            TransactionId = txId,
+            SequenceNumber = seq,
+            PreviousTransactionHash = EmergencyTransaction.GenesisHash,
+            TimestampUtc = now,
+            TerminalId = terminalId,
+            BranchId = branchId,
+            WarehouseId = warehouseId,
+            CashierId = Guid.NewGuid(),
+            CashierName = cashierName,
+            OrderSnapshot = snapshot,
+            PaymentType = forbiddenPaymentType,
+            AmountTendered = grandTotal,
+            ChangeGiven = 0m,
+            Checksum = checksum,
+            HmacSignature = hmac,
+            ReconciliationStatus = ReconciliationStatus.PendingReplay
+        };
+        await _journalStore.AppendAsync(tx);
+
+        var result = await CreateReplayer().ReplayPendingAsync();
+        Assert.Equal(0, result.SuccessCount);
+        Assert.Equal(1, result.FailedCount);
+        Assert.Equal(ReconciliationStatus.Conflict, tx.ReconciliationStatus);
+        Assert.Contains("Forbidden offline payment type", tx.ReconciliationDetails);
+        Assert.Empty(await _orderRepo.GetAllAsync());
+        Assert.Empty(await _paymentRepo.GetAllAsync());
+        Assert.Empty(_outboxRepo.AllMessages);
+    }
+
+    [Fact]
+    public async Task ReplayPendingAsync_ExcessDiscountExceedingSubtotal_RejectsAndDoesNotPersist()
+    {
+        await SeedCashPaymentMethodAsync();
+
+        var txId = Guid.NewGuid();
+        var seq = 41L;
+        var now = DateTimeOffset.UtcNow;
+        var terminalId = "POS-01";
+        var branchId = Guid.NewGuid();
+        var warehouseId = Guid.NewGuid();
+        var cashierName = "Cashier Bob";
+        var discounts = new[]
+        {
+            new EmergencyDiscountSnapshot("FixedAmount", 60m, "Promo A"),
+            new EmergencyDiscountSnapshot("FixedAmount", 60m, "Promo B")
+        };
+        var grandTotal = 0m;
+
+        var checksum = EmergencyTransaction.ComputeChecksum(
+            txId, seq, now, terminalId, branchId, warehouseId, cashierName, grandTotal, "Cash");
+        var hmac = EmergencyTransaction.ComputeHmacSignature(
+            txId, seq, EmergencyTransaction.GenesisHash, now, terminalId, branchId, warehouseId, cashierName, grandTotal, "Cash",
+            discounts: discounts);
+
+        var snapshot = new EmergencyOrderSnapshot(
+            "TakeAway", null, null,
+            [new EmergencyTransactionLine(Guid.NewGuid(), "SKU-1", "Item", 1, 100m, 100m, null)],
+            100m, 0m, 120m, 0m, grandTotal, null, null,
+            Discounts: discounts);
+
+        var tx = new EmergencyTransaction
+        {
+            TransactionId = txId,
+            SequenceNumber = seq,
+            PreviousTransactionHash = EmergencyTransaction.GenesisHash,
+            TimestampUtc = now,
+            TerminalId = terminalId,
+            BranchId = branchId,
+            WarehouseId = warehouseId,
+            CashierId = Guid.NewGuid(),
+            CashierName = cashierName,
+            OrderSnapshot = snapshot,
+            PaymentType = "Cash",
+            AmountTendered = 0m,
+            ChangeGiven = 0m,
+            Checksum = checksum,
+            HmacSignature = hmac,
+            ReconciliationStatus = ReconciliationStatus.PendingReplay
+        };
+        await _journalStore.AppendAsync(tx);
+
+        var result = await CreateReplayer().ReplayPendingAsync();
+        Assert.Equal(0, result.SuccessCount);
+        Assert.Equal(1, result.FailedCount);
+        Assert.Equal(ReconciliationStatus.RequiresManagerReview, tx.ReconciliationStatus);
+        Assert.Empty(await _orderRepo.GetAllAsync());
+        Assert.Empty(await _paymentRepo.GetAllAsync());
+        Assert.Empty(_outboxRepo.AllMessages);
+    }
+
+    [Fact]
+    public async Task ReplayPendingAsync_TamperedDiscountOrRoutingMetadata_FailsHmacVerification()
+    {
+        await SeedCashPaymentMethodAsync();
+
+        var txId = Guid.NewGuid();
+        var seq = 42L;
+        var now = DateTimeOffset.UtcNow;
+        var orgId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var terminalEntityId = Guid.NewGuid();
+        var warehouseId = Guid.NewGuid();
+        var originalDiscounts = new[] { new EmergencyDiscountSnapshot("Percentage", 10m, "Approved") };
+        var tamperedDiscounts = new[] { new EmergencyDiscountSnapshot("Percentage", 50m, "Tampered") };
+
+        var checksum = EmergencyTransaction.ComputeChecksum(
+            txId, seq, now, "POS-01", branchId, warehouseId, "Cashier", 90m, "Cash");
+        var hmac = EmergencyTransaction.ComputeHmacSignature(
+            txId, seq, EmergencyTransaction.GenesisHash, now, "POS-01", branchId, warehouseId, "Cashier", 90m, "Cash",
+            organizationId: orgId, terminalEntityId: terminalEntityId, discounts: originalDiscounts);
+
+        var tamperedTx = new EmergencyTransaction
+        {
+            TransactionId = txId,
+            SequenceNumber = seq,
+            PreviousTransactionHash = EmergencyTransaction.GenesisHash,
+            TimestampUtc = now,
+            TerminalId = "POS-01",
+            BranchId = branchId,
+            OrganizationId = orgId,
+            TerminalEntityId = terminalEntityId,
+            WarehouseId = warehouseId,
+            CashierId = Guid.NewGuid(),
+            CashierName = "Cashier",
+            OrderSnapshot = new EmergencyOrderSnapshot(
+                "TakeAway", null, null,
+                [new EmergencyTransactionLine(Guid.NewGuid(), "SKU-1", "Item", 1, 100m, 100m, null)],
+                100m, 0m, 10m, 0m, 90m, null, null,
+                Discounts: tamperedDiscounts),
+            PaymentType = "Cash",
+            AmountTendered = 100m,
+            ChangeGiven = 10m,
+            Checksum = checksum,
+            HmacSignature = hmac,
+            ReconciliationStatus = ReconciliationStatus.PendingReplay
+        };
+
+        Assert.False(tamperedTx.VerifyHmacSignature());
+
+        await _journalStore.AppendAsync(tamperedTx);
+        var result = await CreateReplayer().ReplayPendingAsync();
+        Assert.Equal(0, result.SuccessCount);
+        Assert.Equal(1, result.FailedCount);
+        Assert.Equal(ReconciliationStatus.Conflict, tamperedTx.ReconciliationStatus);
     }
 
     private static EmergencyTransaction CreateSignedTransaction(long sequenceNumber, decimal grandTotal)

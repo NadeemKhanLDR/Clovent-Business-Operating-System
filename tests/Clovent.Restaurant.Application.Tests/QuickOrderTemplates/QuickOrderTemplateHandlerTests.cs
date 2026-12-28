@@ -175,4 +175,124 @@ public class QuickOrderTemplateHandlerTests
         Assert.False(listed[1].IsActive);
         Assert.Equal(2m * 80m, listed[1].TotalPrice);
     }
+
+    [Fact]
+    public async Task SeededDeals_WithNullTemplateUnitPrice_ResolveLiveCatalogTotals()
+    {
+        var biryaniProductId = Guid.NewGuid();
+        var karahiProductId = Guid.NewGuid();
+        var haleemProductId = Guid.NewGuid();
+        var chanayProductId = Guid.NewGuid();
+        var naanProductId = Guid.NewGuid();
+        var saladProductId = Guid.NewGuid();
+        var colaProductId = Guid.NewGuid();
+
+        var biryaniVariantId = Guid.NewGuid();
+        var karahiVariantId = Guid.NewGuid();
+        var haleemVariantId = Guid.NewGuid();
+        var chanayVariantId = Guid.NewGuid();
+        var naanVariantId = Guid.NewGuid();
+        var saladVariantId = Guid.NewGuid();
+        var colaVariantId = Guid.NewGuid();
+
+        var create = new CreateQuickOrderTemplateCommandHandler(_repository);
+        await create.Handle(
+            new CreateQuickOrderTemplateCommand("Family Biryani Deal", null, 1,
+            [
+                new QuickOrderTemplateItemInput(biryaniVariantId, 4m),
+                new QuickOrderTemplateItemInput(saladVariantId, 2m),
+                new QuickOrderTemplateItemInput(colaVariantId, 4m),
+            ]),
+            CancellationToken.None);
+        await create.Handle(
+            new CreateQuickOrderTemplateCommand("Chicken Karahi Feast", null, 2,
+            [
+                new QuickOrderTemplateItemInput(karahiVariantId, 1m),
+                new QuickOrderTemplateItemInput(naanVariantId, 4m),
+                new QuickOrderTemplateItemInput(saladVariantId, 2m),
+                new QuickOrderTemplateItemInput(colaVariantId, 2m),
+            ]),
+            CancellationToken.None);
+        await create.Handle(
+            new CreateQuickOrderTemplateCommand("Special Lunch Deal", null, 3,
+            [
+                new QuickOrderTemplateItemInput(haleemVariantId, 1m),
+                new QuickOrderTemplateItemInput(naanVariantId, 2m),
+                new QuickOrderTemplateItemInput(saladVariantId, 1m),
+            ]),
+            CancellationToken.None);
+        await create.Handle(
+            new CreateQuickOrderTemplateCommand("Desi Breakfast Combo", null, 4,
+            [
+                new QuickOrderTemplateItemInput(chanayVariantId, 1m),
+                new QuickOrderTemplateItemInput(naanVariantId, 2m),
+                new QuickOrderTemplateItemInput(colaVariantId, 1m),
+            ]),
+            CancellationToken.None);
+
+        var mediator = CatalogFakes.Mediator(
+            [
+                CatalogFakes.Variant(biryaniVariantId, biryaniProductId, "Standard"),
+                CatalogFakes.Variant(karahiVariantId, karahiProductId, "Standard"),
+                CatalogFakes.Variant(haleemVariantId, haleemProductId, "Full Plate"),
+                CatalogFakes.Variant(chanayVariantId, chanayProductId, "Full Plate"),
+                CatalogFakes.Variant(naanVariantId, naanProductId, "Standard"),
+                CatalogFakes.Variant(saladVariantId, saladProductId, "Standard"),
+                CatalogFakes.Variant(colaVariantId, colaProductId, "Standard"),
+            ],
+            [
+                CatalogFakes.Product(biryaniProductId, "Chicken Biryani"),
+                CatalogFakes.Product(karahiProductId, "Chicken Karahi"),
+                CatalogFakes.Product(haleemProductId, "Chicken Haleem"),
+                CatalogFakes.Product(chanayProductId, "Murgh Chanay"),
+                CatalogFakes.Product(naanProductId, "Naan"),
+                CatalogFakes.Product(saladProductId, "Salad"),
+                CatalogFakes.Product(colaProductId, "Cola 500ml"),
+            ],
+            [
+                CatalogFakes.SellingPrice(biryaniVariantId, 450.00m),
+                CatalogFakes.SellingPrice(karahiVariantId, 1200.00m),
+                CatalogFakes.SellingPrice(haleemVariantId, 420.00m),
+                CatalogFakes.SellingPrice(chanayVariantId, 400.00m),
+                CatalogFakes.SellingPrice(naanVariantId, 25.00m),
+                CatalogFakes.SellingPrice(saladVariantId, 30.00m),
+                CatalogFakes.SellingPrice(colaVariantId, 1.25m),
+            ]);
+
+        var listed = (await new ListActiveQuickOrderTemplatesQueryHandler(_repository, mediator)
+            .Handle(new ListActiveQuickOrderTemplatesQuery(), CancellationToken.None))
+            .ToDictionary(t => t.Name);
+
+        Assert.Equal(1865.00m, listed["Family Biryani Deal"].TotalPrice);
+        Assert.Equal(1362.50m, listed["Chicken Karahi Feast"].TotalPrice);
+        Assert.Equal(500.00m, listed["Special Lunch Deal"].TotalPrice);
+        Assert.Equal(451.25m, listed["Desi Breakfast Combo"].TotalPrice);
+
+        Assert.All(listed.Values.SelectMany(t => t.Items), item => Assert.Null(item.TemplateUnitPrice));
+    }
+
+    [Fact]
+    public async Task ExplicitTemplateUnitPrice_StillOverridesLiveCatalogPrice()
+    {
+        var create = new CreateQuickOrderTemplateCommandHandler(_repository);
+        await create.Handle(
+            new CreateQuickOrderTemplateCommand("Custom Promo Deal", null, 1,
+            [
+                new QuickOrderTemplateItemInput(_burgerVariantId, 2m, TemplateUnitPrice: null),
+                new QuickOrderTemplateItemInput(_colaVariantId, 1m, TemplateUnitPrice: 40.00m),
+            ]),
+            CancellationToken.None);
+
+        var listed = await CreateListHandler().Handle(new ListActiveQuickOrderTemplatesQuery(), CancellationToken.None);
+        var template = Assert.Single(listed);
+
+        var burger = template.Items.Single(i => i.VariantId == _burgerVariantId);
+        Assert.Null(burger.TemplateUnitPrice);
+        Assert.Equal(500m, burger.UnitPrice);
+
+        var cola = template.Items.Single(i => i.VariantId == _colaVariantId);
+        Assert.Equal(40.00m, cola.TemplateUnitPrice);
+        Assert.Equal(40.00m, cola.UnitPrice);
+        Assert.Equal(1040.00m, template.TotalPrice);
+    }
 }

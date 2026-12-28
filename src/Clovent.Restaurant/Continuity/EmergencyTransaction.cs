@@ -29,6 +29,12 @@ public enum ReconciliationStatus
 /// <summary>Audit facts captured when an offline price was changed.</summary>
 public sealed record EmergencyPriceOverride(decimal OriginalUnitPrice, string Reason, string PerformedBy, DateTimeOffset AtUtc);
 
+/// <summary>Individual discount snapshot captured during continuity mode.</summary>
+public sealed record EmergencyDiscountSnapshot(string DiscountType, decimal Value, string Reason);
+
+/// <summary>Individual service charge snapshot captured during continuity mode.</summary>
+public sealed record EmergencyServiceChargeSnapshot(string ServiceChargeType, decimal Value, string Reason);
+
 /// <summary>Line item snapshot in an emergency transaction.</summary>
 public sealed record EmergencyTransactionLine(
     Guid ProductVariantId,
@@ -66,7 +72,11 @@ public sealed record EmergencyOrderSnapshot(
     string? Currency = "PKR",
     string? CacheVersion = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    Guid? ShiftId = null);
+    Guid? ShiftId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<EmergencyDiscountSnapshot>? Discounts = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<EmergencyServiceChargeSnapshot>? ServiceCharges = null);
 
 /// <summary>
 /// Immutable, tamper-evident emergency transaction recorded locally when the
@@ -94,6 +104,14 @@ public sealed class EmergencyTransaction
 
     /// <summary>Branch identity the terminal belongs to.</summary>
     public Guid BranchId { get; init; }
+
+    /// <summary>Optional organization entity identity for replay receipt and printer routing metadata.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? OrganizationId { get; init; }
+
+    /// <summary>Optional terminal entity identity (GUID) for replay receipt and printer routing metadata.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? TerminalEntityId { get; init; }
 
     /// <summary>Warehouse stock identity associated with the terminal.</summary>
     public Guid WarehouseId { get; init; }
@@ -168,11 +186,27 @@ public sealed class EmergencyTransaction
         string cashierName,
         decimal grandTotal,
         string paymentType,
-        Guid? shiftId = null)
+        Guid? shiftId = null,
+        Guid? organizationId = null,
+        Guid? terminalEntityId = null,
+        IReadOnlyList<EmergencyDiscountSnapshot>? discounts = null,
+        IReadOnlyList<EmergencyServiceChargeSnapshot>? serviceCharges = null)
     {
         var prevHash = string.IsNullOrWhiteSpace(previousTransactionHash) ? GenesisHash : previousTransactionHash;
         var raw = $"{transactionId:N}:{sequenceNumber}:{prevHash}:{timestampUtc.ToUnixTimeMilliseconds()}:{terminalId}:{branchId:N}:{warehouseId:N}:{cashierName}:{grandTotal:F2}:{paymentType}";
         if (shiftId.HasValue) raw += $":shift:{shiftId.Value:N}";
+        if (organizationId.HasValue) raw += $":org:{organizationId.Value:N}";
+        if (terminalEntityId.HasValue) raw += $":term:{terminalEntityId.Value:N}";
+        if (discounts is { Count: > 0 })
+        {
+            raw += ":disc:" + string.Join("|", discounts.Select(d =>
+                $"{d.DiscountType}={d.Value.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}:{d.Reason}"));
+        }
+        if (serviceCharges is { Count: > 0 })
+        {
+            raw += ":sc:" + string.Join("|", serviceCharges.Select(s =>
+                $"{s.ServiceChargeType}={s.Value.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}:{s.Reason}"));
+        }
         var hash = HMACSHA256.HashData(MachineIntegrityKey, Encoding.UTF8.GetBytes(raw));
         return Convert.ToHexString(hash);
     }
@@ -209,7 +243,11 @@ public sealed class EmergencyTransaction
             CashierName,
             OrderSnapshot.GrandTotal,
             PaymentType,
-            OrderSnapshot.ShiftId);
+            OrderSnapshot.ShiftId,
+            OrganizationId,
+            TerminalEntityId,
+            OrderSnapshot.Discounts,
+            OrderSnapshot.ServiceCharges);
         return string.Equals(HmacSignature, expected, StringComparison.OrdinalIgnoreCase);
     }
 

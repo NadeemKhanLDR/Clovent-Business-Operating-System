@@ -106,17 +106,21 @@ public sealed class NavigationService(IServiceProvider serviceProvider, ILogger<
             throw new UnauthorizedAccessException($"Authorization scope is unavailable for '{key}'.");
         }
 
-        var menuKey = item.Permission.StartsWith("menu.", StringComparison.OrdinalIgnoreCase)
+        var isMenuPermission = item.Permission.StartsWith("menu.", StringComparison.OrdinalIgnoreCase);
+        var menuKey = isMenuPermission
             ? item.Permission["menu.".Length..]
             : item.Permission;
 
         var allowed = Task.Run(async () =>
         {
             using var scope = scopeFactory.CreateScope();
-            var policy = scope.ServiceProvider.GetService<IMenuAuthorizationPolicy>();
-            if (policy is not null)
+            if (isMenuPermission)
             {
-                return await policy.CanViewMenuItemAsync(userId, menuKey).ConfigureAwait(false);
+                var policy = scope.ServiceProvider.GetService<IMenuAuthorizationPolicy>();
+                if (policy is not null)
+                {
+                    return await policy.CanViewMenuItemAsync(userId, menuKey).ConfigureAwait(false);
+                }
             }
 
             var authService = scope.ServiceProvider.GetService<IAuthorizationService>();

@@ -471,24 +471,6 @@ public sealed partial class MainForm : RibbonForm, IWorkspaceHost
         var navigationMenuBuilder = scope.ServiceProvider.GetRequiredService<NavigationMenuBuilder>();
 
         var visibleKeys = new HashSet<string>(await navigationMenuBuilder.GetVisibleMenuKeysAsync(userId), StringComparer.OrdinalIgnoreCase);
-        if (!visibleKeys.Contains("backgroundjobs"))
-        {
-            var featurePolicy = scope.ServiceProvider.GetService<Clovent.Identity.Application.Authorization.IFeatureAuthorizationPolicy>();
-            if (featurePolicy != null)
-            {
-                try
-                {
-                    if (await featurePolicy.CanUseFeatureAsync(userId, Clovent.Desktop.Sync.SyncAdminFeatureCodes.View))
-                    {
-                        visibleKeys.Add("backgroundjobs");
-                    }
-                }
-                catch
-                {
-                    // Fail closed if feature authorization check fails.
-                }
-            }
-        }
         if (IsDisposed || Disposing || _currentSession.UserId != userId) return;
 
         foreach (var (key, button) in _allNavigationButtons)

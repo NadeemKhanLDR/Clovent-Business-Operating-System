@@ -9,6 +9,7 @@ partial class ReceiptPreviewForm
 
     private readonly PrintDialog _printDialog = new();
     private MemoEdit _textEdit;
+    private LabelControl _statusLabel;
     private FlowLayoutPanel _buttonPanel;
     private SimpleButton _closeButton;
     private SimpleButton _printButton;
@@ -33,6 +34,7 @@ partial class ReceiptPreviewForm
     private void InitializeComponent()
     {
         _textEdit = new MemoEdit();
+        _statusLabel = new LabelControl();
         _buttonPanel = new FlowLayoutPanel();
         _closeButton = new SimpleButton();
         _printButton = new SimpleButton();
@@ -52,6 +54,20 @@ partial class ReceiptPreviewForm
         _textEdit.Properties.WordWrap = false;
         _textEdit.Size = new Size(416, 433);
         _textEdit.TabIndex = 0;
+        // 
+        // _statusLabel
+        // 
+        _statusLabel.Appearance.Options.UseForeColor = true;
+        _statusLabel.Appearance.Options.UseTextOptions = true;
+        _statusLabel.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
+        _statusLabel.AutoSizeMode = LabelAutoSizeMode.Vertical;
+        _statusLabel.Dock = DockStyle.Bottom;
+        _statusLabel.Location = new Point(0, 433);
+        _statusLabel.Name = "_statusLabel";
+        _statusLabel.Padding = new Padding(8, 4, 8, 4);
+        _statusLabel.Size = new Size(416, 21);
+        _statusLabel.TabIndex = 2;
+        _statusLabel.Visible = false;
         // 
         // _buttonPanel
         // 
@@ -92,6 +108,7 @@ partial class ReceiptPreviewForm
         AcceptButton = _closeButton;
         ClientSize = new Size(416, 481);
         Controls.Add(_textEdit);
+        Controls.Add(_statusLabel);
         Controls.Add(_buttonPanel);
         MinimizeBox = false;
         MinimumSize = new Size(360, 420);

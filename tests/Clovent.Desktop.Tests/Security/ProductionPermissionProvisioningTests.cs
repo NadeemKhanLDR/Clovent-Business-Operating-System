@@ -6,8 +6,10 @@ using Clovent.Authentication.Application;
 using Clovent.Authentication.Infrastructure.Persistence;
 using Clovent.Authentication.Infrastructure.Security;
 using Clovent.Desktop.Commissioning.Services;
+using Clovent.Desktop.Forms.Shell;
 using Clovent.Desktop.Navigation;
 using Clovent.Desktop.Security;
+using Clovent.Desktop.Sessions;
 using Clovent.Identity.Application.Authorization;
 using Clovent.Identity.Infrastructure.Persistence;
 using Clovent.Identity.Infrastructure.Repositories;
@@ -20,6 +22,7 @@ using Clovent.Identity.Users.ValueObjects;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Clovent.Desktop.Tests.Security;
@@ -326,6 +329,195 @@ public sealed class ProductionPermissionProvisioningTests : IDisposable
             Assert.True(await menuPolicy.CanViewMenuItemAsync(canonicalUserId, "auditanalytics"));
             Assert.True(await menuPolicy.CanViewMenuItemAsync(canonicalUserId, "audit.analytics"));
         }
+    }
+
+    [Fact]
+    public async Task ProductionUpgradeSyncTask_BackfillsBackgroundJobsMenu_ForAdminAndManager_NotCashier()
+    {
+        Guid adminUserId;
+        Guid managerUserId;
+        Guid cashierUserId;
+
+        using (var setupDb = new IdentityDbContext(_identityOptions))
+        {
+            var posPerm = Permission.Create(PermissionCode.Create("menu.pos"), "Grants menu.pos.");
+            await setupDb.Permissions.AddAsync(posPerm);
+
+            var adminRole = Role.Create(RoleName.Create("Administrator"));
+            adminRole.AddPermission(posPerm.Id);
+
+            var managerRole = Role.Create(RoleName.Create("Manager"));
+            managerRole.AddPermission(posPerm.Id);
+
+            var cashierRole = Role.Create(RoleName.Create("Cashier"));
+            cashierRole.AddPermission(posPerm.Id);
+
+            await setupDb.Roles.AddRangeAsync(adminRole, managerRole, cashierRole);
+
+            var admin = User.Create(Email.Create("admin@bgjobs.local"), UserName.Create("admin_bg"), DisplayName.Create("Admin"));
+            admin.Activate();
+            admin.AssignRole(adminRole.Id);
+
+            var manager = User.Create(Email.Create("mgr@bgjobs.local"), UserName.Create("mgr_bg"), DisplayName.Create("Manager"));
+            manager.Activate();
+            manager.AssignRole(managerRole.Id);
+
+            var cashier = User.Create(Email.Create("csh@bgjobs.local"), UserName.Create("csh_bg"), DisplayName.Create("Cashier"));
+            cashier.Activate();
+            cashier.AssignRole(cashierRole.Id);
+
+            await setupDb.Users.AddRangeAsync(admin, manager, cashier);
+            await setupDb.SaveChangesAsync();
+
+            adminUserId = admin.Id.Value;
+            managerUserId = manager.Id.Value;
+            cashierUserId = cashier.Id.Value;
+        }
+
+        using (var syncDb = new IdentityDbContext(_identityOptions))
+        {
+            var syncTask = new ProductionPermissionCatalogSynchronizationStartupTask(
+                new RoleRepository(syncDb),
+                new PermissionRepository(syncDb),
+                syncDb);
+            await syncTask.ExecuteAsync();
+        }
+
+        using (var verifyDb = new IdentityDbContext(_identityOptions))
+        {
+            var permRepo = new PermissionRepository(verifyDb);
+            var roleRepo = new RoleRepository(verifyDb);
+            var bgPerm = await permRepo.GetByCodeAsync(PermissionCode.Create("menu.backgroundjobs"));
+            Assert.NotNull(bgPerm);
+
+            var adminRole = await roleRepo.GetByNameAsync(RoleName.Create("Administrator"));
+            var managerRole = await roleRepo.GetByNameAsync(RoleName.Create("Manager"));
+            var cashierRole = await roleRepo.GetByNameAsync(RoleName.Create("Cashier"));
+            var ownerRole = await roleRepo.GetByNameAsync(RoleName.Create("Owner"));
+
+            Assert.NotNull(adminRole);
+            Assert.NotNull(managerRole);
+            Assert.NotNull(cashierRole);
+            Assert.NotNull(ownerRole);
+
+            Assert.Contains(bgPerm.Id, adminRole.PermissionIds);
+            Assert.Contains(bgPerm.Id, managerRole.PermissionIds);
+            Assert.DoesNotContain(bgPerm.Id, cashierRole.PermissionIds);
+            Assert.DoesNotContain(bgPerm.Id, ownerRole.PermissionIds);
+
+            var authService = new AuthorizationService(
+                new UserRepository(verifyDb),
+                roleRepo,
+                permRepo,
+                new NullPermissionCache(),
+                new AuthorizationPolicyProvider());
+            var menuPolicy = new MenuAuthorizationPolicy(authService);
+
+            Assert.True(await menuPolicy.CanViewMenuItemAsync(adminUserId, "backgroundjobs"));
+            Assert.True(await menuPolicy.CanViewMenuItemAsync(managerUserId, "backgroundjobs"));
+            Assert.False(await menuPolicy.CanViewMenuItemAsync(cashierUserId, "backgroundjobs"));
+        }
+    }
+
+    [Fact]
+    public async Task NavigationService_BackgroundJobs_AllowsAuthorizedUser_AndDeniesUnauthorizedUser()
+    {
+        Guid authorizedUserId;
+        Guid featureOnlyUserId;
+        Guid unauthorizedUserId;
+
+        using (var setupDb = new IdentityDbContext(_identityOptions))
+        {
+            var bgMenuPerm = Permission.Create(PermissionCode.Create("menu.backgroundjobs"), "Grants menu.backgroundjobs.");
+            var viewFeaturePerm = Permission.Create(PermissionCode.Create("feature.branchsync.view"), "Grants feature.branchsync.view.");
+            var posPerm = Permission.Create(PermissionCode.Create("menu.pos"), "Grants menu.pos.");
+            await setupDb.Permissions.AddRangeAsync(bgMenuPerm, viewFeaturePerm, posPerm);
+
+            var authorizedRole = Role.Create(RoleName.Create("BgJobsViewer"));
+            authorizedRole.AddPermission(bgMenuPerm.Id);
+
+            var featureOnlyRole = Role.Create(RoleName.Create("BranchSyncFeatureOnly"));
+            featureOnlyRole.AddPermission(viewFeaturePerm.Id);
+
+            var cashierRole = Role.Create(RoleName.Create("Cashier"));
+            cashierRole.AddPermission(posPerm.Id);
+
+            await setupDb.Roles.AddRangeAsync(authorizedRole, featureOnlyRole, cashierRole);
+
+            var authorizedUser = User.Create(Email.Create("auth@bgjobs.local"), UserName.Create("auth_bg"), DisplayName.Create("Authorized"));
+            authorizedUser.Activate();
+            authorizedUser.AssignRole(authorizedRole.Id);
+
+            var featureOnlyUser = User.Create(Email.Create("feat@bgjobs.local"), UserName.Create("feat_bg"), DisplayName.Create("FeatureOnly"));
+            featureOnlyUser.Activate();
+            featureOnlyUser.AssignRole(featureOnlyRole.Id);
+
+            var unauthorizedUser = User.Create(Email.Create("deny@bgjobs.local"), UserName.Create("deny_bg"), DisplayName.Create("Unauthorized"));
+            unauthorizedUser.Activate();
+            unauthorizedUser.AssignRole(cashierRole.Id);
+
+            await setupDb.Users.AddRangeAsync(authorizedUser, featureOnlyUser, unauthorizedUser);
+            await setupDb.SaveChangesAsync();
+
+            authorizedUserId = authorizedUser.Id.Value;
+            featureOnlyUserId = featureOnlyUser.Id.Value;
+            unauthorizedUserId = unauthorizedUser.Id.Value;
+        }
+
+        NavigationService BuildNav(ICurrentSession session, StubWorkspaceHost host)
+        {
+            var services = new ServiceCollection();
+            services.AddSingleton<ICurrentSession>(session);
+            services.AddSingleton<IWorkspaceHost>(host);
+            services.AddScoped(_ => new IdentityDbContext(_identityOptions));
+            services.AddScoped<IUserRepository, UserRepository>();
+            services.AddScoped<IRoleRepository, RoleRepository>();
+            services.AddScoped<IPermissionRepository, PermissionRepository>();
+            services.AddSingleton<IPermissionCache, NullPermissionCache>();
+            services.AddSingleton<IAuthorizationPolicyProvider, AuthorizationPolicyProvider>();
+            services.AddScoped<IAuthorizationService, AuthorizationService>();
+            services.AddScoped<IMenuAuthorizationPolicy, MenuAuthorizationPolicy>();
+
+            var sp = services.BuildServiceProvider();
+            var nav = new NavigationService(sp, NullLogger<NavigationService>.Instance);
+            nav.Register("backgroundjobs", () => new System.Windows.Forms.Control());
+            return nav;
+        }
+
+        var okHost = new StubWorkspaceHost();
+        var okSession = new CurrentSession();
+        okSession.SignIn(authorizedUserId, Guid.NewGuid(), "Authorized", "auth_bg");
+        var okNav = BuildNav(okSession, okHost);
+        okNav.NavigateTo("backgroundjobs", "Background Jobs");
+        Assert.Equal("backgroundjobs", okNav.CurrentKey);
+        Assert.Equal("backgroundjobs", okHost.LastKey);
+
+        var featureOnlyHost = new StubWorkspaceHost();
+        var featureOnlySession = new CurrentSession();
+        featureOnlySession.SignIn(featureOnlyUserId, Guid.NewGuid(), "FeatureOnly", "feat_bg");
+        var featureOnlyNav = BuildNav(featureOnlySession, featureOnlyHost);
+        Assert.Throws<UnauthorizedAccessException>(() => featureOnlyNav.NavigateTo("backgroundjobs", "Background Jobs"));
+        Assert.Null(featureOnlyHost.LastKey);
+
+        var denyHost = new StubWorkspaceHost();
+        var denySession = new CurrentSession();
+        denySession.SignIn(unauthorizedUserId, Guid.NewGuid(), "Unauthorized", "deny_bg");
+        var denyNav = BuildNav(denySession, denyHost);
+        Assert.Throws<UnauthorizedAccessException>(() => denyNav.NavigateTo("backgroundjobs", "Background Jobs"));
+        Assert.Null(denyHost.LastKey);
+    }
+
+    private sealed class StubWorkspaceHost : IWorkspaceHost
+    {
+        public string? LastKey { get; private set; }
+
+        public void ShowDocument(string key, string caption, Func<System.Windows.Forms.Control> contentFactory, bool allowMultipleInstances = false)
+        {
+            LastKey = key;
+            _ = contentFactory();
+        }
+
+        public void SetStatus(string text) { }
     }
 
     private sealed class NullPermissionCache : IPermissionCache

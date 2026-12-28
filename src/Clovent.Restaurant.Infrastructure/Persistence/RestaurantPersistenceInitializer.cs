@@ -574,61 +574,101 @@ public sealed class RestaurantPersistenceInitializer(RestaurantDbContext dbConte
                 END
             END
 
-            -- Idempotently seed real Pakistani restaurant quick order templates
-            IF EXISTS (SELECT 1 FROM sys.tables WHERE object_id = OBJECT_ID(N'[Restaurant].[QuickOrderTemplates]'))
+            -- Idempotently seed real Pakistani restaurant quick order templates using live catalog SKUs
+            -- and NULL TemplateUnitPrice so prices always track the live catalog selling price.
+            IF OBJECT_ID(N'[Restaurant].[QuickOrderTemplates]', N'U') IS NOT NULL
+                AND OBJECT_ID(N'[Restaurant].[QuickOrderTemplateItems]', N'U') IS NOT NULL
+                AND OBJECT_ID(N'[Catalog].[ProductVariants]', N'U') IS NOT NULL
             BEGIN
-                IF NOT EXISTS (SELECT 1 FROM [Restaurant].[QuickOrderTemplates] WHERE [Name] = 'Family Biryani Deal')
+                DECLARE @BiryaniVariantId UNIQUEIDENTIFIER = (SELECT TOP (1) [Id] FROM [Catalog].[ProductVariants] WHERE [Sku] = N'CHICKEN-BIRYANI-STD' ORDER BY [CreatedAtUtc] ASC);
+                DECLARE @KarahiVariantId  UNIQUEIDENTIFIER = (SELECT TOP (1) [Id] FROM [Catalog].[ProductVariants] WHERE [Sku] = N'CHICKEN-KARAHI-STD' ORDER BY [CreatedAtUtc] ASC);
+                DECLARE @HaleemVariantId  UNIQUEIDENTIFIER = (SELECT TOP (1) [Id] FROM [Catalog].[ProductVariants] WHERE [Sku] = N'CHICKEN-HALEEM-FULL' ORDER BY [CreatedAtUtc] ASC);
+                DECLARE @ChanayVariantId  UNIQUEIDENTIFIER = (SELECT TOP (1) [Id] FROM [Catalog].[ProductVariants] WHERE [Sku] = N'MURGH-CHANAY-FULL' ORDER BY [CreatedAtUtc] ASC);
+                DECLARE @NaanVariantId    UNIQUEIDENTIFIER = (SELECT TOP (1) [Id] FROM [Catalog].[ProductVariants] WHERE [Sku] = N'NAAN-STD' ORDER BY [CreatedAtUtc] ASC);
+                DECLARE @SaladVariantId   UNIQUEIDENTIFIER = (SELECT TOP (1) [Id] FROM [Catalog].[ProductVariants] WHERE [Sku] = N'SALAD-STD' ORDER BY [CreatedAtUtc] ASC);
+                DECLARE @ColaVariantId    UNIQUEIDENTIFIER = (SELECT TOP (1) [Id] FROM [Catalog].[ProductVariants] WHERE [Sku] = N'COLA-500-STD' ORDER BY [CreatedAtUtc] ASC);
+
+                IF NOT EXISTS (SELECT 1 FROM [Restaurant].[QuickOrderTemplates] WHERE [Name] = N'Family Biryani Deal')
+                    AND @BiryaniVariantId IS NOT NULL AND @SaladVariantId IS NOT NULL AND @ColaVariantId IS NOT NULL
                 BEGIN
                     DECLARE @T1 UNIQUEIDENTIFIER = NEWID();
                     INSERT INTO [Restaurant].[QuickOrderTemplates] ([Id], [Name], [Description], [IsActive], [DisplayOrder], [CreatedAtUtc], [UpdatedAtUtc])
-                    VALUES (@T1, 'Family Biryani Deal', N'4 Chicken Biryani + 2 Fresh Salads + 4 Cold Beverages', 1, 1, SYSUTCDATETIME(), SYSUTCDATETIME());
+                    VALUES (@T1, N'Family Biryani Deal', N'4 Chicken Biryani + 2 Fresh Salads + 4 Cold Beverages', 1, 1, SYSUTCDATETIME(), SYSUTCDATETIME());
 
                     INSERT INTO [Restaurant].[QuickOrderTemplateItems] ([Id], [TemplateId], [VariantId], [Quantity], [TemplateUnitPrice])
-                    VALUES 
-                        (NEWID(), @T1, 'C28181E1-E80C-42D0-9402-1409621816F9', 4.000, 450.00),
-                        (NEWID(), @T1, 'A6EF7092-DAB1-4E73-A603-27001BD6D85D', 2.000, 30.00),
-                        (NEWID(), @T1, '62B73E75-129E-4489-9AD8-6C8C96FCB527', 4.000, 50.00);
+                    VALUES
+                        (NEWID(), @T1, @BiryaniVariantId, 4.000, NULL),
+                        (NEWID(), @T1, @SaladVariantId,   2.000, NULL),
+                        (NEWID(), @T1, @ColaVariantId,    4.000, NULL);
                 END
 
-                IF NOT EXISTS (SELECT 1 FROM [Restaurant].[QuickOrderTemplates] WHERE [Name] = 'Chicken Karahi Feast')
+                IF NOT EXISTS (SELECT 1 FROM [Restaurant].[QuickOrderTemplates] WHERE [Name] = N'Chicken Karahi Feast')
+                    AND @KarahiVariantId IS NOT NULL AND @NaanVariantId IS NOT NULL AND @SaladVariantId IS NOT NULL AND @ColaVariantId IS NOT NULL
                 BEGIN
                     DECLARE @T2 UNIQUEIDENTIFIER = NEWID();
                     INSERT INTO [Restaurant].[QuickOrderTemplates] ([Id], [Name], [Description], [IsActive], [DisplayOrder], [CreatedAtUtc], [UpdatedAtUtc])
-                    VALUES (@T2, 'Chicken Karahi Feast', N'1 Chicken Karahi + 4 Garlic Nan + 2 Fresh Salads + 2 Beverages', 1, 2, SYSUTCDATETIME(), SYSUTCDATETIME());
+                    VALUES (@T2, N'Chicken Karahi Feast', N'1 Chicken Karahi + 4 Garlic Nan + 2 Fresh Salads + 2 Beverages', 1, 2, SYSUTCDATETIME(), SYSUTCDATETIME());
 
                     INSERT INTO [Restaurant].[QuickOrderTemplateItems] ([Id], [TemplateId], [VariantId], [Quantity], [TemplateUnitPrice])
-                    VALUES 
-                        (NEWID(), @T2, '4C3A58D0-1CEB-4CDA-A62D-3B7A72F3B274', 1.000, 1200.00),
-                        (NEWID(), @T2, 'EA8D8743-D3D2-4E22-A8A7-97524FACE885', 4.000, 50.00),
-                        (NEWID(), @T2, 'A6EF7092-DAB1-4E73-A603-27001BD6D85D', 2.000, 30.00),
-                        (NEWID(), @T2, '62B73E75-129E-4489-9AD8-6C8C96FCB527', 2.000, 50.00);
+                    VALUES
+                        (NEWID(), @T2, @KarahiVariantId, 1.000, NULL),
+                        (NEWID(), @T2, @NaanVariantId,   4.000, NULL),
+                        (NEWID(), @T2, @SaladVariantId,  2.000, NULL),
+                        (NEWID(), @T2, @ColaVariantId,   2.000, NULL);
                 END
 
-                IF NOT EXISTS (SELECT 1 FROM [Restaurant].[QuickOrderTemplates] WHERE [Name] = 'Special Lunch Deal')
+                IF NOT EXISTS (SELECT 1 FROM [Restaurant].[QuickOrderTemplates] WHERE [Name] = N'Special Lunch Deal')
+                    AND @HaleemVariantId IS NOT NULL AND @NaanVariantId IS NOT NULL AND @SaladVariantId IS NOT NULL
                 BEGIN
                     DECLARE @T3 UNIQUEIDENTIFIER = NEWID();
                     INSERT INTO [Restaurant].[QuickOrderTemplates] ([Id], [Name], [Description], [IsActive], [DisplayOrder], [CreatedAtUtc], [UpdatedAtUtc])
-                    VALUES (@T3, 'Special Lunch Deal', N'1 Chicken Haleem Full Plate + 2 Garlic Nan + 1 Fresh Salad', 1, 3, SYSUTCDATETIME(), SYSUTCDATETIME());
+                    VALUES (@T3, N'Special Lunch Deal', N'1 Chicken Haleem Full Plate + 2 Garlic Nan + 1 Fresh Salad', 1, 3, SYSUTCDATETIME(), SYSUTCDATETIME());
 
                     INSERT INTO [Restaurant].[QuickOrderTemplateItems] ([Id], [TemplateId], [VariantId], [Quantity], [TemplateUnitPrice])
-                    VALUES 
-                        (NEWID(), @T3, 'A97F1037-DD24-4D63-B8FB-CEC4E5E5C07A', 1.000, 420.00),
-                        (NEWID(), @T3, 'EA8D8743-D3D2-4E22-A8A7-97524FACE885', 2.000, 50.00),
-                        (NEWID(), @T3, 'A6EF7092-DAB1-4E73-A603-27001BD6D85D', 1.000, 30.00);
+                    VALUES
+                        (NEWID(), @T3, @HaleemVariantId, 1.000, NULL),
+                        (NEWID(), @T3, @NaanVariantId,   2.000, NULL),
+                        (NEWID(), @T3, @SaladVariantId,  1.000, NULL);
                 END
 
-                IF NOT EXISTS (SELECT 1 FROM [Restaurant].[QuickOrderTemplates] WHERE [Name] = 'Desi Breakfast Combo')
+                IF NOT EXISTS (SELECT 1 FROM [Restaurant].[QuickOrderTemplates] WHERE [Name] = N'Desi Breakfast Combo')
+                    AND @ChanayVariantId IS NOT NULL AND @NaanVariantId IS NOT NULL AND @ColaVariantId IS NOT NULL
                 BEGIN
                     DECLARE @T4 UNIQUEIDENTIFIER = NEWID();
                     INSERT INTO [Restaurant].[QuickOrderTemplates] ([Id], [Name], [Description], [IsActive], [DisplayOrder], [CreatedAtUtc], [UpdatedAtUtc])
-                    VALUES (@T4, 'Desi Breakfast Combo', N'1 Murgh Chanay Full Plate + 2 Garlic Nan + 1 Cold Beverage', 1, 4, SYSUTCDATETIME(), SYSUTCDATETIME());
+                    VALUES (@T4, N'Desi Breakfast Combo', N'1 Murgh Chanay Full Plate + 2 Garlic Nan + 1 Cold Beverage', 1, 4, SYSUTCDATETIME(), SYSUTCDATETIME());
 
                     INSERT INTO [Restaurant].[QuickOrderTemplateItems] ([Id], [TemplateId], [VariantId], [Quantity], [TemplateUnitPrice])
-                    VALUES 
-                        (NEWID(), @T4, '58CD5A59-4E84-49E4-9C37-5F6DF7939A2C', 1.000, 400.00),
-                        (NEWID(), @T4, 'EA8D8743-D3D2-4E22-A8A7-97524FACE885', 2.000, 50.00),
-                        (NEWID(), @T4, '62B73E75-129E-4489-9AD8-6C8C96FCB527', 1.000, 50.00);
+                    VALUES
+                        (NEWID(), @T4, @ChanayVariantId, 1.000, NULL),
+                        (NEWID(), @T4, @NaanVariantId,   2.000, NULL),
+                        (NEWID(), @T4, @ColaVariantId,   1.000, NULL);
                 END
+
+                -- Idempotent repair for RC23-DEF-005: clear legacy hardcoded seeded TemplateUnitPrice overrides
+                -- back to NULL ONLY when template name, variant SKU, and price match the original legacy seed values,
+                -- so intentional manager-configured custom deal prices are never clobbered.
+                UPDATE i
+                SET i.[TemplateUnitPrice] = NULL
+                FROM [Restaurant].[QuickOrderTemplateItems] i
+                INNER JOIN [Restaurant].[QuickOrderTemplates] t ON t.[Id] = i.[TemplateId]
+                INNER JOIN [Catalog].[ProductVariants] v ON v.[Id] = i.[VariantId]
+                WHERE i.[TemplateUnitPrice] IS NOT NULL
+                  AND (
+                        (t.[Name] = N'Family Biryani Deal'  AND v.[Sku] = N'CHICKEN-BIRYANI-STD' AND i.[TemplateUnitPrice] = 450.0000)
+                     OR (t.[Name] = N'Family Biryani Deal'  AND v.[Sku] = N'SALAD-STD'           AND i.[TemplateUnitPrice] = 30.0000)
+                     OR (t.[Name] = N'Family Biryani Deal'  AND v.[Sku] = N'COLA-500-STD'        AND i.[TemplateUnitPrice] = 50.0000)
+                     OR (t.[Name] = N'Chicken Karahi Feast' AND v.[Sku] = N'CHICKEN-KARAHI-STD'  AND i.[TemplateUnitPrice] = 1200.0000)
+                     OR (t.[Name] = N'Chicken Karahi Feast' AND v.[Sku] = N'NAAN-STD'            AND i.[TemplateUnitPrice] = 50.0000)
+                     OR (t.[Name] = N'Chicken Karahi Feast' AND v.[Sku] = N'SALAD-STD'           AND i.[TemplateUnitPrice] = 30.0000)
+                     OR (t.[Name] = N'Chicken Karahi Feast' AND v.[Sku] = N'COLA-500-STD'        AND i.[TemplateUnitPrice] = 50.0000)
+                     OR (t.[Name] = N'Special Lunch Deal'   AND v.[Sku] = N'CHICKEN-HALEEM-FULL' AND i.[TemplateUnitPrice] = 420.0000)
+                     OR (t.[Name] = N'Special Lunch Deal'   AND v.[Sku] = N'NAAN-STD'            AND i.[TemplateUnitPrice] = 50.0000)
+                     OR (t.[Name] = N'Special Lunch Deal'   AND v.[Sku] = N'SALAD-STD'           AND i.[TemplateUnitPrice] = 30.0000)
+                     OR (t.[Name] = N'Desi Breakfast Combo' AND v.[Sku] = N'MURGH-CHANAY-FULL'   AND i.[TemplateUnitPrice] = 400.0000)
+                     OR (t.[Name] = N'Desi Breakfast Combo' AND v.[Sku] = N'NAAN-STD'            AND i.[TemplateUnitPrice] = 50.0000)
+                     OR (t.[Name] = N'Desi Breakfast Combo' AND v.[Sku] = N'COLA-500-STD'        AND i.[TemplateUnitPrice] = 50.0000)
+                  );
             END
             """;
         await dbContext.Database.ExecuteSqlRawAsync(seedSql, cancellationToken);

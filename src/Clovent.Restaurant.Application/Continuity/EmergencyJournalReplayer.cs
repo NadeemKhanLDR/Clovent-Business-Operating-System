@@ -2,13 +2,17 @@ using System.Text.Json;
 using Clovent.Domain;
 using Clovent.MasterData.Warehouses;
 using Clovent.Restaurant.Continuity;
+using Clovent.Restaurant.Discounts;
+using Clovent.Restaurant.DomainServices;
 using Clovent.Restaurant.OrderLines;
 using Clovent.Restaurant.Application.Outbox;
+using Clovent.Restaurant.Application.Outbox.Dtos;
 using Clovent.Restaurant.Orders;
 using Clovent.Restaurant.Orders.ValueObjects;
 using Clovent.Restaurant.Outbox;
 using Clovent.Restaurant.PaymentMethods;
 using Clovent.Restaurant.Payments;
+using Clovent.Restaurant.ServiceCharges;
 using Clovent.Restaurant.Tables;
 using Microsoft.Extensions.Logging;
 
@@ -31,6 +35,8 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
     private readonly ILogger<EmergencyJournalReplayer>? _logger;
     private readonly Security.IFinancialCompanyScope? _financialScope;
     private readonly IContinuityReplayScopeValidator? _replayScope;
+    private readonly IDiscountRepository? _discountRepository;
+    private readonly IServiceChargeRepository? _serviceChargeRepository;
 
     /// <summary>Initializes a new instance of <see cref="EmergencyJournalReplayer"/>.</summary>
     public EmergencyJournalReplayer(
@@ -44,7 +50,9 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
         IOutboxProcessor? outboxProcessor = null,
         ILogger<EmergencyJournalReplayer>? logger = null,
         IContinuityReplayScopeValidator? replayScope = null,
-        Security.IFinancialCompanyScope? financialScope = null)
+        Security.IFinancialCompanyScope? financialScope = null,
+        IDiscountRepository? discountRepository = null,
+        IServiceChargeRepository? serviceChargeRepository = null)
     {
         _journalStore = journalStore;
         _orderRepository = orderRepository;
@@ -57,6 +65,8 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
         _logger = logger;
         _replayScope = replayScope;
         _financialScope = financialScope;
+        _discountRepository = discountRepository;
+        _serviceChargeRepository = serviceChargeRepository;
     }
 
     /// <inheritdoc />
@@ -136,6 +146,16 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                 }
                 previousValidTx = tx;
 
+                if (!ContinuityBusinessRules.CanAcceptTender(tx.PaymentType, out var tenderRejection))
+                {
+                    tx.ReconciliationStatus = ReconciliationStatus.Conflict;
+                    tx.ReconciliationDetails = $"Forbidden offline payment type '{tx.PaymentType}': {tenderRejection}";
+                    await _journalStore.UpdateAsync(tx, cancellationToken).ConfigureAwait(false);
+                    failedCount++;
+                    errors.Add($"Transaction {tx.TransactionId} rejected: {tenderRejection}");
+                    continue;
+                }
+
                 if (_replayScope is not null)
                     await _replayScope.ValidateAsync(tx.WarehouseId, tx.BranchId, cancellationToken).ConfigureAwait(false);
                 scopeAuthorized = true;
@@ -214,6 +234,62 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                     replayedLines.Add(orderLine);
                 }
 
+                // Step 3b: Replay individual discounts and service charges if captured offline
+                if (tx.OrderSnapshot.Discounts is { Count: > 0 } discountSnapshots)
+                {
+                    var lineSubtotal = tx.OrderSnapshot.Lines.Sum(l => MoneyRoundingPolicy.RoundMoney(l.Quantity * l.UnitPrice));
+                    var discountsToApply = new List<Discount>(discountSnapshots.Count);
+                    decimal requestedDiscountTotal = 0m;
+
+                    foreach (var d in discountSnapshots)
+                    {
+                        if (!Enum.TryParse<DiscountType>(d.DiscountType, ignoreCase: true, out var discountType))
+                        {
+                            throw new InvalidOperationException(
+                                $"Invalid discount type '{d.DiscountType}' in emergency transaction {tx.TransactionId}.");
+                        }
+
+                        var discount = Discount.Create(order.Id, discountType, d.Value, d.Reason);
+                        discountsToApply.Add(discount);
+                        requestedDiscountTotal += discountType == DiscountType.Percentage
+                            ? MoneyRoundingPolicy.RoundMoney(lineSubtotal * d.Value / 100m)
+                            : MoneyRoundingPolicy.RoundMoney(d.Value);
+                    }
+
+                    if (requestedDiscountTotal > lineSubtotal + 0.005m)
+                    {
+                        throw RestaurantDomainException.DiscountExceedsOrderSubtotal(order.Id, requestedDiscountTotal, lineSubtotal);
+                    }
+
+                    foreach (var discount in discountsToApply)
+                    {
+                        order.ApplyDiscount(discount.Id);
+                        if (_discountRepository is not null)
+                        {
+                            await _discountRepository.AddAsync(discount, cancellationToken).ConfigureAwait(false);
+                        }
+                    }
+                }
+
+                if (tx.OrderSnapshot.ServiceCharges is { Count: > 0 } serviceChargeSnapshots)
+                {
+                    foreach (var sc in serviceChargeSnapshots)
+                    {
+                        if (!Enum.TryParse<ServiceChargeType>(sc.ServiceChargeType, ignoreCase: true, out var chargeType))
+                        {
+                            throw new InvalidOperationException(
+                                $"Invalid service charge type '{sc.ServiceChargeType}' in emergency transaction {tx.TransactionId}.");
+                        }
+
+                        var serviceCharge = ServiceCharge.Create(order.Id, chargeType, sc.Value, sc.Reason);
+                        order.ApplyServiceCharge(serviceCharge.Id);
+                        if (_serviceChargeRepository is not null)
+                        {
+                            await _serviceChargeRepository.AddAsync(serviceCharge, cancellationToken).ConfigureAwait(false);
+                        }
+                    }
+                }
+
                 // Step 4: Record Payment
                 var payment = Payment.Create(
                     order.Id,
@@ -284,6 +360,10 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                     .ThenBy(t => t.RatePercentage)
                     .ToList();
 
+                var effectiveOrgId = tx.OrganizationId is { } orgId && orgId != Guid.Empty ? orgId : (Guid?)null;
+                var effectiveBranchId = tx.BranchId == Guid.Empty ? (Guid?)null : tx.BranchId;
+                var effectiveTerminalId = tx.TerminalEntityId is { } termId && termId != Guid.Empty ? termId : (Guid?)null;
+
                 var receiptSnapshot = new ReceiptSnapshot(
                     order.Id.Value,
                     order.OrderNumber.Value,
@@ -305,9 +385,13 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                     "CBOS-TaxPolicy-NetOfDiscount-v1",
                     totalTaxableBase,
                     totalExclusiveTax,
-                    totalInclusiveTax);
+                    totalInclusiveTax,
+                    OrganizationId: effectiveOrgId,
+                    BranchId: effectiveBranchId,
+                    TerminalId: effectiveTerminalId);
 
-                order.SetReceiptSnapshot(JsonSerializer.Serialize(receiptSnapshot));
+                var snapshotJson = JsonSerializer.Serialize(receiptSnapshot);
+                order.SetReceiptSnapshot(snapshotJson);
                 await _orderRepository.AddAsync(order, cancellationToken).ConfigureAwait(false);
 
                 // Step 6: Enqueue Outbox messages atomically
@@ -378,6 +462,36 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                         order.Id.Value.ToString(),
                         analyticsPayload,
                         $"analytics:{order.Id.Value}"), cancellationToken).ConfigureAwait(false);
+
+                    var printPayload = new ReceiptPrintPayload(
+                        order.Id.Value,
+                        order.OrderNumber.Value,
+                        $"Receipt for Order {order.OrderNumber.Value} - Total {tx.OrderSnapshot.GrandTotal:N2}",
+                        null,
+                        snapshotJson,
+                        null,
+                        effectiveOrgId,
+                        effectiveBranchId,
+                        effectiveTerminalId);
+                    await _outboxRepository.AddAsync(OutboxMessage.Create(
+                        OutboxMessageType.ReceiptPrint,
+                        "Order",
+                        order.Id.Value.ToString(),
+                        order.Id.Value.ToString(),
+                        JsonSerializer.Serialize(printPayload),
+                        $"print-{order.Id.Value}"), cancellationToken).ConfigureAwait(false);
+
+                    var recPayload = new RecommendationLearningPayload(
+                        order.Id.Value,
+                        tx.OrderSnapshot.Lines.Select(l => l.ProductVariantId).ToList(),
+                        tx.TimestampUtc);
+                    await _outboxRepository.AddAsync(OutboxMessage.Create(
+                        OutboxMessageType.RecommendationLearning,
+                        "Order",
+                        order.Id.Value.ToString(),
+                        order.Id.Value.ToString(),
+                        JsonSerializer.Serialize(recPayload),
+                        $"rec-{order.Id.Value}"), cancellationToken).ConfigureAwait(false);
                 }
 
                 // Step 7: Commit primary DB transaction
