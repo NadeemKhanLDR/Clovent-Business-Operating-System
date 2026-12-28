@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Windows.Forms;
 using Clovent.Desktop.Forms.Base;
 using Clovent.Desktop.Sessions;
+using Clovent.Identity.Application.Authorization;
 using Clovent.Platform.CircuitBreakers;
 using Clovent.Platform.Sync;
 using Clovent.Restaurant.Application.Outbox;
@@ -13,6 +14,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraTab;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace Clovent.Desktop.Sync;
@@ -98,6 +100,9 @@ public sealed class BranchSyncStatusControl : XtraUserControl
     private readonly ISyncIngestionEngine? _ingestionEngine;
     private readonly ICurrentSession? _currentSession;
     private readonly SyncTransportOptions? _transportOptions;
+    private readonly IServiceScopeFactory? _scopeFactory;
+    private readonly ISyncAdministrationService? _syncAdministrationService;
+    private readonly ISyncAdminAuditStore _auditStore;
     private readonly EventHandler<int> _onBatchCompleted;
     private readonly EventHandler<bool> _onConnectivityChanged;
 
@@ -135,6 +140,27 @@ public sealed class BranchSyncStatusControl : XtraUserControl
     private readonly GridView _conflictsView = new();
     private readonly List<StagedConflictDisplayItem> _conflictsData = new();
 
+    // Synchronization Administration Tab
+    private readonly LabelControl _adminDeploymentVal = new();
+    private readonly LabelControl _adminEffectiveVal = new();
+    private readonly LabelControl _adminConnectionVal = new();
+    private readonly LabelControl _adminLastSyncVal = new();
+    private readonly LabelControl _adminPendingVal = new();
+    private readonly LabelControl _adminFailedVal = new();
+    private readonly LabelControl _adminFailureReasonVal = new();
+    private readonly LabelControl _adminConfigNoticeVal = new();
+    private readonly LabelControl _adminStatusLabel = new();
+    private readonly SimpleButton _btnAdminRetry = new();
+    private readonly SimpleButton _btnAdminArchive = new();
+    private readonly TextEdit _txtArchiveReason = new();
+    private readonly GridControl _adminJobsGrid = new();
+    private readonly GridView _adminJobsView = new();
+    private readonly List<SyncAdminJobItem> _adminJobsData = new();
+    private readonly GridControl _adminHistoryGrid = new();
+    private readonly GridView _adminHistoryView = new();
+    private readonly List<SyncAdminHistoryItem> _adminHistoryData = new();
+    private bool _adminAccessDenied;
+
     private readonly System.Windows.Forms.Timer _refreshTimer = new();
 
     /// <summary>Parameterless constructor for Visual Studio Designer safety.</summary>
@@ -153,7 +179,10 @@ public sealed class BranchSyncStatusControl : XtraUserControl
         INetworkConnectivityProbe? connectivityProbe = null,
         ISyncIngestionEngine? ingestionEngine = null,
         ICurrentSession? currentSession = null,
-        IOptions<SyncTransportOptions>? transportOptions = null)
+        IOptions<SyncTransportOptions>? transportOptions = null,
+        IServiceScopeFactory? scopeFactory = null,
+        ISyncAdministrationService? syncAdministrationService = null,
+        ISyncAdminAuditStore? auditStore = null)
     {
         _syncDispatcher = syncDispatcher;
         _outboxRepository = outboxRepository;
@@ -164,6 +193,9 @@ public sealed class BranchSyncStatusControl : XtraUserControl
         _ingestionEngine = ingestionEngine;
         _currentSession = currentSession;
         _transportOptions = transportOptions?.Value;
+        _scopeFactory = scopeFactory;
+        _syncAdministrationService = syncAdministrationService;
+        _auditStore = auditStore ?? new JsonFileSyncAdminAuditStore();
 
         _onBatchCompleted = (_, _) =>
         {
@@ -240,12 +272,16 @@ public sealed class BranchSyncStatusControl : XtraUserControl
 
         _btnPushNow.Text = "Push Now";
         _btnPushNow.Font = DesktopStyle.ButtonFontBold;
+        _btnPushNow.TabIndex = 0;
         _btnResetBreaker.Text = "Reset Breaker";
         _btnResetBreaker.Font = DesktopStyle.ButtonFont;
+        _btnResetBreaker.TabIndex = 1;
         _btnToggleNetwork.Text = "Toggle Network";
         _btnToggleNetwork.Font = DesktopStyle.ButtonFont;
+        _btnToggleNetwork.TabIndex = 2;
         _btnRefresh.Text = "Refresh";
         _btnRefresh.Font = DesktopStyle.ButtonFont;
+        _btnRefresh.TabIndex = 3;
 
         var actions = new TableLayoutPanel
         {
@@ -332,6 +368,237 @@ public sealed class BranchSyncStatusControl : XtraUserControl
         var pageConflicts = new XtraTabPage { Text = "Manager Conflict Review Staging" };
         BuildConflictsGrid(pageConflicts);
         _tabControl.TabPages.Add(pageConflicts);
+
+        // Tab 3: Synchronization Administration
+        var pageAdmin = new XtraTabPage { Text = "Sync Administration" };
+        BuildAdministrationTab(pageAdmin);
+        _tabControl.TabPages.Add(pageAdmin);
+    }
+
+    private void BuildAdministrationTab(XtraTabPage page)
+    {
+        var root = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 4,
+            Padding = new Padding(DesktopDpi.Scale(8, this))
+        };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(116, this)));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(38, this)));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 55F));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 45F));
+
+        var summary = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 4,
+            RowCount = 4
+        };
+        for (int i = 0; i < 4; i++)
+        {
+            summary.ColumnStyles.Add(new ColumnStyle(
+                i % 2 == 0 ? SizeType.Absolute : SizeType.Percent,
+                i % 2 == 0 ? DesktopDpi.Scale(150, this) : 50F));
+        }
+
+        for (int r = 0; r < 4; r++)
+        {
+            summary.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
+        }
+
+        AddAdminSummaryField(summary, "Deployment Mode:", _adminDeploymentVal, 0, 0);
+        AddAdminSummaryField(summary, "Effective Mode:", _adminEffectiveVal, 2, 0);
+        AddAdminSummaryField(summary, "Connection Status:", _adminConnectionVal, 0, 1);
+        AddAdminSummaryField(summary, "Last Successful Sync:", _adminLastSyncVal, 2, 1);
+        AddAdminSummaryField(summary, "Pending Jobs:", _adminPendingVal, 0, 2);
+        AddAdminSummaryField(summary, "Failed Jobs:", _adminFailedVal, 2, 2);
+        AddAdminSummaryField(summary, "Latest Failure Reason:", _adminFailureReasonVal, 0, 3);
+        AddAdminSummaryField(summary, "Configuration:", _adminConfigNoticeVal, 2, 3);
+
+        var toolbar = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 5,
+            RowCount = 1,
+            Margin = new Padding(0, DesktopDpi.Scale(4, this), 0, DesktopDpi.Scale(4, this))
+        };
+        toolbar.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopDpi.Scale(220, this)));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+
+        var reasonCaption = new LabelControl
+        {
+            Text = "Archive reason:",
+            Font = DesktopStyle.BodyFont,
+            Dock = DockStyle.Fill,
+            Padding = new Padding(0, 0, DesktopDpi.Scale(4, this), 0)
+        };
+
+        _txtArchiveReason.Dock = DockStyle.Fill;
+        _txtArchiveReason.Font = DesktopStyle.BodyFont;
+        _txtArchiveReason.TabIndex = 0;
+        _txtArchiveReason.AccessibleName = "Archive reason";
+
+        _btnAdminRetry.Text = "Retry Selected Job";
+        _btnAdminRetry.Font = DesktopStyle.ButtonFontBold;
+        _btnAdminRetry.Dock = DockStyle.Fill;
+        _btnAdminRetry.AutoSize = true;
+        _btnAdminRetry.TabIndex = 1;
+
+        _btnAdminArchive.Text = "Archive Selected Job";
+        _btnAdminArchive.Font = DesktopStyle.ButtonFont;
+        _btnAdminArchive.Dock = DockStyle.Fill;
+        _btnAdminArchive.AutoSize = true;
+        _btnAdminArchive.TabIndex = 2;
+
+        _adminStatusLabel.Text = "Ready.";
+        _adminStatusLabel.Font = DesktopStyle.BodyFont;
+        _adminStatusLabel.Dock = DockStyle.Fill;
+        _adminStatusLabel.AutoSizeMode = LabelAutoSizeMode.None;
+        _adminStatusLabel.Appearance.TextOptions.HAlignment = HorzAlignment.Near;
+        _adminStatusLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+
+        toolbar.Controls.Add(reasonCaption, 0, 0);
+        toolbar.Controls.Add(_txtArchiveReason, 1, 0);
+        toolbar.Controls.Add(_btnAdminRetry, 2, 0);
+        toolbar.Controls.Add(_btnAdminArchive, 3, 0);
+        toolbar.Controls.Add(_adminStatusLabel, 4, 0);
+
+        BuildAdminJobsGrid();
+        BuildAdminHistoryGrid();
+
+        root.Controls.Add(summary, 0, 0);
+        root.Controls.Add(toolbar, 0, 1);
+        root.Controls.Add(_adminJobsGrid, 0, 2);
+        root.Controls.Add(_adminHistoryGrid, 0, 3);
+        page.Controls.Add(root);
+    }
+
+    private void AddAdminSummaryField(TableLayoutPanel layout, string caption, LabelControl valueLabel, int column, int row)
+    {
+        var captionLabel = new LabelControl
+        {
+            Text = caption,
+            Font = DesktopStyle.CaptionFont,
+            ForeColor = DesktopStyle.CaptionForeColor,
+            Dock = DockStyle.Fill,
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Padding = new Padding(0, 0, DesktopDpi.Scale(4, this), 0)
+        };
+        captionLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+
+        valueLabel.Text = "-";
+        valueLabel.Font = DesktopStyle.BodyFont;
+        valueLabel.Dock = DockStyle.Fill;
+        valueLabel.AutoSizeMode = LabelAutoSizeMode.None;
+        valueLabel.Appearance.TextOptions.HAlignment = HorzAlignment.Near;
+        valueLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+
+        layout.Controls.Add(captionLabel, column, row);
+        layout.Controls.Add(valueLabel, column + 1, row);
+    }
+
+    private void BuildAdminJobsGrid()
+    {
+        _adminJobsGrid.Dock = DockStyle.Fill;
+        _adminJobsGrid.MainView = _adminJobsView;
+        _adminJobsGrid.ViewCollection.Add(_adminJobsView);
+
+        _adminJobsView.OptionsBehavior.Editable = false;
+        _adminJobsView.OptionsView.ShowGroupPanel = false;
+        _adminJobsView.OptionsView.ColumnAutoWidth = true;
+        _adminJobsView.RowHeight = DesktopDpi.Scale(28, this);
+        _adminJobsView.ColumnPanelRowHeight = DesktopDpi.Scale(32, this);
+        DesktopStyle.ApplyGridTypography(_adminJobsView);
+
+        AddAdminColumn(nameof(SyncAdminJobItem.MessageType), "Message Type", 150);
+        AddAdminColumn(nameof(SyncAdminJobItem.DeliveryStatus), "Delivery Status", 200);
+        AddAdminColumn(nameof(SyncAdminJobItem.RawStatus), "Raw Status", 100);
+        AddAdminColumn(nameof(SyncAdminJobItem.AttemptCount), "Attempts", 80);
+        AddAdminColumn(nameof(SyncAdminJobItem.CreatedAt), "Created", 150);
+        AddAdminColumn(nameof(SyncAdminJobItem.LastAttemptAt), "Last Attempt", 150);
+        AddAdminColumn(nameof(SyncAdminJobItem.NextRetryAt), "Next Retry", 150);
+        AddAdminColumn(nameof(SyncAdminJobItem.FailureReason), "Failure Reason", 260);
+        AddAdminColumn(nameof(SyncAdminJobItem.JobId), "Job ID", 230);
+        AddAdminColumn(nameof(SyncAdminJobItem.IsArchived), "Archived", 80);
+        AddAdminColumn(nameof(SyncAdminJobItem.ArchivedReason), "Archive Reason", 180);
+
+        _adminJobsGrid.DataSource = _adminJobsData;
+        _adminJobsView.CustomDrawEmptyForeground += (_, e) =>
+        {
+            if (_adminJobsData.Count > 0) return;
+            var message = _adminAccessDenied
+                ? "Restricted: feature.branchsync.view is required to view synchronization jobs."
+                : "No failed or dead-letter synchronization jobs.";
+            DrawEmptyState(e.Graphics, e.Bounds, message);
+        };
+    }
+
+    private void BuildAdminHistoryGrid()
+    {
+        _adminHistoryGrid.Dock = DockStyle.Fill;
+        _adminHistoryGrid.MainView = _adminHistoryView;
+        _adminHistoryGrid.ViewCollection.Add(_adminHistoryView);
+
+        _adminHistoryView.OptionsBehavior.Editable = false;
+        _adminHistoryView.OptionsView.ShowGroupPanel = false;
+        _adminHistoryView.OptionsView.ColumnAutoWidth = true;
+        _adminHistoryView.RowHeight = DesktopDpi.Scale(28, this);
+        _adminHistoryView.ColumnPanelRowHeight = DesktopDpi.Scale(32, this);
+        DesktopStyle.ApplyGridTypography(_adminHistoryView);
+
+        AddAdminHistoryColumn(nameof(SyncAdminHistoryItem.Timestamp), "Timestamp", 150);
+        AddAdminHistoryColumn(nameof(SyncAdminHistoryItem.Action), "Action", 110);
+        AddAdminHistoryColumn(nameof(SyncAdminHistoryItem.MessageType), "Message Type", 150);
+        AddAdminHistoryColumn(nameof(SyncAdminHistoryItem.JobId), "Job ID", 230);
+        AddAdminHistoryColumn(nameof(SyncAdminHistoryItem.PreviousStatus), "Previous Status", 110);
+        AddAdminHistoryColumn(nameof(SyncAdminHistoryItem.ResultingStatus), "Resulting Status", 110);
+        AddAdminHistoryColumn(nameof(SyncAdminHistoryItem.Actor), "Actor", 150);
+        AddAdminHistoryColumn(nameof(SyncAdminHistoryItem.Reason), "Reason", 200);
+        AddAdminHistoryColumn(nameof(SyncAdminHistoryItem.Outcome), "Outcome", 240);
+
+        _adminHistoryGrid.DataSource = _adminHistoryData;
+        _adminHistoryView.CustomDrawEmptyForeground += (_, e) =>
+        {
+            if (_adminHistoryData.Count > 0) return;
+            var message = _adminAccessDenied
+                ? "Restricted: feature.branchsync.view is required to view synchronization history."
+                : "No synchronization administration actions recorded yet.";
+            DrawEmptyState(e.Graphics, e.Bounds, message);
+        };
+    }
+
+    private static void DrawEmptyState(Graphics graphics, Rectangle bounds, string message)
+    {
+        using var font = new Font("Segoe UI", 10F, FontStyle.Regular);
+        using var brush = new SolidBrush(Color.FromArgb(100, 116, 139));
+        using var format = new StringFormat
+        {
+            Alignment = StringAlignment.Center,
+            LineAlignment = StringAlignment.Center
+        };
+        graphics.DrawString(message, font, brush, bounds, format);
+    }
+
+    private void AddAdminColumn(string fieldName, string caption, int width)
+    {
+        var column = _adminJobsView.Columns.AddField(fieldName);
+        column.Caption = caption;
+        column.Visible = true;
+        column.Width = DesktopDpi.Scale(width, this);
+    }
+
+    private void AddAdminHistoryColumn(string fieldName, string caption, int width)
+    {
+        var column = _adminHistoryView.Columns.AddField(fieldName);
+        column.Caption = caption;
+        column.Visible = true;
+        column.Width = DesktopDpi.Scale(width, this);
     }
 
     private void BuildTerminalsGrid(XtraTabPage page)
@@ -477,6 +744,11 @@ public sealed class BranchSyncStatusControl : XtraUserControl
         colDetected.Width = DesktopDpi.Scale(140, this);
 
         _conflictsGrid.DataSource = _conflictsData;
+        _conflictsView.CustomDrawEmptyForeground += (_, e) =>
+        {
+            if (_conflictsData.Count > 0) return;
+            DrawEmptyState(e.Graphics, e.Bounds, "No staged conflicts awaiting manager review.");
+        };
 
         panel.Controls.Add(_conflictsGrid);
         panel.Controls.Add(toolbar);
@@ -506,7 +778,10 @@ public sealed class BranchSyncStatusControl : XtraUserControl
             LoadMetricsAsync();
         };
 
-        _btnRefresh.Click += (_, _) => LoadMetricsAsync();
+        _btnRefresh.Click += async (_, _) => await RefreshManuallyAsync();
+
+        _btnAdminRetry.Click += async (_, _) => await HandleAdminRetryAsync();
+        _btnAdminArchive.Click += async (_, _) => await HandleAdminArchiveAsync();
 
         _btnApproveConflict.Click += async (_, _) =>
         {
@@ -587,6 +862,30 @@ public sealed class BranchSyncStatusControl : XtraUserControl
     /// <summary>Refreshes status and metrics asynchronously from the underlying persistence services.</summary>
     public async void LoadMetricsAsync()
     {
+        await LoadMetricsInternalAsync(showRefreshFeedback: false);
+    }
+
+    private async Task RefreshManuallyAsync()
+    {
+        if (DesignModeHelper.IsInDesignMode || IsDisposed) return;
+
+        _btnRefresh.Enabled = false;
+        SetAdminStatus("Refreshing synchronization status...", isError: false);
+        try
+        {
+            await LoadMetricsInternalAsync(showRefreshFeedback: true);
+        }
+        finally
+        {
+            if (!IsDisposed)
+            {
+                _btnRefresh.Enabled = true;
+            }
+        }
+    }
+
+    private async Task LoadMetricsInternalAsync(bool showRefreshFeedback)
+    {
         if (DesignModeHelper.IsInDesignMode || IsDisposed) return;
 
         try
@@ -622,11 +921,242 @@ public sealed class BranchSyncStatusControl : XtraUserControl
                     UpdateConflictsGrid(conflicts);
                 });
             }
+
+            // 4. Synchronization Administration snapshot (authorization enforced by the service)
+            var adminSnapshot = await GetAdministrationSnapshotAsync().ConfigureAwait(false);
+            if (adminSnapshot != null && IsHandleCreated && !IsDisposed)
+            {
+                Invoke(() => ApplyAdminSnapshot(adminSnapshot));
+            }
+
+            if (showRefreshFeedback && !_adminAccessDenied)
+            {
+                SetAdminStatus($"Refreshed at {DateTime.Now:HH:mm:ss}.", isError: false);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             System.Diagnostics.Trace.TraceWarning($"[BranchSyncStatusControl] Failed to refresh sync metrics: {ex.Message}");
+            if (showRefreshFeedback)
+            {
+                SetAdminStatus($"Refresh failed: {ex.Message}", isError: true);
+            }
         }
+    }
+
+    private async Task<SyncAdministrationSnapshot?> GetAdministrationSnapshotAsync()
+    {
+        if (_syncAdministrationService != null)
+        {
+            return await _syncAdministrationService.GetSnapshotAsync().ConfigureAwait(false);
+        }
+
+        if (_scopeFactory == null)
+        {
+            return null;
+        }
+
+        using var scope = _scopeFactory.CreateScope();
+        var service = CreateAdministrationService(scope);
+        return await service.GetSnapshotAsync().ConfigureAwait(false);
+    }
+
+    private async Task<SyncAdminOperationResult> ExecuteAdminOperationAsync(
+        Func<ISyncAdministrationService, Task<SyncAdminOperationResult>> operation)
+    {
+        if (_syncAdministrationService != null)
+        {
+            return await operation(_syncAdministrationService).ConfigureAwait(false);
+        }
+
+        if (_scopeFactory == null)
+        {
+            return new SyncAdminOperationResult(
+                false,
+                "Synchronization administration is unavailable: service scope is not configured.");
+        }
+
+        using var scope = _scopeFactory.CreateScope();
+        var service = CreateAdministrationService(scope);
+        return await operation(service).ConfigureAwait(false);
+    }
+
+    private ISyncAdministrationService CreateAdministrationService(IServiceScope scope)
+    {
+        var outboxRepo = scope.ServiceProvider.GetService<IOutboxRepository>() ?? _outboxRepository;
+        var featurePolicy = scope.ServiceProvider.GetService<IFeatureAuthorizationPolicy>();
+        return new SyncAdministrationService(
+            outboxRepo,
+            featurePolicy,
+            _currentSession,
+            _auditStore,
+            _transportOptions,
+            _syncDispatcher,
+            _connectivityProbe);
+    }
+
+    private async Task HandleAdminRetryAsync()
+    {
+        try
+        {
+            if (_adminJobsView.GetFocusedRow() is not SyncAdminJobItem job)
+            {
+                SetAdminStatus("Select a failed or dead-letter job to retry.", isError: true);
+                return;
+            }
+
+            var result = await ExecuteAdminOperationAsync(service => service.RetryJobAsync(job.JobId));
+            SetAdminStatus(result.Message, isError: !result.Succeeded);
+            await RefreshAdministrationAsync();
+        }
+        catch (Exception ex)
+        {
+            SetAdminStatus($"Retry request failed: {ex.Message}", isError: true);
+        }
+    }
+
+    private async Task HandleAdminArchiveAsync()
+    {
+        try
+        {
+            if (_adminJobsView.GetFocusedRow() is not SyncAdminJobItem job)
+            {
+                SetAdminStatus("Select a failed or dead-letter job to archive.", isError: true);
+                return;
+            }
+
+            var reason = _txtArchiveReason.Text;
+            var result = await ExecuteAdminOperationAsync(service => service.ArchiveJobAsync(job.JobId, reason));
+            SetAdminStatus(result.Message, isError: !result.Succeeded);
+            if (result.Succeeded)
+            {
+                _txtArchiveReason.Text = string.Empty;
+            }
+
+            await RefreshAdministrationAsync();
+        }
+        catch (Exception ex)
+        {
+            SetAdminStatus($"Archival failed: {ex.Message}", isError: true);
+        }
+    }
+
+    private async Task RefreshAdministrationAsync()
+    {
+        try
+        {
+            var snapshot = await GetAdministrationSnapshotAsync().ConfigureAwait(false);
+            if (snapshot != null && IsHandleCreated && !IsDisposed)
+            {
+                Invoke(() => ApplyAdminSnapshot(snapshot));
+            }
+        }
+        catch (Exception ex)
+        {
+            SetAdminStatus($"Unable to refresh synchronization administration: {ex.Message}", isError: true);
+        }
+    }
+
+    private void SetAdminStatus(string message, bool isError)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        void Apply()
+        {
+            _adminStatusLabel.Text = message;
+            _adminStatusLabel.ForeColor = isError ? Color.FromArgb(192, 57, 43) : Color.FromArgb(39, 174, 96);
+        }
+
+        if (InvokeRequired && IsHandleCreated)
+        {
+            try { Invoke(Apply); }
+            catch (ObjectDisposedException) { }
+            catch (InvalidOperationException) { }
+        }
+        else
+        {
+            Apply();
+        }
+    }
+
+    private void ApplyAdminSnapshot(SyncAdministrationSnapshot? snapshot)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        if (snapshot == null)
+        {
+            _adminAccessDenied = false;
+            _adminDeploymentVal.Text = "Unavailable";
+            _adminEffectiveVal.Text = "Unavailable";
+            _adminConnectionVal.Text = "Unavailable";
+            _adminLastSyncVal.Text = "Unavailable";
+            _adminPendingVal.Text = "-";
+            _adminFailedVal.Text = "-";
+            _adminFailureReasonVal.Text = "Unavailable";
+            _adminConfigNoticeVal.Text = "Synchronization administration service is not available.";
+            _adminJobsData.Clear();
+            _adminHistoryData.Clear();
+            _adminJobsView.RefreshData();
+            _adminHistoryView.RefreshData();
+            _btnAdminRetry.Enabled = false;
+            _btnAdminArchive.Enabled = false;
+            _txtArchiveReason.Enabled = false;
+            return;
+        }
+
+        if (snapshot.AccessDenied)
+        {
+            _adminAccessDenied = true;
+            _adminDeploymentVal.Text = "Access denied";
+            _adminEffectiveVal.Text = "Access denied";
+            _adminConnectionVal.Text = "Access denied";
+            _adminLastSyncVal.Text = "Access denied";
+            _adminPendingVal.Text = "-";
+            _adminFailedVal.Text = "-";
+            _adminFailureReasonVal.Text = "Access denied";
+            _adminConfigNoticeVal.Text = snapshot.AccessMessage;
+            _adminJobsData.Clear();
+            _adminHistoryData.Clear();
+            _adminJobsView.RefreshData();
+            _adminHistoryView.RefreshData();
+            _btnAdminRetry.Enabled = false;
+            _btnAdminArchive.Enabled = false;
+            _txtArchiveReason.Enabled = false;
+            SetAdminStatus(snapshot.AccessMessage, isError: true);
+            return;
+        }
+
+        _adminAccessDenied = false;
+        _adminDeploymentVal.Text = snapshot.DeploymentMode;
+        _adminEffectiveVal.Text = snapshot.EffectiveMode;
+        _adminConnectionVal.Text = snapshot.ConnectionStatus;
+        _adminLastSyncVal.Text = snapshot.LastSuccessfulSync;
+        _adminPendingVal.Text = snapshot.PendingJobCount.ToString();
+        _adminFailedVal.Text = snapshot.ArchivedFailedJobCount > 0
+            ? $"{snapshot.FailedJobCount} ({snapshot.ArchivedFailedJobCount} archived)"
+            : snapshot.FailedJobCount.ToString();
+        _adminFailureReasonVal.Text = snapshot.FailureReason;
+        _adminConfigNoticeVal.Text = string.IsNullOrWhiteSpace(snapshot.ConfigurationNotice)
+            ? "-"
+            : snapshot.ConfigurationNotice;
+
+        _adminJobsData.Clear();
+        _adminJobsData.AddRange(snapshot.Jobs);
+        _adminJobsView.RefreshData();
+
+        _adminHistoryData.Clear();
+        _adminHistoryData.AddRange(snapshot.History);
+        _adminHistoryView.RefreshData();
+
+        _btnAdminRetry.Enabled = snapshot.CanRetry;
+        _btnAdminArchive.Enabled = snapshot.CanArchive;
+        _txtArchiveReason.Enabled = snapshot.CanArchive;
     }
 
     private void UpdateKpis(int pendingCount, SyncHandshakeStatus? handshake, bool isConnected, int conflictCount)

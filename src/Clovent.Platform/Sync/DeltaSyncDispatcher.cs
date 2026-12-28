@@ -83,6 +83,23 @@ public sealed class DeltaSyncDispatcher : ISyncPacketDispatcher
                 return result;
             }, cancellationToken).ConfigureAwait(false);
 
+            if (transportResult.IsSkippedStandalone)
+            {
+                _logger.LogDebug(
+                    "Delta-sync dispatch skipped for {Count} packet(s): Reason={SkipReason}. No remote handshake recorded.",
+                    packets.Count,
+                    transportResult.SkipReason);
+                return SyncDispatchResult.SkippedStandalone(transportResult.SkipReason ?? "ReplicationDisabled");
+            }
+
+            if (transportResult.DeliveredCount <= 0)
+            {
+                _logger.LogDebug(
+                    "Delta-sync transport returned zero delivered packets for batch of {Count}. No remote handshake recorded.",
+                    packets.Count);
+                return SyncDispatchResult.Succeeded(0, _lastHandshakeUtc ?? default);
+            }
+
             var now = DateTimeOffset.UtcNow;
             RecordHandshake(now);
 

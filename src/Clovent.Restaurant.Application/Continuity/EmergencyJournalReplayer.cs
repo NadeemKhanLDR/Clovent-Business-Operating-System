@@ -191,13 +191,12 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                     order.SetCustomerNotes(tx.OrderSnapshot.CustomerNotes);
                 }
 
+                var replayedLines = new List<OrderLine>(tx.OrderSnapshot.Lines.Count);
                 foreach (var lineSnapshot in tx.OrderSnapshot.Lines)
                 {
                     var lineClass = lineSnapshot.TaxRatePercentage > 0m ? "Taxable" : "Exempt";
                     var lineCode = lineSnapshot.TaxRatePercentage > 0m ? $"PK-TAX-{lineSnapshot.TaxRatePercentage:0.##}" : "PK-EXEMPT";
-                    var lineTaxableBase = lineSnapshot.TaxIsInclusive
-                        ? Clovent.Restaurant.DomainServices.MoneyRoundingPolicy.RoundMoney(lineSnapshot.LineTotal - lineSnapshot.DiscountAmount - lineSnapshot.TaxAmount)
-                        : Clovent.Restaurant.DomainServices.MoneyRoundingPolicy.RoundMoney(lineSnapshot.LineTotal - lineSnapshot.DiscountAmount);
+                    var lineTaxableBase = CalculateLineTaxableBase(lineSnapshot);
 
                     var orderLine = OrderLine.FromEmergencySale(order.Id, lineSnapshot, lineClass, "PRA", lineCode);
 
@@ -212,6 +211,7 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
 
                     await _orderLineRepository.AddAsync(orderLine, cancellationToken).ConfigureAwait(false);
                     order.AddOrderLine(orderLine.Id);
+                    replayedLines.Add(orderLine);
                 }
 
                 // Step 4: Record Payment
@@ -241,7 +241,7 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                         l.TaxRatePercentage > 0m ? $"PK-TAX-{l.TaxRatePercentage:0.##}" : "PK-EXEMPT",
                         l.TaxRatePercentage,
                         l.TaxIsInclusive,
-                        l.TaxIsInclusive ? l.LineTotal - l.DiscountAmount - l.TaxAmount : l.LineTotal - l.DiscountAmount,
+                        CalculateLineTaxableBase(l),
                         l.TaxAmount,
                         l.DiscountAmount)).ToList();
 
@@ -249,6 +249,40 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                 {
                     new(tx.OrderSnapshot.GrandTotal, "Cash")
                 };
+
+                // A replayed offline sale is fully settled at replay time (the full grand total is
+                // recorded as a Cash payment above), so the snapshot balance is zero. The frozen
+                // offline RoundingAmount is not a payable balance. TotalTaxableBase is the sum of
+                // the net-of-discount line bases (with inclusive tax extracted), matching the
+                // line tax snapshots and CompleteOrderCommandHandler's ReceiptSnapshot.
+                var totalTaxableBase = Clovent.Restaurant.DomainServices.MoneyRoundingPolicy.RoundMoney(
+                    snapshotItems.Sum(i => i.TaxableBase));
+                var totalExclusiveTax = Clovent.Restaurant.DomainServices.MoneyRoundingPolicy.RoundMoney(
+                    snapshotItems.Where(i => !i.TaxIsInclusive).Sum(i => i.TaxAmount));
+                var totalInclusiveTax = Clovent.Restaurant.DomainServices.MoneyRoundingPolicy.RoundMoney(
+                    snapshotItems.Where(i => i.TaxIsInclusive).Sum(i => i.TaxAmount));
+
+                var taxBreakdown = replayedLines
+                    .GroupBy(l => (
+                        l.TaxAuthority,
+                        l.TaxCode,
+                        l.TaxRatePercentage,
+                        l.TaxClassification,
+                        l.TaxIsInclusive))
+                    .Select(g => new OrderTaxSummarySnapshot(
+                        g.Key.TaxAuthority,
+                        g.Key.TaxCode,
+                        g.Key.TaxRatePercentage,
+                        g.Key.TaxClassification,
+                        g.Key.TaxIsInclusive,
+                        Clovent.Restaurant.DomainServices.MoneyRoundingPolicy.RoundMoney(g.Sum(x => x.TaxableBase ?? 0m)),
+                        Clovent.Restaurant.DomainServices.MoneyRoundingPolicy.RoundMoney(g.Sum(x => x.TaxAmount ?? 0m))))
+                    .OrderBy(t => t.TaxCode, StringComparer.Ordinal)
+                    .ThenBy(t => t.Authority, StringComparer.Ordinal)
+                    .ThenBy(t => t.TaxClassification, StringComparer.Ordinal)
+                    .ThenBy(t => t.TaxIsInclusive)
+                    .ThenBy(t => t.RatePercentage)
+                    .ToList();
 
                 var receiptSnapshot = new ReceiptSnapshot(
                     order.Id.Value,
@@ -262,16 +296,16 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                     tx.OrderSnapshot.DiscountTotal,
                     tx.OrderSnapshot.ServiceChargeTotal,
                     tx.OrderSnapshot.GrandTotal,
-                    tx.OrderSnapshot.RoundingAmount,
+                    0m,
                     snapshotPayments,
                     tx.CashierName,
                     tx.TerminalId,
                     tx.OrderSnapshot.CustomerNotes,
-                    null,
+                    taxBreakdown,
                     "CBOS-TaxPolicy-NetOfDiscount-v1",
-                    tx.OrderSnapshot.Subtotal,
-                    tx.OrderSnapshot.Lines.Where(l => !l.TaxIsInclusive).Sum(l => l.TaxAmount),
-                    tx.OrderSnapshot.Lines.Where(l => l.TaxIsInclusive).Sum(l => l.TaxAmount));
+                    totalTaxableBase,
+                    totalExclusiveTax,
+                    totalInclusiveTax);
 
                 order.SetReceiptSnapshot(JsonSerializer.Serialize(receiptSnapshot));
                 await _orderRepository.AddAsync(order, cancellationToken).ConfigureAwait(false);
@@ -430,6 +464,12 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
             failedCount,
             errors.AsReadOnly());
     }
+
+    private static decimal CalculateLineTaxableBase(EmergencyTransactionLine lineSnapshot) =>
+        Clovent.Restaurant.DomainServices.MoneyRoundingPolicy.RoundMoney(
+            lineSnapshot.TaxIsInclusive
+                ? lineSnapshot.LineTotal - lineSnapshot.DiscountAmount - lineSnapshot.TaxAmount
+                : lineSnapshot.LineTotal - lineSnapshot.DiscountAmount);
 
     private async Task ValidateDuplicateOwnershipAsync(Payment payment, EmergencyTransaction tx, CancellationToken ct)
     {

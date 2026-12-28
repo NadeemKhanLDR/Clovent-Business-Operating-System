@@ -72,26 +72,32 @@ public static class SyncServiceCollectionExtensions
         bool enabled,
         ILogger<StandaloneDeltaSyncTransport> logger) : IDeltaSyncTransport
     {
+        private readonly string _skipReason = deploymentMode == SyncDeploymentMode.Standalone
+            ? "StandaloneMode"
+            : "ReplicationDisabled";
+
         public Task<SyncTransportResult> SendPacketAsync(SyncPacket packet, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(packet);
             logger.LogDebug(
-                "Remote delta-sync skipped for packet {PacketId}: DeploymentMode={DeploymentMode}, Enabled={Enabled}.",
+                "Remote delta-sync skipped for packet {PacketId}: Reason={SkipReason}, DeploymentMode={DeploymentMode}, Enabled={Enabled}.",
                 packet.PacketId,
+                _skipReason,
                 deploymentMode,
                 enabled);
-            return Task.FromResult(SyncTransportResult.Succeeded(0));
+            return Task.FromResult(SyncTransportResult.SkippedStandalone(_skipReason));
         }
 
         public Task<SyncTransportResult> SendBatchAsync(IReadOnlyList<SyncPacket> packets, CancellationToken cancellationToken = default)
         {
             var count = packets?.Count ?? 0;
             logger.LogDebug(
-                "Remote delta-sync skipped for batch of {PacketCount} packet(s): DeploymentMode={DeploymentMode}, Enabled={Enabled}.",
+                "Remote delta-sync skipped for batch of {PacketCount} packet(s): Reason={SkipReason}, DeploymentMode={DeploymentMode}, Enabled={Enabled}.",
                 count,
+                _skipReason,
                 deploymentMode,
                 enabled);
-            return Task.FromResult(SyncTransportResult.Succeeded(0));
+            return Task.FromResult(SyncTransportResult.SkippedStandalone(_skipReason));
         }
     }
 }

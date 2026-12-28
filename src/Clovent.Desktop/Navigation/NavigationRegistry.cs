@@ -18,6 +18,7 @@ using Clovent.Desktop.Forms.Restaurant.MenuItems;
 using Clovent.Desktop.Forms.Restaurant.Setup;
 using Clovent.Desktop.Forms.Settings;
 using Clovent.Desktop.Inventory.Adjustments;
+using Clovent.Desktop.Inventory.Reconciliation;
 using Clovent.Desktop.Inventory.Transactions;
 using Clovent.Desktop.Inventory.Transfers;
 using Clovent.Desktop.Inventory.WarehouseStocks;
@@ -292,6 +293,8 @@ public static class NavigationRegistry
             IsPrimaryAction: false,
             Description: "Chronological audit trail of all inventory movement entries"),
 
+        InventoryReconciliationNavigation.MenuItem,
+
         // ==========================================
         // 3. PURCHASES PAGE (Future module architecture - hidden until ready)
         // ==========================================
@@ -411,6 +414,17 @@ public static class NavigationRegistry
             Order: 640,
             IsPrimaryAction: false,
             Description: "Multi-terminal replication status, fleet health, and manager conflict review"),
+
+        new(
+            Key: "backgroundjobs",
+            Caption: "Background Jobs",
+            RibbonPage: NavigationPage.ManagerPanel,
+            RibbonGroup: "Operations / Controls",
+            IconUri: "svgimages/scheduling/time.svg",
+            Permission: "feature.branchsync.view",
+            Order: 645,
+            IsPrimaryAction: false,
+            Description: "Monitor, filter, inspect, retry, archive, and export background outbox and synchronization jobs"),
 
         new(
             Key: "quickbooks",
@@ -702,6 +716,7 @@ public static class NavigationRegistry
         navigationService.Register("stockadjustments", () => serviceProvider.GetRequiredService<StockAdjustmentManagementView>());
         navigationService.Register("stocktransfers", () => serviceProvider.GetRequiredService<StockTransferManagementView>());
         navigationService.Register("inventorytransactions", () => serviceProvider.GetRequiredService<InventoryTransactionsView>());
+        InventoryReconciliationNavigation.Register(navigationService, serviceProvider);
 
         // Dining & Restaurant POS
         navigationService.Register("diningareas", () => serviceProvider.GetRequiredService<DiningAreaManagementView>());
@@ -729,6 +744,7 @@ public static class NavigationRegistry
         navigationService.Register("appearance", () => serviceProvider.GetRequiredService<AppearanceSettingsView>());
         navigationService.Register("shifts", () => serviceProvider.GetRequiredService<ShiftHistoryView>());
         navigationService.Register("branchsync", () => serviceProvider.GetRequiredService<Clovent.Desktop.Sync.BranchSyncStatusView>());
+        navigationService.Register("backgroundjobs", () => serviceProvider.GetRequiredService<Clovent.Desktop.Operations.BackgroundJobsView>());
         navigationService.Register("quickbooks", () => serviceProvider.GetRequiredService<Clovent.Desktop.QuickBooks.QuickBooksSyncLogView>());
         navigationService.Register("printerhealth", () => serviceProvider.GetRequiredService<Clovent.Desktop.Printing.PrinterHardwareHealthView>());
         navigationService.Register("auditanalytics", () => serviceProvider.GetRequiredService<Clovent.Desktop.Restaurant.Audit.CashierAuditAnalyticsControl>());

@@ -398,6 +398,31 @@ public sealed class ShiftHistoryView : XtraUserControl
     private void GridView_CustomColumnDisplayText(object? sender, DevExpress.XtraGrid.Views.Base.CustomColumnDisplayTextEventArgs e)
     {
         if (e.ListSourceRowIndex < 0) return;
+
+        if (e.Column.FieldName is "CountedCash" or "CashVariance" or "ClosedAtUtc")
+        {
+            var isOpen = IsOpenRow(e.ListSourceRowIndex);
+            if (e.Column.FieldName is "CountedCash" or "CashVariance")
+            {
+                if (isOpen)
+                {
+                    e.DisplayText = "Open / N/A";
+                    return;
+                }
+
+                if (e.Value == null || e.Value == DBNull.Value)
+                {
+                    e.DisplayText = "-";
+                    return;
+                }
+            }
+            else if (e.Column.FieldName == "ClosedAtUtc" && (e.Value == null || e.Value == DBNull.Value))
+            {
+                e.DisplayText = isOpen ? "Open" : "-";
+                return;
+            }
+        }
+
         if (e.Value == null || e.Value == DBNull.Value) return;
 
         switch (e.Column.FieldName)
@@ -416,6 +441,18 @@ public sealed class ShiftHistoryView : XtraUserControl
                 catch { }
                 break;
         }
+    }
+
+    private bool IsOpenRow(int listSourceRowIndex)
+    {
+        if (_gridControl.DataSource is IList<ShiftGridRow> rows &&
+            listSourceRowIndex >= 0 && listSourceRowIndex < rows.Count)
+        {
+            var row = rows[listSourceRowIndex];
+            return string.Equals(row.Status, "Open", StringComparison.OrdinalIgnoreCase) || row.ClosedAtUtc == null;
+        }
+
+        return false;
     }
 
     private void ScaleLayoutAtRuntime()
@@ -656,8 +693,8 @@ public sealed class ShiftHistoryView : XtraUserControl
             dto.Status,
             dto.StartingCash,
             dto.ExpectedCash,
-            dto.Status == nameof(ShiftStatus.Closed) ? dto.CountedCash : null,
-            dto.Status == nameof(ShiftStatus.Closed) ? dto.CashVariance : null,
+            string.Equals(dto.Status, nameof(ShiftStatus.Closed), StringComparison.OrdinalIgnoreCase) && dto.ClosedAtUtc != null ? dto.CountedCash : null,
+            string.Equals(dto.Status, nameof(ShiftStatus.Closed), StringComparison.OrdinalIgnoreCase) && dto.ClosedAtUtc != null ? dto.CashVariance : null,
             dto.VarianceReason,
             dto.Notes)
         {

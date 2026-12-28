@@ -15,23 +15,36 @@ public sealed record SyncDispatchResult(
     string? ErrorMessage = null,
     bool CircuitOpen = false,
     DateTimeOffset HandshakeTimestampUtc = default,
-    bool IsOffline = false)
+    bool IsOffline = false,
+    SyncDeliveryStatus Status = SyncDeliveryStatus.Delivered,
+    string? SkipReason = null)
 {
+    /// <summary>True only when packets were actually delivered (not skipped or failed).</summary>
+    public bool IsDelivered => Success && Status == SyncDeliveryStatus.Delivered && DeliveredCount > 0;
+
+    /// <summary>True when dispatch was intentionally skipped because standalone mode is active or replication is disabled.</summary>
+    public bool IsSkippedStandalone => Status == SyncDeliveryStatus.SkippedStandalone;
+
     /// <summary>Successful dispatch result.</summary>
     public static SyncDispatchResult Succeeded(int count, DateTimeOffset handshakeUtc)
-        => new(true, count, null, false, handshakeUtc, false);
+        => new(true, count, null, false, handshakeUtc, false,
+            count > 0 ? SyncDeliveryStatus.Delivered : SyncDeliveryStatus.SkippedEmpty);
+
+    /// <summary>Non-error dispatch result when standalone mode or disabled replication prevented remote delivery.</summary>
+    public static SyncDispatchResult SkippedStandalone(string reason = "ReplicationDisabled")
+        => new(true, 0, null, false, default, false, SyncDeliveryStatus.SkippedStandalone, reason);
 
     /// <summary>Circuit breaker open dispatch result.</summary>
     public static SyncDispatchResult CircuitBreakerOpen(string error)
-        => new(false, 0, error, true, DateTimeOffset.UtcNow, false);
+        => new(false, 0, error, true, DateTimeOffset.UtcNow, false, SyncDeliveryStatus.DeferredCircuitOpen);
 
     /// <summary>Network offline dispatch result.</summary>
     public static SyncDispatchResult NetworkOffline(string error)
-        => new(false, 0, error, false, DateTimeOffset.UtcNow, true);
+        => new(false, 0, error, false, DateTimeOffset.UtcNow, true, SyncDeliveryStatus.DeferredOffline);
 
     /// <summary>Failed dispatch result.</summary>
     public static SyncDispatchResult Failed(string error)
-        => new(false, 0, error, false, DateTimeOffset.UtcNow, false);
+        => new(false, 0, error, false, DateTimeOffset.UtcNow, false, SyncDeliveryStatus.Failed);
 }
 
 /// <summary>

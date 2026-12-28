@@ -40,6 +40,12 @@ public sealed record ShiftSummaryDto(
     /// <summary>Physical balance after handover.</summary>
     public decimal? Retained => Shift.Status == "Closed" && CashMovements.Any(m => m.Type == "ClosingHandover")
         ? CountedCash - HandedOver : null;
+    /// <summary>True while the shift is open and has not been physically counted or closed.</summary>
+    public bool IsOpen => string.Equals(Shift.Status, nameof(Clovent.Restaurant.Shifts.ShiftStatus.Open), StringComparison.OrdinalIgnoreCase);
+    /// <summary>Physical counted cash, or <see langword="null"/> while the shift is open so UI/reports render N/A.</summary>
+    public decimal? CountedCashOrNull => IsOpen ? null : CountedCash;
+    /// <summary>Signed cash variance (<c>CountedCash - ExpectedCash</c>), or <see langword="null"/> while the shift is open so UI/reports render N/A instead of <c>-ExpectedCash</c>.</summary>
+    public decimal? CashVarianceOrNull => IsOpen ? null : Variance;
     /// <summary>Result of physical count.</summary>
     public string BalanceStatus => Shift.Status != "Closed" ? Shift.Status : Describe(Variance);
     /// <summary>Signed variance classification.</summary>

@@ -216,11 +216,16 @@ public sealed class ShiftDetailDialog : XtraForm
                 _lblCreditRefundsVal.Text = CurrencyDisplay.Format(summary.CustomerAccountCreditRefunds);
 
                 _lblExpectedVal.Text = CurrencyDisplay.Format(summary.ExpectedCash);
-                _lblCountedVal.Text = summary.Shift.Status == "Closed"
-                    ? CurrencyDisplay.Format(summary.CountedCash)
-                    : "Shift Open";
+                var isClosed = string.Equals(summary.Shift.Status, "Closed", StringComparison.OrdinalIgnoreCase)
+                               && summary.Shift.ClosedAtUtc.HasValue;
+                var isOpen = string.Equals(summary.Shift.Status, "Open", StringComparison.OrdinalIgnoreCase)
+                             || !summary.Shift.ClosedAtUtc.HasValue;
 
-                if (summary.Shift.Status == "Closed")
+                _lblCountedVal.Text = isClosed
+                    ? CurrencyDisplay.Format(summary.CountedCash)
+                    : (isOpen ? "Open / N/A" : "-");
+
+                if (isClosed)
                 {
                     _lblVarianceVal.Text = CurrencyDisplay.Format(summary.Variance);
                     _lblVarianceVal.Appearance.ForeColor = summary.Variance == 0m
@@ -229,7 +234,7 @@ public sealed class ShiftDetailDialog : XtraForm
                 }
                 else
                 {
-                    _lblVarianceVal.Text = "-";
+                    _lblVarianceVal.Text = isOpen ? "Open / N/A" : "-";
                     _lblVarianceVal.Appearance.ForeColor = Color.Empty;
                 }
 
@@ -252,7 +257,7 @@ public sealed class ShiftDetailDialog : XtraForm
                         column.DisplayFormat.FormatString = "n2";
                     }
                 }
-                if (summary.Shift.Status == "Closed")
+                if (isClosed)
                 {
                     _preview.Enabled = true;
                     _preview.Click += async (_, _) =>

@@ -37,10 +37,15 @@ public sealed class VoidPaymentCommandHandler(
         var paymentMethod = await paymentMethodRepository.GetByIdAsync(payment.PaymentMethodId, cancellationToken);
         if (paymentMethod is not null)
         {
-            var isCredit = string.Equals(paymentMethod.Name.Value, "Credit", StringComparison.OrdinalIgnoreCase) ||
-                           string.Equals(paymentMethod.Name.Value, "Customer Credit", StringComparison.OrdinalIgnoreCase);
+            var methodName = paymentMethod.Name.Value;
+            var isCredit = string.Equals(methodName, "On Account", StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(methodName, "Customer Account", StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(methodName, "Credit", StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(methodName, "Customer Credit", StringComparison.OrdinalIgnoreCase);
+            var isAdvance = string.Equals(methodName, "Customer Advance", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(methodName, "Advance", StringComparison.OrdinalIgnoreCase);
 
-            if (isCredit)
+            if (isCredit || isAdvance)
             {
                 var order = await orderRepository.GetByIdAsync(payment.OrderId, cancellationToken);
                 if (order?.CustomerId is { } customerId)
@@ -51,10 +56,13 @@ public sealed class VoidPaymentCommandHandler(
                         customer.AdjustBalance(-payment.Amount);
                         await customerRepository.UpdateAsync(customer, cancellationToken);
 
+                        var description = isAdvance
+                            ? $"Void Customer Advance ({order.OrderNumber.Value})"
+                            : $"Void Credit Sale ({order.OrderNumber.Value})";
                         var ledgerEntry = CustomerLedgerEntry.Create(
                             customer.Id,
                             $"VOID-{payment.Id.Value}",
-                            $"Void Credit Sale ({order.OrderNumber.Value})",
+                            description,
                             0m,
                             payment.Amount,
                             customer.OutstandingBalance);

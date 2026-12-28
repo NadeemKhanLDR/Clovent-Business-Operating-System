@@ -81,6 +81,7 @@ partial class MainForm
     private BarButtonItem _navStockadjustments = null!;
     private BarButtonItem _navStocktransfers = null!;
     private BarButtonItem _navInventorytransactions = null!;
+    private BarButtonItem _navInventoryreconciliation = null!;
     private BarButtonItem _navPos = null!;
     private BarButtonItem _navRunningorders = null!;
     private BarButtonItem _navHoldorders = null!;
@@ -91,6 +92,7 @@ partial class MainForm
     private BarButtonItem _navSmartcombos = null!;
     private BarButtonItem _navRecommendationrules = null!;
     private BarButtonItem _navBranchsync = null!;
+    private BarButtonItem _navBackgroundjobs = null!;
     private BarButtonItem _navQuickbooks = null!;
     private BarButtonItem _navPrinterhealth = null!;
     private BarButtonItem _navAuditanalytics = null!;
@@ -199,6 +201,7 @@ partial class MainForm
         _navStockadjustments = new BarButtonItem();
         _navStocktransfers = new BarButtonItem();
         _navInventorytransactions = new BarButtonItem();
+        _navInventoryreconciliation = new BarButtonItem();
         _navPos = new BarButtonItem();
         _navRunningorders = new BarButtonItem();
         _navHoldorders = new BarButtonItem();
@@ -209,6 +212,7 @@ partial class MainForm
         _navSmartcombos = new BarButtonItem();
         _navRecommendationrules = new BarButtonItem();
         _navBranchsync = new BarButtonItem();
+        _navBackgroundjobs = new BarButtonItem();
         _navQuickbooks = new BarButtonItem();
         _navPrinterhealth = new BarButtonItem();
         _navAuditanalytics = new BarButtonItem();
@@ -259,9 +263,9 @@ partial class MainForm
             _navVariants, _navBrands, _navUnits, _navBarcodes, _navPrices,
             _navDiningareas, _navTables, _navOrganizations, _navCompanies, _navBranches,
             _navDepartments, _navWarehouses, _navWarehousestocks, _navStockadjustments, _navStocktransfers,
-            _navInventorytransactions, _navPos, _navRunningorders, _navHoldorders, _navOrderhistory,
+            _navInventorytransactions, _navInventoryreconciliation, _navPos, _navRunningorders, _navHoldorders, _navOrderhistory,
             _navKitchentickets, _navCustomerreceivables, _navQuickordertemplates, _navSmartcombos, _navRecommendationrules,
-            _navBranchsync, _navQuickbooks, _navPrinterhealth, _navAuditanalytics, _navUsers,
+            _navBranchsync, _navBackgroundjobs, _navQuickbooks, _navPrinterhealth, _navAuditanalytics, _navUsers,
             _navRoles, _navActivitylog, _navEndofday, _navShifts, _navUpsellperformance,
             _navTaxsummary, _navRefundreports, _navBusinesssettings, _navFiscalyears, _navCurrencies,
             _navTaxprofiles, _navRestaurantsetup, _navPaymentmethods, _navTerminals, _navPrinters,
@@ -422,6 +426,7 @@ partial class MainForm
         _inventoryMovementsGroup.ItemLinks.Add(_navStockadjustments);
         _inventoryMovementsGroup.ItemLinks.Add(_navStocktransfers);
         _inventoryMovementsGroup.ItemLinks.Add(_navInventorytransactions);
+        _inventoryMovementsGroup.ItemLinks.Add(_navInventoryreconciliation);
         // _posOperationsGroup
         _posOperationsGroup.Name = "_posOperationsGroup";
         _posOperationsGroup.Text = "Operations";
@@ -452,6 +457,7 @@ partial class MainForm
         _managerPanelOperationsControlsGroup.ItemLinks.Add(_navSmartcombos);
         _managerPanelOperationsControlsGroup.ItemLinks.Add(_navRecommendationrules);
         _managerPanelOperationsControlsGroup.ItemLinks.Add(_navBranchsync);
+        _managerPanelOperationsControlsGroup.ItemLinks.Add(_navBackgroundjobs);
         _managerPanelOperationsControlsGroup.ItemLinks.Add(_navQuickbooks);
         _managerPanelOperationsControlsGroup.ItemLinks.Add(_navPrinterhealth);
         _managerPanelOperationsControlsGroup.ItemLinks.Add(_navAuditanalytics);
@@ -683,6 +689,13 @@ partial class MainForm
         _navInventorytransactions.Id = 25;
         _navInventorytransactions.RibbonStyle = RibbonItemStyles.SmallWithText;
         _navInventorytransactions.Tag = "inventorytransactions";
+        // _navInventoryreconciliation
+        _navInventoryreconciliation.Name = "_navInventoryreconciliation";
+        _navInventoryreconciliation.ImageOptions.SvgImage = ((DevExpress.Utils.Svg.SvgImage)(resources.GetObject("RibbonIcon.bo_order")));
+        _navInventoryreconciliation.Caption = "Inventory Reconciliation";
+        _navInventoryreconciliation.Id = 90;
+        _navInventoryreconciliation.RibbonStyle = RibbonItemStyles.SmallWithText;
+        _navInventoryreconciliation.Tag = "inventoryreconciliation";
         // _navPos
         _navPos.Name = "_navPos";
         _navPos.ImageOptions.SvgImage = ((DevExpress.Utils.Svg.SvgImage)(resources.GetObject("RibbonIcon.bo_sale")));
@@ -753,6 +766,13 @@ partial class MainForm
         _navBranchsync.Id = 35;
         _navBranchsync.RibbonStyle = RibbonItemStyles.SmallWithText;
         _navBranchsync.Tag = "branchsync";
+        // _navBackgroundjobs
+        _navBackgroundjobs.Name = "_navBackgroundjobs";
+        _navBackgroundjobs.ImageOptions.SvgImage = ((DevExpress.Utils.Svg.SvgImage)(resources.GetObject("RibbonIcon.time")));
+        _navBackgroundjobs.Caption = "Background Jobs";
+        _navBackgroundjobs.Id = 91;
+        _navBackgroundjobs.RibbonStyle = RibbonItemStyles.SmallWithText;
+        _navBackgroundjobs.Tag = "backgroundjobs";
         // _navQuickbooks
         _navQuickbooks.Name = "_navQuickbooks";
         _navQuickbooks.ImageOptions.SvgImage = ((DevExpress.Utils.Svg.SvgImage)(resources.GetObject("RibbonIcon.bo_order")));

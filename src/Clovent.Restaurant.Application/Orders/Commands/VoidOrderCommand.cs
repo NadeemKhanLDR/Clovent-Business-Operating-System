@@ -47,12 +47,15 @@ public sealed class VoidOrderCommandHandler(
             var paymentMethod = await paymentMethodRepository.GetByIdAsync(payment.PaymentMethodId, cancellationToken);
             if (paymentMethod is not null)
             {
-                var isCredit = string.Equals(paymentMethod.Name.Value, "On Account", StringComparison.OrdinalIgnoreCase) ||
-                               string.Equals(paymentMethod.Name.Value, "Customer Account", StringComparison.OrdinalIgnoreCase) ||
-                               string.Equals(paymentMethod.Name.Value, "Credit", StringComparison.OrdinalIgnoreCase) ||
-                               string.Equals(paymentMethod.Name.Value, "Customer Credit", StringComparison.OrdinalIgnoreCase);
+                var methodName = paymentMethod.Name.Value;
+                var isCredit = string.Equals(methodName, "On Account", StringComparison.OrdinalIgnoreCase) ||
+                               string.Equals(methodName, "Customer Account", StringComparison.OrdinalIgnoreCase) ||
+                               string.Equals(methodName, "Credit", StringComparison.OrdinalIgnoreCase) ||
+                               string.Equals(methodName, "Customer Credit", StringComparison.OrdinalIgnoreCase);
+                var isAdvance = string.Equals(methodName, "Customer Advance", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(methodName, "Advance", StringComparison.OrdinalIgnoreCase);
 
-                if (isCredit && order.CustomerId is { } customerId)
+                if ((isCredit || isAdvance) && order.CustomerId is { } customerId)
                 {
                     var customer = await customerRepository.GetByIdAsync(customerId, cancellationToken);
                     if (customer is not null)

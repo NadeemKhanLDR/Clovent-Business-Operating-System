@@ -21,6 +21,9 @@
 #ifndef OutputDir
   #define OutputDir "..\..\artifacts\installer"
 #endif
+#ifndef CommitSha
+  #define CommitSha "dev"
+#endif
 
 [Setup]
 AppId={#MyAppId}
@@ -32,14 +35,17 @@ DefaultDirName={autopf}\Clovent\Business Operating System
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 OutputDir={#OutputDir}
-OutputBaseFilename=Clovent.BusinessOperatingSystem-1.3.0-Setup
+OutputBaseFilename=Clovent.BusinessOperatingSystem-{#MyAppVersion}-Setup
+VersionInfoVersion={#MyAppVersion}.0
+VersionInfoProductVersion={#MyAppVersion}
+VersionInfoTextVersion={#CommitSha}
+VersionInfoDescription={#MyAppName} {#MyAppVersion} ({#CommitSha})
 UninstallDisplayIcon={app}\Clovent.Desktop.exe
 Compression=lzma2/max
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
-PrivilegesRequiredOverridesAllowed=commandline dialog
 WizardStyle=modern
 DisableDirPage=no
 DisableProgramGroupPage=yes
@@ -86,7 +92,7 @@ Name: "{autoprograms}\{#MyAppName}\Uninstall {#MyAppName}"; Filename: "{uninstal
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\Resources\cbos.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [Code]
 var
@@ -305,6 +311,15 @@ begin
     WizardForm.StatusLabel.Caption := 'Downloading Microsoft SQL Server 2022 Express...';
     try
       DownloadTemporaryFile(DownloadUrl, 'SQLEXPR_x64_ENU.exe', '', nil);
+      if not FileExists(TempSqlExe) then
+      begin
+        LogInstallerMessage('ERROR: DownloadTemporaryFile returned without creating expected file: ' + TempSqlExe);
+        MsgBox('Failed to download Microsoft SQL Server Express installer (downloaded file not found).' + #13#10 +
+               'Please ensure an internet connection is available, or place SQLEXPR_x64_ENU.exe in the installer folder and run setup again.',
+               mbError, MB_OK);
+        Result := False;
+        Exit;
+      end;
       SqlSetupPath := TempSqlExe;
       LogInstallerMessage('SQL Server Express downloaded successfully.');
     except
@@ -321,7 +336,18 @@ begin
     LogInstallerMessage('Using local offline SQL Server Express installer: ' + SqlSetupPath);
   end;
 
-  // 2b. Verify pinned SHA-256 checksum before executing prerequisite installer
+  // 2b. Verify file existence and pinned SHA-256 checksum before executing prerequisite installer
+  if not FileExists(SqlSetupPath) then
+  begin
+    LogInstallerMessage('ERROR: SQL Server Express installer file not found before SHA-256 verification: ' + SqlSetupPath);
+    MsgBox('SQL Server Express installer file could not be found for integrity verification:' + #13#10 +
+           SqlSetupPath + #13#10 +
+           'Installation has been aborted.',
+           mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
+
   WizardForm.StatusLabel.Caption := 'Verifying SQL Server Express installer integrity (SHA-256)...';
   ActualSha256 := Lowercase(GetSHA256OfFile(SqlSetupPath));
   LogInstallerMessage('SQL Server Express SHA-256: ' + ActualSha256 + ' (Expected: {#SqlExpressExpectedSha256})');
@@ -478,6 +504,70 @@ begin
   Result := True;
 end;
 
+// Helper: Compare dotted numeric version strings (e.g. '1.3.0' vs '1.2.2').
+// Strips any '+build' or '-prerelease' suffix before comparing.
+// Returns -1 if V1 < V2, 0 if equal, 1 if V1 > V2.
+function CompareDotVersions(V1, V2: String): Integer;
+var
+  P1, P2, Num1, Num2, DotPos: Integer;
+  S1, S2, Part1, Part2: String;
+begin
+  S1 := Trim(V1);
+  S2 := Trim(V2);
+
+  P1 := Pos('+', S1);
+  if P1 > 0 then S1 := Copy(S1, 1, P1 - 1);
+  P1 := Pos('-', S1);
+  if P1 > 0 then S1 := Copy(S1, 1, P1 - 1);
+
+  P2 := Pos('+', S2);
+  if P2 > 0 then S2 := Copy(S2, 1, P2 - 1);
+  P2 := Pos('-', S2);
+  if P2 > 0 then S2 := Copy(S2, 1, P2 - 1);
+
+  Result := 0;
+  while (S1 <> '') or (S2 <> '') do
+  begin
+    DotPos := Pos('.', S1);
+    if DotPos > 0 then
+    begin
+      Part1 := Copy(S1, 1, DotPos - 1);
+      Delete(S1, 1, DotPos);
+    end
+    else
+    begin
+      Part1 := S1;
+      S1 := '';
+    end;
+
+    DotPos := Pos('.', S2);
+    if DotPos > 0 then
+    begin
+      Part2 := Copy(S2, 1, DotPos - 1);
+      Delete(S2, 1, DotPos);
+    end
+    else
+    begin
+      Part2 := S2;
+      S2 := '';
+    end;
+
+    Num1 := StrToIntDef(Trim(Part1), 0);
+    Num2 := StrToIntDef(Trim(Part2), 0);
+
+    if Num1 < Num2 then
+    begin
+      Result := -1;
+      Exit;
+    end
+    else if Num1 > Num2 then
+    begin
+      Result := 1;
+      Exit;
+    end;
+  end;
+end;
+
 function InitializeSetup(): Boolean;
 var
   PrevVersion: String;
@@ -493,6 +583,17 @@ begin
   if RegQueryStringValue(HKEY_LOCAL_MACHINE, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{C107E47D-CB05-47F1-9BD7-A107CB052026}}_is1', 'DisplayVersion', PrevVersion) or
      RegQueryStringValue(HKEY_LOCAL_MACHINE, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{C107E47D-CB05-47F1-9BD7-A107CB052026}_is1', 'DisplayVersion', PrevVersion) then
   begin
+    if (Trim(PrevVersion) <> '') and (CompareDotVersions(PrevVersion, '{#MyAppVersion}') > 0) then
+    begin
+      LogInstallerMessage('ERROR: Downgrade blocked. Installed version ' + PrevVersion + ' is newer than setup version {#MyAppVersion}.');
+      MsgBox('A newer version of Clovent Business Operating System (' + PrevVersion + ') is already installed.' + #13#10 +
+             'This installer ({#MyAppVersion}) cannot downgrade an existing installation.' + #13#10 +
+             'Setup will now exit.',
+             mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+
     IsUpgradeMode := True;
     LogInstallerMessage('Detected existing CBOS installation (Version: ' + PrevVersion + '). Running in UPGRADE/REINSTALL mode.');
   end

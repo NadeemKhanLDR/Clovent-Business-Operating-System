@@ -5,6 +5,7 @@ using Clovent.Restaurant.Discounts;
 using Clovent.Restaurant.DomainServices;
 using Clovent.Restaurant.OrderLines;
 using Clovent.Restaurant.Orders;
+using Clovent.Restaurant.Payments;
 using MediatR;
 
 namespace Clovent.Restaurant.Application.Discounts.Commands;
@@ -16,7 +17,8 @@ public sealed record ApplyDiscountToOrderCommand(Guid OrderId, DiscountType Disc
 public sealed class ApplyDiscountToOrderCommandHandler(
     IOrderRepository orderRepository,
     IDiscountRepository discountRepository,
-    IOrderLineRepository orderLineRepository)
+    IOrderLineRepository orderLineRepository,
+    IPaymentRepository? paymentRepository = null)
     : IRequestHandler<ApplyDiscountToOrderCommand, DiscountDto>
 {
     /// <summary>Half-cent tolerance, matching the slack every other money comparison in this module applies.</summary>
@@ -28,6 +30,12 @@ public sealed class ApplyDiscountToOrderCommandHandler(
         var orderId = new OrderId(request.OrderId);
         var order = await orderRepository.GetByIdAsync(orderId, cancellationToken)
             ?? throw new NotFoundException(nameof(Order), request.OrderId);
+
+        if (paymentRepository is not null &&
+            (await paymentRepository.GetByOrderIdAsync(orderId, cancellationToken)).Any(p => !p.IsVoided))
+        {
+            throw new InvalidOperationException("This order has a payment. Use the payment correction workflow.");
+        }
 
         // Intrinsic validity first (non-negative, percentage <= 100) - that is
         // all Discount.Create can judge on its own. Nothing is persisted until

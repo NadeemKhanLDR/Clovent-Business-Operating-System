@@ -91,6 +91,7 @@ public sealed class PrinterHardwareHealthControl : XtraUserControl
     private readonly IPrintJobQuarantineStore? _quarantineStore;
     private readonly ICircuitBreakerRegistry? _circuitBreakerRegistry;
     private readonly ILogger<PrinterHardwareHealthControl>? _logger;
+    private readonly FailedReceiptRecoveryService? _recoveryService;
 
     // Header Summary Cards
     private readonly PanelControl _pnlSummary = new();
@@ -114,6 +115,7 @@ public sealed class PrinterHardwareHealthControl : XtraUserControl
     private readonly XtraTabControl _tabControl = new();
     private readonly XtraTabPage _tabPrinters = new();
     private readonly XtraTabPage _tabQuarantine = new();
+    private readonly XtraTabPage _tabRecovery = new();
 
     private readonly GridControl _gridPrinters = new();
     private readonly GridView _viewPrinters = new();
@@ -123,9 +125,23 @@ public sealed class PrinterHardwareHealthControl : XtraUserControl
     private readonly GridView _viewQuarantine = new();
     private readonly List<QuarantinedJobDisplayItem> _quarantineData = new();
 
+    // Failed Receipt Recovery (explicit, authorized reprint of failed/dead-letter receipt jobs)
+    private readonly GridControl _gridFailedReceipts = new();
+    private readonly GridView _viewFailedReceipts = new();
+    private readonly List<FailedReceiptJobRecord> _failedReceiptData = new();
+    private readonly MemoEdit _txtReceiptPreview = new();
+    private readonly ComboBoxEdit _cmbRecoveryPrinter = new();
+    private readonly TextEdit _txtRecoveryReason = new();
+    private readonly SimpleButton _btnRecoverReceipt = new();
+    private readonly LabelControl _lblRecoveryStatus = new();
+    private readonly GridControl _gridRecoveryAudit = new();
+    private readonly GridView _viewRecoveryAudit = new();
+    private readonly List<ReceiptRecoveryAuditEntry> _recoveryAuditData = new();
+    private readonly List<ReceiptRecoveryTarget> _recoveryTargets = new();
+
     /// <summary>Designer parameterless constructor.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public PrinterHardwareHealthControl() : this(null, null, null, null)
+    public PrinterHardwareHealthControl() : this(null, null, null, null, null)
     {
     }
 
@@ -134,12 +150,14 @@ public sealed class PrinterHardwareHealthControl : XtraUserControl
         PrinterManagementService? printerService,
         IPrintJobQuarantineStore? quarantineStore = null,
         ICircuitBreakerRegistry? circuitBreakerRegistry = null,
-        ILogger<PrinterHardwareHealthControl>? logger = null)
+        ILogger<PrinterHardwareHealthControl>? logger = null,
+        FailedReceiptRecoveryService? recoveryService = null)
     {
         _printerService = printerService;
         _quarantineStore = quarantineStore;
         _circuitBreakerRegistry = circuitBreakerRegistry;
         _logger = logger;
+        _recoveryService = recoveryService;
 
         InitializeLayout();
 
@@ -249,14 +267,19 @@ public sealed class PrinterHardwareHealthControl : XtraUserControl
         _tabControl.Dock = DockStyle.Fill;
         _tabPrinters.Text = "Hardware & Windows Spoolers";
         _tabQuarantine.Text = "Quarantined Print Jobs Buffer";
+        _tabRecovery.Text = "Failed Receipt Recovery";
 
         ConfigurePrintersGrid();
         ConfigureQuarantineGrid();
+        ConfigureFailedReceiptsGrid();
+        ConfigureRecoveryAuditGrid();
+        ConfigureRecoveryLayout();
 
         _tabPrinters.Controls.Add(_gridPrinters);
         _tabQuarantine.Controls.Add(_gridQuarantine);
         _tabControl.TabPages.Add(_tabPrinters);
         _tabControl.TabPages.Add(_tabQuarantine);
+        _tabControl.TabPages.Add(_tabRecovery);
 
         Controls.Add(_tabControl);
         Controls.Add(_pnlToolbar);
@@ -345,6 +368,158 @@ public sealed class PrinterHardwareHealthControl : XtraUserControl
         AddColumn(_viewQuarantine, nameof(QuarantinedJobDisplayItem.LastRetryError), "Last Retry Error", 180);
     }
 
+    private void ConfigureFailedReceiptsGrid()
+    {
+        _gridFailedReceipts.Dock = DockStyle.Fill;
+        _gridFailedReceipts.MainView = _viewFailedReceipts;
+        _gridFailedReceipts.ViewCollection.Add(_viewFailedReceipts);
+        _gridFailedReceipts.DataSource = _failedReceiptData;
+
+        _viewFailedReceipts.OptionsBehavior.Editable = false;
+        _viewFailedReceipts.OptionsBehavior.ReadOnly = true;
+        _viewFailedReceipts.OptionsSelection.EnableAppearanceFocusedCell = false;
+        _viewFailedReceipts.OptionsView.ShowGroupPanel = false;
+        _viewFailedReceipts.OptionsView.ColumnAutoWidth = true;
+        _viewFailedReceipts.RowHeight = DesktopDpi.Scale(28, this);
+        _viewFailedReceipts.ColumnPanelRowHeight = DesktopDpi.Scale(32, this);
+
+        AddColumn(_viewFailedReceipts, nameof(FailedReceiptJobRecord.OrderNumber), "Order", 85);
+        AddColumn(_viewFailedReceipts, nameof(FailedReceiptJobRecord.OutboxStatus), "Outbox Status", 90);
+        AddColumn(_viewFailedReceipts, nameof(FailedReceiptJobRecord.AttemptCount), "Attempts", 65);
+        AddColumn(_viewFailedReceipts, nameof(FailedReceiptJobRecord.QuarantineRetryCount), "Quarantine Retries", 85);
+        AddColumn(_viewFailedReceipts, nameof(FailedReceiptJobRecord.LastError), "Last Error", 260);
+        AddColumn(_viewFailedReceipts, nameof(FailedReceiptJobRecord.SnapshotTerminalId), "Snapshot Terminal", 110);
+        AddColumn(_viewFailedReceipts, nameof(FailedReceiptJobRecord.PayloadTerminalId), "Payload Terminal", 110);
+        AddColumn(_viewFailedReceipts, nameof(FailedReceiptJobRecord.PreviewAvailable), "Preview OK", 70);
+        AddColumn(_viewFailedReceipts, nameof(FailedReceiptJobRecord.RecoveryAttemptCount), "Recovery Attempts", 85);
+        AddColumn(_viewFailedReceipts, nameof(FailedReceiptJobRecord.AlreadyRecovered), "Already Recovered", 90);
+        AddColumn(_viewFailedReceipts, nameof(FailedReceiptJobRecord.MessageId), "Outbox Job ID", 210);
+
+        _viewFailedReceipts.RowStyle += (s, e) =>
+        {
+            if (e.RowHandle >= 0 && _viewFailedReceipts.GetRow(e.RowHandle) is FailedReceiptJobRecord item)
+            {
+                if (item.AlreadyRecovered)
+                {
+                    e.Appearance.BackColor = Color.FromArgb(235, 245, 235);
+                    e.Appearance.ForeColor = Color.DarkGreen;
+                }
+                else if (!item.PreviewAvailable)
+                {
+                    e.Appearance.BackColor = Color.FromArgb(255, 235, 235);
+                    e.Appearance.ForeColor = Color.DarkRed;
+                }
+            }
+        };
+    }
+
+    private void ConfigureRecoveryAuditGrid()
+    {
+        _gridRecoveryAudit.Dock = DockStyle.Fill;
+        _gridRecoveryAudit.MainView = _viewRecoveryAudit;
+        _gridRecoveryAudit.ViewCollection.Add(_viewRecoveryAudit);
+        _gridRecoveryAudit.DataSource = _recoveryAuditData;
+
+        _viewRecoveryAudit.OptionsBehavior.Editable = false;
+        _viewRecoveryAudit.OptionsBehavior.ReadOnly = true;
+        _viewRecoveryAudit.OptionsSelection.EnableAppearanceFocusedCell = false;
+        _viewRecoveryAudit.OptionsView.ShowGroupPanel = false;
+        _viewRecoveryAudit.OptionsView.ColumnAutoWidth = true;
+        _viewRecoveryAudit.RowHeight = DesktopDpi.Scale(24, this);
+        _viewRecoveryAudit.ColumnPanelRowHeight = DesktopDpi.Scale(28, this);
+
+        AddColumn(_viewRecoveryAudit, nameof(ReceiptRecoveryAuditEntry.AttemptedAtUtc), "Attempted At (UTC)", 150);
+        AddColumn(_viewRecoveryAudit, nameof(ReceiptRecoveryAuditEntry.OrderNumber), "Order", 80);
+        AddColumn(_viewRecoveryAudit, nameof(ReceiptRecoveryAuditEntry.Succeeded), "Succeeded", 70);
+        AddColumn(_viewRecoveryAudit, nameof(ReceiptRecoveryAuditEntry.IsDuplicate), "Duplicate", 70);
+        AddColumn(_viewRecoveryAudit, nameof(ReceiptRecoveryAuditEntry.TargetPrinterName), "Printer Target", 180);
+        AddColumn(_viewRecoveryAudit, nameof(ReceiptRecoveryAuditEntry.Reason), "Reason", 180);
+        AddColumn(_viewRecoveryAudit, nameof(ReceiptRecoveryAuditEntry.OutputProduced), "Output Produced", 90);
+        AddColumn(_viewRecoveryAudit, nameof(ReceiptRecoveryAuditEntry.OutputPath), "Output Path", 220);
+        AddColumn(_viewRecoveryAudit, nameof(ReceiptRecoveryAuditEntry.OutboxStatusBefore), "Status Before", 90);
+        AddColumn(_viewRecoveryAudit, nameof(ReceiptRecoveryAuditEntry.OutboxStatusAfter), "Status After", 90);
+        AddColumn(_viewRecoveryAudit, nameof(ReceiptRecoveryAuditEntry.OperatorDisplayName), "Operator", 110);
+        AddColumn(_viewRecoveryAudit, nameof(ReceiptRecoveryAuditEntry.ErrorMessage), "Error", 240);
+    }
+
+    private void ConfigureRecoveryLayout()
+    {
+        var pad = DesktopDpi.Scale(6, this);
+        _tabRecovery.Padding = new Padding(DesktopDpi.Scale(4, this));
+
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 4
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 42F));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(96, this)));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 32F));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(130, this)));
+
+        var controls = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 4,
+            RowCount = 2,
+            Padding = new Padding(pad)
+        };
+        controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopDpi.Scale(100, this)));
+        controls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45F));
+        controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopDpi.Scale(70, this)));
+        controls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55F));
+        controls.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+        controls.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+
+        var lblTarget = new LabelControl { Text = "Printer Target:", Dock = DockStyle.Fill };
+        lblTarget.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+
+        _cmbRecoveryPrinter.Dock = DockStyle.Fill;
+        _cmbRecoveryPrinter.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
+        _cmbRecoveryPrinter.Margin = new Padding(4, 4, 8, 4);
+        _cmbRecoveryPrinter.ToolTip = "Explicit printer selection. QA simulated file printer is non-interactive (no Save As dialog).";
+
+        var lblReason = new LabelControl { Text = "Reason:", Dock = DockStyle.Fill };
+        lblReason.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+
+        _txtRecoveryReason.Dock = DockStyle.Fill;
+        _txtRecoveryReason.Margin = new Padding(4, 4, 8, 4);
+        _txtRecoveryReason.ToolTip = "Required recovery justification recorded in the durable audit trail.";
+
+        _btnRecoverReceipt.Text = "Recover Failed Receipt (Reprint)";
+        _btnRecoverReceipt.Dock = DockStyle.Fill;
+        _btnRecoverReceipt.Margin = new Padding(4);
+        _btnRecoverReceipt.ToolTip = "Prints a distinct RECOVERED REPRINT to the explicitly selected printer after confirmation.";
+
+        _lblRecoveryStatus.Text = "Receipt recovery not loaded.";
+        _lblRecoveryStatus.Dock = DockStyle.Fill;
+        _lblRecoveryStatus.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        _lblRecoveryStatus.Appearance.TextOptions.HAlignment = HorzAlignment.Near;
+        _lblRecoveryStatus.AutoSizeMode = LabelAutoSizeMode.None;
+
+        controls.Controls.Add(lblTarget, 0, 0);
+        controls.Controls.Add(_cmbRecoveryPrinter, 1, 0);
+        controls.Controls.Add(lblReason, 2, 0);
+        controls.Controls.Add(_txtRecoveryReason, 3, 0);
+        controls.Controls.Add(_btnRecoverReceipt, 0, 1);
+        controls.SetColumnSpan(_btnRecoverReceipt, 2);
+        controls.Controls.Add(_lblRecoveryStatus, 2, 1);
+        controls.SetColumnSpan(_lblRecoveryStatus, 2);
+
+        _txtReceiptPreview.Dock = DockStyle.Fill;
+        _txtReceiptPreview.Properties.ReadOnly = true;
+        _txtReceiptPreview.Font = new Font("Consolas", 9F);
+        _txtReceiptPreview.Text = "Select a failed receipt job to preview the immutable receipt snapshot (never rewritten).";
+
+        layout.Controls.Add(_gridFailedReceipts, 0, 0);
+        layout.Controls.Add(controls, 0, 1);
+        layout.Controls.Add(_txtReceiptPreview, 0, 2);
+        layout.Controls.Add(_gridRecoveryAudit, 0, 3);
+        _tabRecovery.Controls.Add(layout);
+    }
+
     private static void AddColumn(GridView view, string fieldName, string caption, int width)
     {
         var col = new GridColumn
@@ -366,6 +541,8 @@ public sealed class PrinterHardwareHealthControl : XtraUserControl
         _btnRetrySelectedJob.Click += async (s, e) => await ReplaySelectedQuarantinedAsync();
         _btnDeleteQuarantinedJob.Click += async (s, e) => await DeleteSelectedQuarantinedAsync();
         _btnResetBreakers.Click += async (s, e) => await ResetSelectedCircuitBreakerAsync();
+        _btnRecoverReceipt.Click += async (s, e) => await RecoverSelectedFailedReceiptAsync();
+        _viewFailedReceipts.FocusedRowChanged += (s, e) => UpdateReceiptPreview();
     }
 
     /// <summary>Refreshes live hardware health, spooler queue depths, and quarantined jobs.</summary>
@@ -374,6 +551,7 @@ public sealed class PrinterHardwareHealthControl : XtraUserControl
         if (_printerService == null)
         {
             _lblStatusMessage.Text = "Printer service not configured.";
+            await RefreshRecoveryDataAsync();
             return;
         }
 
@@ -467,6 +645,8 @@ public sealed class PrinterHardwareHealthControl : XtraUserControl
             _logger?.LogError(ex, "Failed refreshing printer health monitor data");
             _lblStatusMessage.Text = $"Error: {ex.Message}";
         }
+
+        await RefreshRecoveryDataAsync();
     }
 
     private async Task ExecuteSelectedTestPrintAsync()
@@ -632,5 +812,193 @@ public sealed class PrinterHardwareHealthControl : XtraUserControl
         _printerService.ResetCircuitBreaker(focused.SystemPrinterName);
         _lblStatusMessage.Text = $"Reset circuit breaker for {focused.SystemPrinterName}.";
         await RefreshAllDataAsync();
+    }
+
+    private async Task RefreshRecoveryDataAsync()
+    {
+        if (_recoveryService == null)
+        {
+            _tabRecovery.Text = "Failed Receipt Recovery (unavailable)";
+            _lblRecoveryStatus.Text = "Receipt recovery service not configured.";
+            return;
+        }
+
+        try
+        {
+            var previousTargetId = (_cmbRecoveryPrinter.SelectedIndex >= 0 &&
+                                    _cmbRecoveryPrinter.SelectedIndex < _recoveryTargets.Count)
+                ? _recoveryTargets[_cmbRecoveryPrinter.SelectedIndex].TargetId
+                : null;
+
+            var targets = await _recoveryService.GetAvailableTargetsAsync();
+            _recoveryTargets.Clear();
+            _recoveryTargets.AddRange(targets);
+
+            _cmbRecoveryPrinter.Properties.Items.BeginUpdate();
+            try
+            {
+                _cmbRecoveryPrinter.Properties.Items.Clear();
+                foreach (var target in _recoveryTargets)
+                {
+                    _cmbRecoveryPrinter.Properties.Items.Add(target);
+                }
+            }
+            finally
+            {
+                _cmbRecoveryPrinter.Properties.Items.EndUpdate();
+            }
+
+            var restoredIndex = previousTargetId == null
+                ? -1
+                : _recoveryTargets.FindIndex(t => string.Equals(t.TargetId, previousTargetId, StringComparison.OrdinalIgnoreCase));
+            _cmbRecoveryPrinter.SelectedIndex = restoredIndex;
+
+            var jobs = await _recoveryService.GetFailedReceiptJobsAsync();
+            _failedReceiptData.Clear();
+            _failedReceiptData.AddRange(jobs);
+            _viewFailedReceipts.RefreshData();
+            _viewFailedReceipts.FocusedRowHandle = _failedReceiptData.Count > 0 ? 0 : -1;
+
+            var audit = await _recoveryService.GetAuditHistoryAsync();
+            _recoveryAuditData.Clear();
+            _recoveryAuditData.AddRange(audit.Take(200));
+            _viewRecoveryAudit.RefreshData();
+
+            _tabRecovery.Text = $"Failed Receipt Recovery ({_failedReceiptData.Count})";
+            UpdateReceiptPreview();
+            _lblRecoveryStatus.Text = $"{_failedReceiptData.Count} failed receipt job(s), {_recoveryTargets.Count} recovery target(s). Select a job and printer explicitly.";
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            _failedReceiptData.Clear();
+            _viewFailedReceipts.RefreshData();
+            _recoveryAuditData.Clear();
+            _viewRecoveryAudit.RefreshData();
+            _recoveryTargets.Clear();
+            _cmbRecoveryPrinter.Properties.Items.Clear();
+            _cmbRecoveryPrinter.SelectedIndex = -1;
+            _txtReceiptPreview.Text = "Access Denied: receipt recovery requires authorization.";
+            _lblRecoveryStatus.Text = "Access Denied.";
+            _tabRecovery.Text = "Failed Receipt Recovery";
+            _logger?.LogWarning(ex, "Receipt recovery access denied");
+        }
+        catch (Exception ex)
+        {
+            _lblRecoveryStatus.Text = $"Recovery refresh error: {ex.Message}";
+            _logger?.LogError(ex, "Failed refreshing failed receipt recovery data");
+        }
+    }
+
+    private void UpdateReceiptPreview()
+    {
+        if (_viewFailedReceipts.GetFocusedRow() is not FailedReceiptJobRecord record)
+        {
+            _txtReceiptPreview.Text = "Select a failed receipt job to preview the immutable receipt snapshot (never rewritten).";
+            return;
+        }
+
+        _txtReceiptPreview.Text = record.PreviewAvailable
+            ? record.OriginalReceiptPreview
+            : $"ORIGINAL RECEIPT PREVIEW UNAVAILABLE\r\n\r\n{record.PreviewError}";
+    }
+
+    private async Task RecoverSelectedFailedReceiptAsync()
+    {
+        if (_recoveryService == null)
+        {
+            XtraMessageBox.Show("Receipt recovery service is not configured.", "Recovery Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        if (_viewFailedReceipts.GetFocusedRow() is not FailedReceiptJobRecord selected)
+        {
+            XtraMessageBox.Show("Please select a failed receipt print job first.", "Selection Required", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        if (_cmbRecoveryPrinter.SelectedIndex < 0 || _cmbRecoveryPrinter.SelectedIndex >= _recoveryTargets.Count)
+        {
+            XtraMessageBox.Show("Please explicitly select a recovery printer target.", "Printer Selection Required", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        var target = _recoveryTargets[_cmbRecoveryPrinter.SelectedIndex];
+        var reason = _txtRecoveryReason.Text?.Trim() ?? string.Empty;
+        if (reason.Length == 0)
+        {
+            XtraMessageBox.Show("A recovery reason is required before reprinting a failed receipt.", "Reason Required", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            _txtRecoveryReason.Focus();
+            return;
+        }
+
+        if (selected.AlreadyRecovered)
+        {
+            XtraMessageBox.Show(
+                $"Job {selected.MessageId} for order {selected.OrderNumber} already produced recovery output. Duplicate reprints are blocked.",
+                "Already Recovered",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return;
+        }
+
+        var confirm = XtraMessageBox.Show(
+            $"Authorize explicit RECOVERED REPRINT of receipt for order '{selected.OrderNumber}' (job {selected.MessageId})?\n\n" +
+            $"Printer target: {target.DisplayName}\n" +
+            $"Recovery reason: {reason}\n\n" +
+            $"Output will be marked '{FailedReceiptRecoveryService.ReprintMarker}'. The original immutable SnapshotJson is never modified. " +
+            "The outbox job will only be marked Completed after verified output.",
+            "Authorize Failed Receipt Recovery",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning);
+
+        if (confirm != DialogResult.Yes)
+        {
+            _lblRecoveryStatus.Text = "Recovery cancelled.";
+            return;
+        }
+
+        _btnRecoverReceipt.Enabled = false;
+        _lblRecoveryStatus.Text = "Recovering failed receipt...";
+        try
+        {
+            var result = await _recoveryService.RecoverAsync(
+                new ReceiptRecoveryRequest(selected.MessageId, target.TargetId, reason, Confirmed: true));
+
+            var title = result.Succeeded
+                ? "Receipt Recovery Complete"
+                : result.IsDuplicate ? "Duplicate Recovery Suppressed" : "Receipt Recovery Failed";
+            XtraMessageBox.Show(
+                result.Message,
+                title,
+                MessageBoxButtons.OK,
+                result.Succeeded ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+
+            _lblRecoveryStatus.Text = result.Succeeded
+                ? $"Recovered receipt for {selected.OrderNumber}."
+                : result.IsDuplicate ? "Duplicate recovery suppressed." : "Receipt recovery failed.";
+
+            if (result.Succeeded)
+            {
+                _txtRecoveryReason.Text = string.Empty;
+            }
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            _lblRecoveryStatus.Text = "Access denied.";
+            XtraMessageBox.Show(ex.Message, "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Failed recovering receipt job {JobId}", selected.MessageId);
+            _lblRecoveryStatus.Text = $"Recovery error: {ex.Message}";
+            XtraMessageBox.Show($"Receipt recovery failed:\n\n{ex.Message}", "Receipt Recovery Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            _btnRecoverReceipt.Enabled = true;
+        }
+
+        await RefreshRecoveryDataAsync();
     }
 }

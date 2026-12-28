@@ -76,6 +76,9 @@ public sealed class RecordPaymentCommandHandler(
         var order = await orderRepository.GetByIdAsync(orderId, cancellationToken)
             ?? throw new NotFoundException(nameof(Order), request.OrderId);
 
+        if (order.Status != OrderStatus.Open)
+            throw RestaurantDomainException.OrderNotOpen(order.Id, order.Status);
+
         if (companyScope is not null)
             await companyScope.RequireOpenDrawerAsync(drawer, order.WarehouseId.Value, cancellationToken);
 

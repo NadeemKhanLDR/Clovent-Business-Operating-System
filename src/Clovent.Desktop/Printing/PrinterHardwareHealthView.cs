@@ -1,8 +1,10 @@
 using System.ComponentModel;
 using System.Windows.Forms;
 using Clovent.Desktop.Forms.Base;
+using Clovent.Desktop.Sessions;
 using Clovent.Platform.CircuitBreakers;
 using Clovent.Platform.Printing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Clovent.Desktop.Printing;
@@ -30,15 +32,31 @@ public sealed class PrinterHardwareHealthView : BaseForm
         PrinterManagementService? printerService,
         IPrintJobQuarantineStore? quarantineStore = null,
         ICircuitBreakerRegistry? circuitBreakerRegistry = null,
-        ILogger<PrinterHardwareHealthControl>? logger = null)
+        ILogger<PrinterHardwareHealthControl>? logger = null,
+        IServiceScopeFactory? scopeFactory = null,
+        ICurrentSession? currentSession = null,
+        IPrinterConfigurationStore? configStore = null,
+        IPrinterAdapter? printerAdapter = null,
+        IPrinterJobTracker? jobTracker = null,
+        IWindowsPrinterQueueProvider? queueProvider = null)
     {
         Text = "Peripheral Health & Spooler Monitor";
+
+        var recoveryService = FailedReceiptRecoveryService.TryCreate(
+            scopeFactory,
+            currentSession,
+            configStore,
+            printerAdapter,
+            jobTracker,
+            queueProvider,
+            quarantineStore);
 
         _control = new PrinterHardwareHealthControl(
             printerService,
             quarantineStore,
             circuitBreakerRegistry,
-            logger)
+            logger,
+            recoveryService)
         {
             Dock = DockStyle.Fill
         };
