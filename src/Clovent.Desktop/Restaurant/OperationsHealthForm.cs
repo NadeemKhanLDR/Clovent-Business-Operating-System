@@ -110,7 +110,7 @@ public sealed class OperationsHealthForm : XtraForm
         Font = new Font("Segoe UI", 9.5F);
         StartPosition = FormStartPosition.CenterParent;
 
-        DesktopDialogSizing.Apply(this, 1040, 720, 880, 600, null, true);
+        DesktopDialogSizing.Apply(this, 1160, 760, 920, 640, null, true);
         BuildLayout();
         LoadHealthMetrics();
     }
@@ -127,7 +127,7 @@ public sealed class OperationsHealthForm : XtraForm
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));             // 0: Header
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopDpi.Scale(175, this))); // 1: Cards Panel
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));             // 1: Cards Panel (auto-fit wrapped KPI text)
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));        // 2: Outbox Grid
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));             // 3: Telemetry Bar
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));             // 4: Action Buttons
@@ -147,6 +147,8 @@ public sealed class OperationsHealthForm : XtraForm
             Font = new Font("Segoe UI", 13.5F, FontStyle.Bold),
             ForeColor = Color.FromArgb(15, 23, 42)
         };
+        title.Appearance.TextOptions.HotkeyPrefix = DevExpress.Utils.HKeyPrefix.None;
+        title.Appearance.Options.UseTextOptions = true;
         var sub = new LabelControl
         {
             Text = "Real-time fault isolation, emergency journal synchronization, and background transactional outbox queues.",
@@ -160,6 +162,8 @@ public sealed class OperationsHealthForm : XtraForm
         var cardsPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 3,
             RowCount = 2,
             Margin = new Padding(0)
@@ -167,8 +171,8 @@ public sealed class OperationsHealthForm : XtraForm
         cardsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
         cardsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
         cardsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34F));
-        cardsPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
-        cardsPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+        cardsPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        cardsPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         cardsPanel.Controls.Add(CreateCard("Database & Continuity Mode", _dbStatusLabel, _modeStatusLabel), 0, 0);
         cardsPanel.Controls.Add(CreateCard("Emergency Offline Journal", _journalStatusLabel), 1, 0);
@@ -270,33 +274,52 @@ public sealed class OperationsHealthForm : XtraForm
         var panel = new PanelControl
         {
             Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Padding = new Padding(DesktopDpi.Scale(10, this)),
             Margin = new Padding(DesktopDpi.Scale(3, this))
         };
 
-        var layout = new FlowLayoutPanel
+        var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            AutoSize = true
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            RowCount = labels.Length + 1,
+            Margin = new Padding(0),
+            Padding = new Padding(0)
         };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
         var titleLabel = new LabelControl
         {
             Text = title.ToUpperInvariant(),
-            Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
             ForeColor = Color.FromArgb(71, 85, 105),
+            AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Dock = DockStyle.Top,
             Margin = new Padding(0, 0, 0, DesktopDpi.Scale(4, this))
         };
-        layout.Controls.Add(titleLabel);
+        titleLabel.Appearance.TextOptions.HotkeyPrefix = DevExpress.Utils.HKeyPrefix.None;
+        titleLabel.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
+        titleLabel.Appearance.Options.UseTextOptions = true;
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.Controls.Add(titleLabel, 0, 0);
 
-        foreach (var lbl in labels)
+        for (var i = 0; i < labels.Length; i++)
         {
-            lbl.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
+            var lbl = labels[i];
+            lbl.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
             lbl.ForeColor = Color.FromArgb(15, 23, 42);
+            lbl.AutoSizeMode = LabelAutoSizeMode.Vertical;
+            lbl.Dock = DockStyle.Top;
             lbl.Margin = new Padding(0, 0, 0, DesktopDpi.Scale(2, this));
-            layout.Controls.Add(lbl);
+            lbl.Appearance.TextOptions.HotkeyPrefix = DevExpress.Utils.HKeyPrefix.None;
+            lbl.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
+            lbl.Appearance.Options.UseTextOptions = true;
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.Controls.Add(lbl, 0, i + 1);
         }
 
         panel.Controls.Add(layout);

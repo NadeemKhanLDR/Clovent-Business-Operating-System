@@ -9,17 +9,46 @@ public sealed partial class ReceiptPreviewForm : DevExpress.XtraEditors.XtraForm
     private const string PlacementKey = nameof(ReceiptPreviewForm);
 
     private readonly string _receiptText;
-    private Func<CancellationToken, Task<bool>>? _simulatedPrintHandler;
+    private Func<int, CancellationToken, Task<bool>>? _simulatedPrintHandler;
+    private bool _usesCopyAwareHandler;
+    private Func<int, string, string?, Task>? _printAttemptCompletedHandler;
     private CancellationTokenSource? _printCts;
     private bool _isPrinting;
+    private int _nextCopyNumber = 1;
+    private long _lastClickCompletedTick;
+    private const long RapidDoubleClickCooldownMs = 350;
 
     internal bool DidPrintSucceed { get; private set; }
     internal string AuditAction { get; private set; } = "Receipt Preview";
     internal string? LastPrintError { get; private set; }
+    internal int SuccessfulPrintCount { get; private set; }
+    internal int LastCopyNumber { get; private set; }
+    internal int NextCopyNumber => _nextCopyNumber;
+
+    internal void SetStartingCopyNumber(int startingCopyNumber)
+    {
+        if (startingCopyNumber < 1)
+            throw new ArgumentOutOfRangeException(nameof(startingCopyNumber), "Starting copy number must be at least 1.");
+        _nextCopyNumber = startingCopyNumber;
+    }
 
     internal void SetSimulatedPrintHandler(Func<CancellationToken, Task<bool>>? simulatedPrintHandler)
     {
+        _usesCopyAwareHandler = false;
+        _simulatedPrintHandler = simulatedPrintHandler is null
+            ? null
+            : (_, ct) => simulatedPrintHandler(ct);
+    }
+
+    internal void SetSimulatedPrintHandler(Func<int, CancellationToken, Task<bool>>? simulatedPrintHandler)
+    {
+        _usesCopyAwareHandler = simulatedPrintHandler is not null;
         _simulatedPrintHandler = simulatedPrintHandler;
+    }
+
+    internal void SetPrintAttemptCompletedHandler(Func<int, string, string?, Task>? handler)
+    {
+        _printAttemptCompletedHandler = handler;
     }
 
     internal static ReceiptPreviewForm ForInvoice(string number, string text)
@@ -95,7 +124,17 @@ public sealed partial class ReceiptPreviewForm : DevExpress.XtraEditors.XtraForm
         WindowPlacementStore.Save(this, PlacementKey);
     }
 
-    private async void PrintButton_Click(object? sender, EventArgs e) => await PrintAsync();
+    private async void PrintButton_Click(object? sender, EventArgs e)
+    {
+        if (_isPrinting)
+            return;
+
+        if (_lastClickCompletedTick != 0 &&
+            Environment.TickCount64 - _lastClickCompletedTick < RapidDoubleClickCooldownMs)
+            return;
+
+        await PrintAsync();
+    }
 
     internal async Task PrintAsync(CancellationToken cancellationToken = default)
     {
@@ -107,23 +146,38 @@ public sealed partial class ReceiptPreviewForm : DevExpress.XtraEditors.XtraForm
         using var printCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _printCts = printCts;
 
+        var attemptCopyNumber = _nextCopyNumber;
+        var completedAction = "Print Cancelled";
+        string? completedError = null;
+        var reportedCopyNumber = 0;
+
         try
         {
             var simulatedHandler = _simulatedPrintHandler;
             if (simulatedHandler is not null)
             {
-                var succeeded = await simulatedHandler(printCts.Token);
+                var succeeded = await simulatedHandler(attemptCopyNumber, printCts.Token);
                 if (succeeded)
                 {
+                    _nextCopyNumber = attemptCopyNumber + 1;
+                    SuccessfulPrintCount++;
+                    LastCopyNumber = attemptCopyNumber;
+                    reportedCopyNumber = attemptCopyNumber;
                     DidPrintSucceed = true;
                     AuditAction = "Print Submitted";
+                    completedAction = "Print Submitted";
                     LastPrintError = null;
-                    ShowStatus("Print submitted to simulated printer.", Color.DarkGreen);
+                    ShowStatus(
+                        _usesCopyAwareHandler
+                            ? $"Print submitted to simulated printer (Copy #{attemptCopyNumber})."
+                            : "Print submitted to simulated printer.",
+                        Color.DarkGreen);
                 }
                 else
                 {
                     if (!DidPrintSucceed)
                         AuditAction = "Print Cancelled";
+                    completedAction = "Print Cancelled";
                     LastPrintError = null;
                     ShowStatus("Print cancelled.", SystemColors.GrayText);
                 }
@@ -137,15 +191,25 @@ public sealed partial class ReceiptPreviewForm : DevExpress.XtraEditors.XtraForm
             if (_printDialog.ShowDialog(this) == DialogResult.OK)
             {
                 document.Print();
+                _nextCopyNumber = attemptCopyNumber + 1;
+                SuccessfulPrintCount++;
+                LastCopyNumber = attemptCopyNumber;
+                reportedCopyNumber = attemptCopyNumber;
                 DidPrintSucceed = true;
                 AuditAction = "Print Submitted";
+                completedAction = "Print Submitted";
                 LastPrintError = null;
-                ShowStatus("Print submitted.", Color.DarkGreen);
+                ShowStatus(
+                    SuccessfulPrintCount > 1
+                        ? $"Print submitted (Copy #{attemptCopyNumber})."
+                        : "Print submitted.",
+                    Color.DarkGreen);
             }
             else
             {
                 if (!DidPrintSucceed)
                     AuditAction = "Print Cancelled";
+                completedAction = "Print Cancelled";
                 LastPrintError = null;
                 ShowStatus("Print cancelled.", SystemColors.GrayText);
             }
@@ -154,6 +218,7 @@ public sealed partial class ReceiptPreviewForm : DevExpress.XtraEditors.XtraForm
         {
             if (!DidPrintSucceed)
                 AuditAction = "Print Cancelled";
+            completedAction = "Print Cancelled";
             LastPrintError = null;
             ShowStatus("Print cancelled.", SystemColors.GrayText);
         }
@@ -161,14 +226,30 @@ public sealed partial class ReceiptPreviewForm : DevExpress.XtraEditors.XtraForm
         {
             if (!DidPrintSucceed)
                 AuditAction = "Print Failed";
+            completedAction = "Print Failed";
+            completedError = ex.Message;
             LastPrintError = ex.Message;
             ShowStatus($"Print failed: {ex.Message}", Color.Firebrick);
         }
         finally
         {
+            var attemptHandler = _printAttemptCompletedHandler;
+            if (attemptHandler is not null)
+            {
+                try
+                {
+                    await attemptHandler(reportedCopyNumber, completedAction, completedError);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    System.Diagnostics.Trace.TraceWarning("Print attempt audit handler failed: {0}", ex.Message);
+                }
+            }
+
             if (ReferenceEquals(_printCts, printCts))
                 _printCts = null;
 
+            _lastClickCompletedTick = Environment.TickCount64;
             _isPrinting = false;
             SetPrintButtonEnabled(true);
         }

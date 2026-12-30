@@ -5219,7 +5219,7 @@ public sealed partial class RestaurantPosForm : XtraForm
         _operationsMenu.Items.Add(rushModeItem);
 
         // 7. Operations Health & Continuity Center
-        var healthItem = new ToolStripMenuItem("Operations Health & Continuity...", DesktopIcons.GetMenuImage(DesktopIcons.Operations), (s, e) =>
+        var healthItem = new ToolStripMenuItem("Operations Health && Continuity...", DesktopIcons.GetMenuImage(DesktopIcons.Operations), (s, e) =>
         {
             ShowOperationsHealthCenter();
         });
@@ -5516,9 +5516,10 @@ public sealed partial class RestaurantPosForm : XtraForm
 
             var receiptText = await ReceiptFormatter.FormatAsync(_mediator, lastOrder);
             var jobTracker = _scope.ServiceProvider.GetService<Clovent.Platform.Printing.IPrinterJobTracker>();
-            var reprintCount = (jobTracker?.GetReprintCount(lastOrder.OrderNumber) ?? 0) + 1;
+            var startingCopyNumber = (jobTracker?.GetReprintCount(lastOrder.OrderNumber) ?? 0) + 1;
 
             using var preview = new ReceiptPreviewForm(receiptText);
+            preview.SetStartingCopyNumber(startingCopyNumber);
 #if DEBUG && CBOS_QA_DEBUG
             if (_currentSession is Sessions.CurrentSession { IsQaSession: true } &&
                 Guid.TryParse(Environment.GetEnvironmentVariable("CBOS_QA_FILE_PRINTER_TERMINAL"), out var qaTerminalId) &&
@@ -5527,25 +5528,48 @@ public sealed partial class RestaurantPosForm : XtraForm
                 var qaFolder = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "Clovent", "QA-Receipts", qaTerminalId.ToString("N"));
-                var reprintText =
-                    $"QA SIMULATION - NOT A FISCAL RECEIPT\r\n" +
-                    $"*** REPRINT - COPY #{reprintCount} ***\r\n" +
-                    $"----------------------------------------\r\n" +
-                    receiptText;
-                preview.SetSimulatedPrintHandler(async ct =>
+                preview.SetSimulatedPrintHandler(async (copyNumber, ct) =>
                 {
-                    var fileName = $"reprint-{lastOrder.OrderNumber}-copy-{reprintCount}-{Guid.NewGuid():N}.txt";
+                    var reprintText =
+                        $"QA SIMULATION - NOT A FISCAL RECEIPT\r\n" +
+                        $"*** REPRINT - COPY #{copyNumber} ***\r\n" +
+                        $"----------------------------------------\r\n" +
+                        receiptText;
+                    var fileName = $"reprint-{lastOrder.OrderNumber}-copy-{copyNumber}-{Guid.NewGuid():N}.txt";
                     await Clovent.Desktop.Printing.QaFilePrinter.WriteNewAsync(qaFolder, fileName, reprintText, ct);
                     return true;
                 });
             }
 #endif
-            preview.ShowDialog(this);
-
-            if (preview.DidPrintSucceed)
+            preview.SetPrintAttemptCompletedHandler(async (copyNumber, action, error) =>
             {
-                await LogActivityAsync("Receipt Reprinted", $"Order #{lastOrder.OrderNumber} reprinted (Copy #{reprintCount}) for Shift #{_activeShift.ShiftNumber}");
-            }
+                if (action == "Print Submitted" && copyNumber > 0)
+                {
+                    if (jobTracker != null)
+                    {
+                        var job = Clovent.Platform.Printing.PrinterJob.Create(
+                            documentType: "ReprintReceipt",
+                            profileId: Guid.Empty,
+                            systemPrinterName: "ReceiptPreview",
+                            payloadText: receiptText,
+                            branchId: _activeShift.BranchId,
+                            terminalId: _activeShift.TerminalId,
+                            isReprint: true,
+                            reprintCount: copyNumber,
+                            documentReference: lastOrder.OrderNumber,
+                            documentId: lastOrder.OrderId);
+                        jobTracker.RecordJob(job);
+                        jobTracker.MarkConfirmed(job.JobId);
+                    }
+
+                    await LogActivityAsync("Receipt Reprinted", $"Order #{lastOrder.OrderNumber} reprinted (Copy #{copyNumber}) for Shift #{_activeShift.ShiftNumber}");
+                }
+                else if (action == "Print Failed" && !string.IsNullOrWhiteSpace(error))
+                {
+                    await LogActivityAsync("Print Failed", $"Order #{lastOrder.OrderNumber} reprint failed for Shift #{_activeShift.ShiftNumber}: {error}");
+                }
+            });
+            preview.ShowDialog(this);
         }
         catch (Exception ex)
         {
