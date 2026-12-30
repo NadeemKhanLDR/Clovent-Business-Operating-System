@@ -83,8 +83,6 @@ public sealed class BackgroundJobRow
 public sealed class BackgroundJobsView : XtraUserControl
 {
     private readonly IServiceScopeFactory? _scopeFactory;
-    private readonly ISyncAdministrationService? _syncAdministrationService;
-    private readonly IOutboxRepository? _outboxRepository;
     private readonly ICurrentSession? _currentSession;
     private readonly SyncTransportOptions? _transportOptions;
     private readonly ISyncAdminAuditStore _auditStore;
@@ -128,15 +126,13 @@ public sealed class BackgroundJobsView : XtraUserControl
 
     /// <summary>Designer parameterless constructor.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public BackgroundJobsView() : this(null, null, null, null, null, null, null, null)
+    public BackgroundJobsView() : this(null, null, null, null, null, null)
     {
     }
 
     /// <summary>Runtime DI constructor.</summary>
     public BackgroundJobsView(
         IServiceScopeFactory? scopeFactory = null,
-        ISyncAdministrationService? syncAdministrationService = null,
-        IOutboxRepository? outboxRepository = null,
         ICurrentSession? currentSession = null,
         IOptions<SyncTransportOptions>? transportOptions = null,
         ISyncAdminAuditStore? auditStore = null,
@@ -144,8 +140,6 @@ public sealed class BackgroundJobsView : XtraUserControl
         INetworkConnectivityProbe? connectivityProbe = null)
     {
         _scopeFactory = scopeFactory;
-        _syncAdministrationService = syncAdministrationService;
-        _outboxRepository = outboxRepository;
         _currentSession = currentSession;
         _transportOptions = transportOptions?.Value;
         _auditStore = auditStore ?? new JsonFileSyncAdminAuditStore();
@@ -156,7 +150,11 @@ public sealed class BackgroundJobsView : XtraUserControl
         BuildLayout();
         ApplyActionState();
 
-        Load += async (_, _) => await RefreshAsync();
+        Load += async (_, _) =>
+        {
+            if (!DesignModeHelper.IsInDesignMode)
+                await RefreshAsync();
+        };
     }
 
     private void BuildLayout()
@@ -293,11 +291,14 @@ public sealed class BackgroundJobsView : XtraUserControl
         {
             Dock = DockStyle.Fill,
             Orientation = Orientation.Horizontal,
-            SplitterDistance = DesktopDpi.Scale(320, this),
-            Panel1MinSize = DesktopDpi.Scale(150, this),
-            Panel2MinSize = DesktopDpi.Scale(120, this),
+            // A docking tab can temporarily give this row less space than either pane needs.
+            Panel1MinSize = 0,
+            Panel2MinSize = 0,
             Margin = new Padding(0, 0, 0, DesktopDpi.Scale(6, this))
         };
+
+        // Start with two thirds for the grid, then let WinForms preserve the user's split.
+        split.SplitterDistance = (split.Height - split.SplitterWidth) * 2 / 3;
 
         ConfigureGrid();
         split.Panel1.Controls.Add(_gridControl);
@@ -363,7 +364,16 @@ public sealed class BackgroundJobsView : XtraUserControl
         root.Controls.Add(split, 0, 4);
         root.Controls.Add(actionBar, 0, 5);
 
-        Controls.Add(root);
+        // Restored Back Office windows can be shorter than the ribbon plus the filters.
+        // Scroll the workspace instead of laying the action bar over the job information.
+        var viewport = new Panel
+        {
+            Dock = DockStyle.Fill,
+            AutoScroll = true,
+            AutoScrollMinSize = new Size(DesktopDpi.Scale(1100, this), DesktopDpi.Scale(560, this))
+        };
+        viewport.Controls.Add(root);
+        Controls.Add(viewport);
     }
 
     private Control CreateKpiCard(string caption, LabelControl valueLabel, Color accent)
@@ -718,12 +728,6 @@ public sealed class BackgroundJobsView : XtraUserControl
 
         try
         {
-            if (_outboxRepository != null)
-            {
-                var msg = await _outboxRepository.GetByIdAsync(new OutboxMessageId(jobId));
-                return msg?.Payload;
-            }
-
             if (_scopeFactory != null)
             {
                 using var scope = _scopeFactory.CreateScope();
@@ -906,11 +910,6 @@ public sealed class BackgroundJobsView : XtraUserControl
 
     private async Task<SyncAdministrationSnapshot?> GetSnapshotAsync()
     {
-        if (_syncAdministrationService != null)
-        {
-            return await _syncAdministrationService.GetSnapshotAsync().ConfigureAwait(true);
-        }
-
         if (_scopeFactory == null)
         {
             return null;
@@ -924,11 +923,6 @@ public sealed class BackgroundJobsView : XtraUserControl
     private async Task<SyncAdminOperationResult> ExecuteAdminOperationAsync(
         Func<ISyncAdministrationService, Task<SyncAdminOperationResult>> operation)
     {
-        if (_syncAdministrationService != null)
-        {
-            return await operation(_syncAdministrationService).ConfigureAwait(true);
-        }
-
         if (_scopeFactory == null)
         {
             return new SyncAdminOperationResult(
@@ -943,7 +937,11 @@ public sealed class BackgroundJobsView : XtraUserControl
 
     private ISyncAdministrationService CreateAdministrationService(IServiceScope scope)
     {
-        var outboxRepo = scope.ServiceProvider.GetService<IOutboxRepository>() ?? _outboxRepository;
+        // Navigation creates the view at the root. Each operation owns its repository and policy scope.
+        if (scope.ServiceProvider.GetService<ISyncAdministrationService>() is { } service)
+            return service;
+
+        var outboxRepo = scope.ServiceProvider.GetService<IOutboxRepository>();
         var featurePolicy = scope.ServiceProvider.GetService<IFeatureAuthorizationPolicy>();
         return new SyncAdministrationService(
             outboxRepo,

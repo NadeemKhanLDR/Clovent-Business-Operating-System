@@ -215,7 +215,7 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                 foreach (var lineSnapshot in tx.OrderSnapshot.Lines)
                 {
                     var lineClass = lineSnapshot.TaxRatePercentage > 0m ? "Taxable" : "Exempt";
-                    var lineCode = lineSnapshot.TaxRatePercentage > 0m ? $"PK-TAX-{lineSnapshot.TaxRatePercentage:0.##}" : "PK-EXEMPT";
+                    var lineCode = EmergencyTaxCode.FromRate(lineSnapshot.TaxRatePercentage);
                     var lineTaxableBase = CalculateLineTaxableBase(lineSnapshot);
 
                     var orderLine = OrderLine.FromEmergencySale(order.Id, lineSnapshot, lineClass, "PRA", lineCode);
@@ -314,7 +314,7 @@ public sealed class EmergencyJournalReplayer : IEmergencyJournalReplayer
                         l.LineTotal,
                         l.Notes,
                         l.TaxRatePercentage > 0m ? "Taxable" : "Exempt",
-                        l.TaxRatePercentage > 0m ? $"PK-TAX-{l.TaxRatePercentage:0.##}" : "PK-EXEMPT",
+                        EmergencyTaxCode.FromRate(l.TaxRatePercentage),
                         l.TaxRatePercentage,
                         l.TaxIsInclusive,
                         CalculateLineTaxableBase(l),

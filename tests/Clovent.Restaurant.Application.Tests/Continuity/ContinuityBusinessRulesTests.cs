@@ -5,6 +5,23 @@ namespace Clovent.Restaurant.Application.Tests.Continuity;
 
 public sealed class ContinuityBusinessRulesTests
 {
+    [Fact]
+    public void EmergencyTaxCodes_AreStableAcrossReceiptAndReplayCultures()
+    {
+        var original = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+            Assert.Equal("PK-EXEMPT", EmergencyTaxCode.FromRate(0m));
+            Assert.Equal("PK-TAX-15", EmergencyTaxCode.FromRate(15.00m));
+            Assert.Equal("PK-TAX-7.25", EmergencyTaxCode.FromRate(7.25m));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = original;
+        }
+    }
+
     [Theory]
     [InlineData("Cash", true)]
     [InlineData("cash", true)]

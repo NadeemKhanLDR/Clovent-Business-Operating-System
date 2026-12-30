@@ -64,12 +64,21 @@ public sealed partial class ReceiptPreviewForm : DevExpress.XtraEditors.XtraForm
         if (Clovent.Desktop.Forms.Base.DesignModeHelper.IsInDesignMode)
             return;
 
-        ClientSize = new Size(
-            Clovent.Desktop.Forms.Base.DesktopDpi.Scale(416, this),
-            Clovent.Desktop.Forms.Base.DesktopDpi.Scale(481, this));
+        // Measure the longest monospace line. Narrow screens and unusually long
+        // descriptions wrap in the preview only, leaving the print text intact.
+        var longestLine = _receiptText.Split('\n').MaxBy(line => line.Length) ?? string.Empty;
+        var lineWidth = TextRenderer.MeasureText(longestLine.TrimEnd('\r'), _textEdit.Font,
+            Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
+        var desiredWidth = Math.Max(DesktopDpi.Scale(416, this),
+            lineWidth + SystemInformation.VerticalScrollBarWidth + DesktopDpi.Scale(24, this));
+        var workArea = Screen.FromControl(this).WorkingArea.Size;
+        var frame = Size - ClientSize;
         MinimumSize = new Size(
-            Clovent.Desktop.Forms.Base.DesktopDpi.Scale(360, this),
-            Clovent.Desktop.Forms.Base.DesktopDpi.Scale(420, this));
+            Math.Min(DesktopDpi.Scale(360, this), workArea.Width),
+            Math.Min(DesktopDpi.Scale(420, this), workArea.Height));
+        ClientSize = new Size(
+            Math.Min(desiredWidth, workArea.Width - frame.Width),
+            Math.Min(DesktopDpi.Scale(481, this), workArea.Height - frame.Height));
     }
     private void ReceiptPreviewForm_FormClosed(object? sender, FormClosedEventArgs e)
     {
@@ -178,6 +187,8 @@ public sealed partial class ReceiptPreviewForm : DevExpress.XtraEditors.XtraForm
 
         _statusLabel.Text = message;
         _statusLabel.Appearance.ForeColor = color;
+        _statusLabel.MinimumSize = new Size(0,
+            _statusLabel.Font.Height + _statusLabel.Padding.Vertical + DesktopDpi.Scale(6, this));
         _statusLabel.Visible = true;
     }
 

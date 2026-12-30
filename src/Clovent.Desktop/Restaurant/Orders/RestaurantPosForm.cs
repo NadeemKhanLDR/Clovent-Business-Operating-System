@@ -7102,7 +7102,7 @@ public sealed partial class RestaurantPosForm : XtraForm
     }
 
 #if DEBUG && CBOS_QA_DEBUG
-    private static string FormatEmergencyQaReceipt(EmergencyTransaction tx, OrderTotals totals)
+    internal static string FormatEmergencyQaReceipt(EmergencyTransaction tx, OrderTotals totals)
     {
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("QA SIMULATION - NOT A FISCAL RECEIPT");
@@ -7130,7 +7130,8 @@ public sealed partial class RestaurantPosForm : XtraForm
         {
             foreach (var tax in totals.TaxSummary)
             {
-                sb.AppendLine($"  {tax.TaxCode} ({tax.RatePercentage:0.##}%): Base {CurrencyDisplay.FormatPlain(tax.TaxableBase)} / Tax {CurrencyDisplay.FormatPlain(tax.TaxAmount)}");
+                var code = EmergencyTaxCode.FromRate(tax.RatePercentage);
+                sb.AppendLine($"  {code} ({tax.RatePercentage:0.##}%): Base {CurrencyDisplay.FormatPlain(tax.TaxableBase)} / Tax {CurrencyDisplay.FormatPlain(tax.TaxAmount)}");
             }
         }
         sb.AppendLine($"GRAND TOTAL: {CurrencyDisplay.FormatPlain(tx.OrderSnapshot.GrandTotal)}");

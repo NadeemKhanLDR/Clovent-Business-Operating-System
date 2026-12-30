@@ -3,12 +3,18 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Clovent.Desktop.DependencyInjection;
+using Clovent.Desktop.Forms.Shell;
+using Clovent.Desktop.Navigation;
+using Clovent.Desktop.Operations;
 using Clovent.Desktop.Sessions;
 using Clovent.Desktop.Sync;
 using Clovent.Identity.Application.Authorization;
 using Clovent.Platform.CircuitBreakers;
 using Clovent.Platform.Sync;
 using Clovent.Restaurant.Outbox;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -17,6 +23,93 @@ namespace Clovent.Desktop.Tests.Sync;
 public sealed class SyncAdministrationServiceTests
 {
     private static readonly Guid OperatorId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    [Fact]
+    public void BackgroundJobs_HostedTabHandlesCompactAndExpandedLayouts()
+    {
+        using var host = new TabControl { Size = new Size(1200, 800) };
+        var page = new TabPage("Background Jobs");
+        host.TabPages.Add(page);
+        host.CreateControl();
+        using var view = new BackgroundJobsView { Dock = DockStyle.Fill };
+        page.Controls.Add(view);
+        var split = Assert.IsType<SplitContainer>(view.JobsGrid.Parent!.Parent);
+        foreach (var height in new[] { 800, 370, 200, 800 })
+        {
+            host.Height = height;
+            host.PerformLayout();
+            if (height == 800)
+            {
+                Assert.True(split.Panel1.Height > split.Panel2.Height);
+                Assert.True(split.Panel2.Height > 0);
+            }
+            else
+            {
+                Assert.True(split.Panel1.Height >= 100 && split.Panel2.Height >= 50,
+                    $"Compact tab clipped the grid or details to {split.Panel1.Height}px and {split.Panel2.Height}px.");
+                Assert.InRange(split.SplitterDistance, split.Panel1MinSize,
+                    split.Height - split.SplitterWidth - split.Panel2MinSize);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task BackgroundJobs_RealNavigationAuthorizesThenScopesRepositoriesPerRefresh()
+    {
+        var workspace = new JobsWorkspace();
+        var session = new CurrentSession();
+        var repositories = new List<FakeOutboxRepository>();
+        var job = CreateDeadLetter("Synthetic delivery failure");
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IWorkspaceHost>(workspace);
+        services.AddSingleton<ICurrentSession>(session);
+        services.AddScoped<IMenuAuthorizationPolicy>(_ => new JobsMenuPolicy());
+        services.AddScoped<IFeatureAuthorizationPolicy>(_ => new FakeFeaturePolicy(allowAll: true));
+        services.AddSingleton<ISyncAdminAuditStore>(new InMemoryAuditStore());
+        services.AddScoped<IOutboxRepository>(_ =>
+        {
+            var repository = new FakeOutboxRepository();
+            repository.Seed(job);
+            repositories.Add(repository);
+            return repository;
+        });
+        services.AddDesktopHost(new ConfigurationBuilder().Build());
+        using var root = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        var navigation = root.GetRequiredService<INavigationService>();
+        NavigationRegistry.RegisterAllViews(navigation, root);
+
+        session.SignIn(Guid.NewGuid(), Guid.NewGuid(), "Restricted");
+        Assert.Throws<UnauthorizedAccessException>(() => navigation.NavigateTo("backgroundjobs"));
+        Assert.Null(workspace.View);
+        session.SignIn(OperatorId, Guid.NewGuid(), "Operator");
+        navigation.NavigateTo("backgroundjobs");
+        using var view = Assert.IsType<BackgroundJobsView>(workspace.View);
+        Assert.Empty(repositories);
+        for (var i = 0; i < 2; i++)
+        {
+            var previousCount = repositories.Count;
+            await view.RefreshAsync();
+            var rows = Assert.IsAssignableFrom<IEnumerable<BackgroundJobRow>>(view.JobsGrid.DataSource);
+            Assert.Equal(job.Id.Value, Assert.Single(rows).JobId);
+            Assert.True(repositories.Count > previousCount);
+            Assert.All(repositories, repository => Assert.True(repository.Disposed));
+        }
+    }
+
+    private sealed class JobsMenuPolicy : IMenuAuthorizationPolicy
+    {
+        public Task<bool> CanViewMenuItemAsync(Guid userId, string menuItemCode, CancellationToken cancellationToken = default) =>
+            Task.FromResult(userId == OperatorId && menuItemCode == "backgroundjobs");
+    }
+
+    private sealed class JobsWorkspace : IWorkspaceHost
+    {
+        public Control? View { get; private set; }
+        public void ShowDocument(string key, string caption, Func<Control> contentFactory, bool allowMultipleInstances = false) =>
+            View = contentFactory();
+        public void SetStatus(string text) { }
+    }
 
     [Fact]
     public async Task GetSnapshot_StandaloneMode_DisplaysStandaloneLocalOnlyAndHonestCounts()
@@ -624,8 +717,11 @@ public sealed class SyncAdministrationServiceTests
         }
     }
 
-    private sealed class FakeOutboxRepository : IOutboxRepository
+    private sealed class FakeOutboxRepository : IOutboxRepository, IDisposable
     {
+        public bool Disposed { get; private set; }
+        public void Dispose() => Disposed = true;
+
         private readonly Dictionary<Guid, OutboxMessage> _messages = new();
 
         public void Seed(OutboxMessage message) => _messages[message.Id.Value] = message;

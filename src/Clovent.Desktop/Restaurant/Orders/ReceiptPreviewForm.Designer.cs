@@ -51,7 +51,7 @@ partial class ReceiptPreviewForm
         _textEdit.Properties.Appearance.Font = new Font("Courier New", 9F);
         _textEdit.Properties.Appearance.Options.UseFont = true;
         _textEdit.Properties.ReadOnly = true;
-        _textEdit.Properties.WordWrap = false;
+        _textEdit.Properties.WordWrap = true;
         _textEdit.Size = new Size(416, 433);
         _textEdit.TabIndex = 0;
         // 

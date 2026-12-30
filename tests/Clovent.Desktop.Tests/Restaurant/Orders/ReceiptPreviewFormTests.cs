@@ -7,6 +7,59 @@ namespace Clovent.Desktop.Tests.Restaurant.Orders;
 
 public sealed class ReceiptPreviewFormTests
 {
+    private const string LongLine = "Chicken Haleem - Full Plate x1.00 @ Rs. 420.00 = Rs. 420.00 [N]";
+
+    [Fact]
+    public void ReceiptLayout_FitsLongItemAndWrapsWhenNarrow() => WithLoadedPreview(preview =>
+    {
+        var memo = GetField<MemoEdit>(preview, "_textEdit");
+        var required = TextRenderer.MeasureText(LongLine, memo.Font).Width + SystemInformation.VerticalScrollBarWidth;
+        if (Screen.FromControl(preview).WorkingArea.Width >= required + preview.Width - preview.ClientSize.Width)
+            Assert.True(memo.ClientSize.Width >= required,
+                $"Receipt needs {required}px but only {memo.ClientSize.Width}px are available.");
+        preview.Size = preview.MinimumSize;
+        Assert.True(memo.Properties.WordWrap);
+        Assert.Equal(LongLine, memo.Text);
+    });
+
+    [Fact]
+    public void ReceiptLayout_SimulatedPrintStatusIsVisibleBetweenMemoAndButtons() => WithLoadedPreview(preview =>
+    {
+        preview.SetSimulatedPrintHandler(_ => Task.FromResult(true));
+        GetField<SimpleButton>(preview, "_printButton").PerformClick();
+        preview.PerformLayout();
+        preview.Refresh();
+        var status = GetField<LabelControl>(preview, "_statusLabel");
+        Assert.True(preview.DidPrintSucceed);
+        Assert.True(status.Visible);
+        Assert.Equal("Print submitted to simulated printer.", status.Text);
+        Assert.True(status.Height >= status.Font.Height + status.Padding.Vertical,
+            $"Status height {status.Height}px cannot fit {status.Font.Height}px text with {status.Padding.Vertical}px padding.");
+        Assert.True(GetField<MemoEdit>(preview, "_textEdit").Bottom <= status.Top);
+        Assert.True(status.Bottom <= GetField<FlowLayoutPanel>(preview, "_buttonPanel").Top);
+    });
+
+    private static void WithLoadedPreview(Action<ReceiptPreviewForm> verify)
+    {
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var preview = new ReceiptPreviewForm(LongLine) { Opacity = 0, ShowInTaskbar = false };
+                preview.Show();
+                preview.Refresh();
+                verify(preview);
+            }
+            catch (Exception ex) { error = ex; }
+        });
+        thread.IsBackground = true;
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(30)));
+        if (error != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+    }
+
     [Fact]
     public void InitialState_HasDidPrintSucceedFalseAndReceiptPreviewAuditAction()
     {
